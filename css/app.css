@@ -304,8 +304,9 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 #content.book .blank { height: 0; margin: 0; overflow: hidden; }
 #content.book blockquote { margin: 0 0 var(--para, 14px); }
 #content.book :is(pre, code, kbd) { font: inherit; hyphens: manual; }
-/* 기본값 bolder는 제목이나 표 머리줄 안에서 더 굵어져 700으로 정한다. */
-:is(#content, #zoom) b { font-weight: 700; }
+/* 굵은 글자는 고른 두께의 제목 굵기를 써서 본문보다 늘 두껍게 한다. 제목과 표 머리줄은 이미 굵다. */
+:is(#content, #zoom) b { font-weight: var(--wh); }
+:is(#content, #zoom) :is(h2, h3, h4, .r0) b { font-weight: inherit; }
 #content.book pre { text-align: left; }
 :root[data-align=justify] #content.book :is(li, dd, blockquote) { text-align: justify; overflow-wrap: anywhere; hyphens: auto; }
 .footnotes { font-size: .8em; color: var(--sub); border-top: 1px solid var(--line); padding-top: .5em; margin: 1em 0; }

@@ -91,8 +91,8 @@ function lineOf(items, row) {
 
 function addRun(runs, text, sup = false, sub = false, bold = false) {
   const last = runs[runs.length - 1];
-  // 빈칸만으로는 굵기를 나누지 않는다. 줄 끝과 줄 머리의 빈칸을 한 번에 지워야 한다.
-  if (last && !text.trim()) bold = last.bold;
+  // 빈칸과 위아래 첨자는 굵기로 나누지 않는다. 나누면 앞뒤 빈칸을 지울 때 낱말이 붙는다.
+  if (last && (!text.trim() || ((sup || sub) && last.sup === sup && last.sub === sub))) bold = last.bold;
   else if (last && !last.text.trim()) last.bold = bold;
   if (last && last.sup === sup && last.sub === sub && !last.bold === !bold) last.text += text;
   else runs.push({ text, sup, sub, bold: !!bold });
@@ -162,7 +162,16 @@ export function appendLine(runs, line, spacing, prevSpaceAfter) {
 }
 
 const tidy = (runs, spacing) => {
-  for (const r of runs) r.text = collapseSpread(r.text, spacing);
+  for (let i = 0, end; i < runs.length; i = end) {
+    // 굵기로만 나뉜 조각은 이어서 본다. 자간을 벌린 낱말이 조각 사이에 걸칠 수 있다.
+    for (end = i + 1; end < runs.length && runs[end].sup === runs[i].sup && runs[end].sub === runs[i].sub; end++);
+    const group = runs.slice(i, end);
+    const joined = plain(group), text = collapseSpread(joined, spacing);
+    if (text === joined) continue;
+    // 줄어든 것은 빈칸뿐이라, 남은 글자를 순서대로 나눠 담는다.
+    let at = 0;
+    for (const r of group) r.text = Array.from(r.text.split(''), (c) => (text[at] === c ? (at++, c) : '')).join('');
+  }
   return runs;
 };
 

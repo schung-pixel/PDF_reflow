@@ -117,11 +117,13 @@ export async function openBook(blob) {
   }
 
   // 그 장이 쓰는 CSS. 장마다 같은 파일을 쓰는 책이 많아 마지막 것을 남겨 둔다.
-  let lastCss = '', lastRules = [];
+  let lastCss = '', lastRules = new Map();
   async function rulesOf(base, doc) {
     let css = '';
     for (const node of doc.querySelectorAll('link, style')) {
       if (css.length >= MAX_CSS) break;
+      const media = node.getAttribute('media');
+      if (media && !matchMedia(media).matches) continue; // 인쇄용 CSS는 뺀다.
       if (node.localName === 'style') css += `${node.textContent}\n`;
       else if (/stylesheet/i.test(node.getAttribute('rel') ?? '')) {
         const to = resolve(base, node.getAttribute('href'));
@@ -285,11 +287,14 @@ export async function openBook(blob) {
 
   // styled가 아니면 책의 CSS를 읽지 않는다. 글만 필요할 때 쓴다.
   async function build(n, styled = true) {
-    const context = { base: chapters[n - 1].path, count: 0, images: [], rules: [] };
+    const context = { base: chapters[n - 1].path, count: 0, images: [], rules: new Map() };
     const holder = document.createElement('div');
     const body = await parse(n);
     if (styled) context.rules = await rulesOf(context.base, body.ownerDocument);
-    for (const child of body.childNodes) copy(child, holder, context, 0, {});
+    // html과 body에 적은 것도 그 장 전체에 물려준다.
+    let root = {};
+    for (const node of [body.ownerDocument.documentElement, body]) root = emphasis(node, context.rules, root);
+    for (const child of body.childNodes) copy(child, holder, context, 0, root);
     const nodes = flatten(holder, []).map(tidy);
     if (context.count > MAX_NODES) {
       const note = document.createElement('p');
