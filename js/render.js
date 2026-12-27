@@ -60,13 +60,13 @@ export function openViewer(node, sheet = false) {
   dialog.showModal();
   body.scrollTo(0, 0);
   // 머리행이 여러 줄이면 앞 줄 높이만큼 내려서 고정한다. 창이 열려 있어야 높이를 잴 수 있다.
-  for (const td of node.querySelectorAll('td.r0')) td.style.top = `${td.parentElement.offsetTop}px`;
+  for (const td of node.querySelectorAll('.r0')) td.style.top = `${td.parentElement.offsetTop}px`;
   pinSecondColumn(node, body.clientWidth);
 }
 
 // 둘째 열은 첫 열 바로 옆에 고정한다. 두 열이 화면을 너무 가리면 첫 열만 남긴다.
 function pinSecondColumn(table, width) {
-  const first = table.querySelector('td.c0'), second = table.querySelectorAll('td.c1');
+  const first = table.querySelector('.c0'), second = table.querySelectorAll('.c1');
   if (!first || !second.length) return;
   const wide = first.offsetWidth + Math.max(...[...second].map((td) => td.offsetWidth)) > width * 0.65;
   for (const td of second) {

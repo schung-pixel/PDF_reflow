@@ -6,12 +6,15 @@ import { reader as unzip } from './zip.js';
 // 취소선과 위아래 첨자는 빼면 뜻이 달라져 남긴다.
 const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
   'caption figure figcaption img ruby rt rp section article aside nav q').split(' '));
-// 제목 크기는 PDF 리플로우처럼 h2~h4만 쓴다.
-const HEADINGS = { h1: 'h2', h5: 'h4', h6: 'h4' };
+// 다른 이름으로 바꿔 옮기는 태그. 제목 크기는 PDF 리플로우처럼 h2~h4만 쓴다.
+const ALIAS = { h1: 'h2', h5: 'h4', h6: 'h4', del: 's', strike: 's', center: 'div', address: 'div' };
 const BOXES = new Set('div section article aside nav'.split(' '));
 const DROP = new Set('script style link meta title head iframe frame object embed applet form input button select textarea template noscript audio video source canvas base'.split(' '));
 const WRAPPERS = new Set('div section article main body'.split(' '));
 const BLOCKS = new Set('p h1 h2 h3 h4 h5 h6 div section article aside nav ul ol dl blockquote pre table figure hr'.split(' '));
+const BLOCK_SELECTOR = [...BLOCKS].join(',');
+// 그 앞뒤에서 줄이 새로 시작하는 태그
+const BREAKS = new Set([...BLOCKS, ...'li dd dt tr td th thead tbody tfoot caption figcaption'.split(' ')]);
 const IMAGES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' };
 // 글꼴만 뒤섞어 둔 것은 DRM이 아니다.
 const FONT_OBFUSCATION = new Set(['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC']);
@@ -127,6 +130,7 @@ export async function openBook(blob) {
       return;
     }
     if (name === 'img') return void picture(into, context, resolve(base, source.getAttribute('src')), source.getAttribute('alt') ?? '');
+    name = ALIAS[name] ?? name;
     let node = into;
     if (KEEP.has(name)) {
       let link = null;
@@ -137,7 +141,7 @@ export async function openBook(blob) {
         if (chapter) link = `${chapter}#${to.anchor}`;
         else name = 'span'; // 바깥으로 나가는 링크는 글만 남긴다.
       }
-      node = document.createElement(HEADINGS[name] ?? name);
+      node = document.createElement(name);
       if (link) {
         node.dataset.go = link;
         node.setAttribute('role', 'link');
@@ -162,6 +166,16 @@ export async function openBook(blob) {
       into.append(node);
     }
     for (const child of source.childNodes) copy(child, node, context, depth + 1);
+    if (name === 'table') cells(node);
+  }
+
+  // PDF 리플로우의 표처럼 첫 줄과 앞의 두 열에 이름을 붙인다. 크게 볼 때 고정하는 데 쓴다.
+  function cells(table) {
+    const spanned = table.querySelector('[colspan], [rowspan]');
+    [...table.rows].forEach((row, r) => [...row.cells].forEach((cell, c) => {
+      if (r === 0) cell.classList.add('r0');
+      if (!spanned && c < 2) cell.classList.add(`c${c}`);
+    }));
   }
 
   function picture(into, context, to, alt) {
@@ -186,7 +200,8 @@ export async function openBook(blob) {
         }
         flatten(child, out);
       } else if (BLOCKS.has(tag) || child.classList?.contains('book-table')) out.push(child);
-      else if (child.nodeType === 1 || child.textContent.trim()) {
+      // 모으던 문단 안의 빈칸은 버리지 않는다. 낱말이 붙는다.
+      else if (child.nodeType === 1 || child.textContent.trim() || out.at(-1)?.classList.contains('loose')) {
         // 상자 밖의 글과 낱개 요소는 한 문단으로 모은다.
         if (!out.at(-1)?.classList.contains('loose')) {
           const p = document.createElement('div');
@@ -199,24 +214,46 @@ export async function openBook(blob) {
     return out;
   }
 
-  // 문단을 div로 쓴 책도 p와 같은 간격과 정렬이 되게 한다. 빈 줄과 앞머리 빈칸으로 만든 모양은 없앤다.
-  // 빈 문단은 지우지 않고 접는다. 저장한 읽던 위치가 덩어리 순서를 쓴다.
+  // 빈 줄과 줄 앞머리의 빈칸으로 만든 모양을 없앤다. 글자만 지우므로 저장한 주석의 글자 순서는 그대로다.
+  function trimLines(node, line) {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 3) {
+        if (line.start) child.data = child.data.replace(/^\s+/, '');
+        if (child.data) line.start = false;
+      } else if (child.localName === 'br') {
+        if (line.start) child.remove();
+        else line.start = true;
+      } else if (child.localName === 'img') line.start = false;
+      else if (BREAKS.has(child.localName)) {
+        line.start = true;
+        if (child.localName !== 'pre') trimLines(child, line);
+        line.start = true;
+      } else trimLines(child, line);
+    }
+  }
+
+  // 문단을 div로 쓴 책도 p와 같은 간격과 정렬이 되게 하고, 빈 문단은 접는다. 상자 안쪽까지 본다.
+  // 빈 문단을 지우지 않는 것은 저장한 읽던 위치가 덩어리 순서를 쓰기 때문이다.
   function paragraph(node) {
+    if (node.localName === 'pre') return node;
+    for (const child of [...node.children]) {
+      const made = paragraph(child);
+      if (made !== child) child.replaceWith(made);
+    }
     const written = node.textContent.trim() || node.matches('img, hr, table') || node.querySelector('img, hr, table');
     let p = node;
-    if (BOXES.has(node.localName) && written && ![...node.querySelectorAll('*')].some((c) => BLOCKS.has(c.localName))) {
+    if (BOXES.has(node.localName) && written && !node.querySelector(BLOCK_SELECTOR)) {
       p = document.createElement('p');
       Object.assign(p.dataset, node.dataset);
       p.append(...node.childNodes);
     }
-    if (p.localName !== 'p' && !/^h\d$/.test(p.localName)) return p;
-    if (!written) p.classList.add('blank');
-    const texts = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-      text.data = text.data.replace(/^\s+/, '');
-      if (text.data) break;
-    }
+    if (!written && (BOXES.has(p.localName) || /^(p|h\d)$/.test(p.localName))) p.classList.add('blank');
     return p;
+  }
+
+  function tidy(node) {
+    if (node.localName !== 'pre') trimLines(node, { start: true });
+    return paragraph(node);
   }
 
   async function build(n) {
@@ -224,7 +261,7 @@ export async function openBook(blob) {
     const holder = document.createElement('div');
     const body = await parse(n);
     for (const child of body.childNodes) copy(child, holder, context, 0);
-    const nodes = flatten(holder, []).map(paragraph);
+    const nodes = flatten(holder, []).map(tidy);
     if (context.count > MAX_NODES) {
       const note = document.createElement('p');
       note.className = 'note';

@@ -298,8 +298,13 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 /* 표는 PDF 리플로우와 EPUB이 같은 모양이다. 첫 줄이 머리줄이다. */
 #content :is(.table-box, .book-table) table { width: 100%; }
 #content :is(.table-box, .book-table) :is(td, th) { border: 0 solid var(--line); border-bottom-width: 1px; padding: 8px 10px; text-align: left; vertical-align: top; font-weight: inherit; }
-#content .table-box td.r0, #content .book-table :is(thead, table, tbody:first-of-type:not(thead ~ *)) > tr:first-of-type > * { background: var(--table-head); font-weight: 700; }
+#content :is(.table-box, .book-table) :is(td, th).r0 { background: var(--table-head); font-weight: 700; }
+:root #content:not(.pages) :is(.table-box, .book-table) :is(td, th) p { margin: 0; text-align: left; }
+/* EPUB에만 있는 요소도 본문과 같은 글꼴, 간격, 정렬을 따른다. */
 #content.book .blank { height: 0; margin: 0; overflow: hidden; }
+#content.book blockquote { margin: 0 0 var(--para, 14px); }
+#content.book :is(pre, code, kbd) { font: inherit; }
+:root[data-align=justify] #content.book :is(li, dd, blockquote) { text-align: justify; overflow-wrap: anywhere; hyphens: auto; }
 .footnotes { font-size: .8em; color: var(--sub); border-top: 1px solid var(--line); padding-top: .5em; margin: 1em 0; }
 .footnotes p { margin: 0 0 .3em; }
 .original { margin: 1.2em 0; }
@@ -359,12 +364,12 @@ section[data-page] { position: relative; }
 .sheet #zoom-body { height: calc(100% - 56px); margin-top: 56px; word-break: keep-all; }
 /* 고정한 칸의 테두리가 함께 움직이도록 테두리를 따로 그린다. */
 .sheet table { border-collapse: separate; border-spacing: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
-.sheet td { border-width: 0 1px 1px 0; background: var(--bg); }
-.sheet td.r0 { position: sticky; top: 0; z-index: 2; background: var(--sel); }
-.sheet td.c0 { position: sticky; left: 0; z-index: 1; max-width: 9em; min-width: 0 !important; background: var(--sel); }
-.sheet td.r0.c0 { z-index: 3; }
-.sheet td.c1 { position: sticky; z-index: 1; min-width: 0 !important; background: var(--sel); }
-.sheet td.r0.c1 { z-index: 3; }
+.sheet :is(td, th) { border: solid var(--line); border-width: 0 1px 1px 0; background: var(--bg); text-align: left; vertical-align: top; font-weight: inherit; }
+.sheet :is(td, th).r0 { position: sticky; top: 0; z-index: 2; background: var(--sel); }
+.sheet :is(td, th).c0 { position: sticky; left: 0; z-index: 1; max-width: 9em; min-width: 0 !important; background: var(--sel); }
+.sheet :is(td, th).r0.c0 { z-index: 3; }
+.sheet :is(td, th).c1 { position: sticky; z-index: 1; min-width: 0 !important; background: var(--sel); }
+.sheet :is(td, th).r0.c1 { z-index: 3; }
 
 #goto form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 #goto input { flex: 1; min-width: 5em; padding: 8px 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); color: var(--fg); font: inherit; }

@@ -74,7 +74,7 @@ function shrink() {
 }
 function enlarge(e) {
   const box = e.target.closest('.shrunk');
-  if (!box || !window.getSelection().isCollapsed || e.target.closest('button')) return;
+  if (!box || !window.getSelection().isCollapsed || e.target.closest('button, [data-go]')) return;
   e.preventDefault();
   const table = box.querySelector('table').cloneNode(true);
   table.style.zoom = '';
