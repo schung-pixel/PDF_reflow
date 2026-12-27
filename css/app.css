@@ -46,7 +46,10 @@
 :root[data-theme=black], [data-value=black] { --bg: #000000; --fg: #c4c4c8; --sub: #85858d; --line: #2a2a2e; --soft: #141416; --ac: #8fb0ff; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font: var(--size)/var(--line-height) var(--font); color: var(--fg); background: var(--bg); }
+/* 앱 화면은 시스템 글꼴로 고정한다. 고른 글꼴, 크기, 줄 간격은 읽는 본문(리플로우, EPUB, 크게 보는 표)에만 적용한다. */
+body { margin: 0; font: 17px/1.7 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+#content:not(.pages), .sheet { font-family: var(--font); font-size: var(--size); line-height: var(--line-height); }
+#content button, .sheet button, .page-mark, .note { font-family: system-ui, sans-serif; }
 button, .file { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 #bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 15px; }
