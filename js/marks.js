@@ -1,8 +1,8 @@
 // 화면에서 글자의 위치를 찾는 공통 도구.
 
 // root 안의 글자를 빈칸 없이 이어 붙이고, 각 글자가 어느 노드의 몇째인지 기억한다.
-function letters(root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+export function letters(root, skip) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, skip ? { acceptNode: (n) => (n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) } : null);
   let text = '';
   const at = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {

@@ -2,6 +2,7 @@
 // 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
 import { onDraw } from './page.js';
 import { textRects, mergeLines } from './marks.js';
+import * as book from './booknotes.js';
 
 export const KINDS = { highlight: '형광펜', underline: '밑줄', strike: '취소선', memo: '메모' };
 const $ = (id) => document.getElementById(id);
@@ -15,10 +16,17 @@ export function useFile(next, save) {
   persist = save;
   setPlacing(false);
   hideBar();
+  // 강조를 그리지 못하는 오래된 브라우저에서는 EPUB에 표시 버튼을 내놓지 않는다.
+  for (const b of $('selbar').querySelectorAll('button')) b.hidden = isBook() && !globalThis.CSS?.highlights && b.dataset.do !== 'copy';
+  repaint();
 }
 
+const isBook = () => file?.kind === 'epub';
+export const repaint = () => book.paint(isBook() ? list() : []);
+export const rangeOf = book.rangeOf;
+
 const list = () => (file?.notes ?? []);
-export const notes = () => list().slice().sort((a, b) => a.page - b.page || b.rects[0][3] - a.rects[0][3]);
+export const notes = () => list().slice().sort((a, b) => a.page - b.page || (a.start != null ? a.start - b.start : b.rects[0][3] - a.rects[0][3]));
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -52,7 +60,10 @@ function draw(paper) {
   layer.replaceChildren(...nodes);
 }
 onDraw(draw);
-const redraw = () => document.querySelectorAll('.paper').forEach(draw);
+const redraw = () => {
+  document.querySelectorAll('.paper').forEach(draw);
+  repaint();
+};
 
 function change(mutate) {
   if (!file) return;
@@ -70,6 +81,13 @@ function hideBar() {
 function readSelection() {
   const sel = window.getSelection();
   if (!sel.rangeCount || sel.isCollapsed) return hideBar();
+  if (isBook()) {
+    const found = book.selected(sel.getRangeAt(0));
+    if (!found.length) return hideBar();
+    pending = { text: sel.toString().replace(/\s+/g, ' ').trim(), pages: found };
+    $('selbar').hidden = false;
+    return;
+  }
   const byPage = new Map();
   for (const { node, rect } of textRects(sel.getRangeAt(0))) {
     const paper = node.parentElement?.closest('.textLayer')?.parentElement;
@@ -89,7 +107,7 @@ function readSelection() {
 
 function mark(kind) {
   if (!pending) return null;
-  const made = pending.pages.map(({ page, rotate, rects }) => ({ id: newId(), kind, page, rotate, rects, text: pending.text, comment: '' }));
+  const made = pending.pages.map((where) => ({ id: newId(), kind, ...where, text: pending.text, comment: '' }));
   change((all) => [...all, ...made]);
   window.getSelection().removeAllRanges();
   hideBar();
@@ -98,7 +116,7 @@ function mark(kind) {
 
 // ── 주석 하나를 고치는 창 ──
 export function edit(note, fresh = false) {
-  $('note-kind').textContent = `${note.page}쪽 ${KINDS[note.kind]}`;
+  $('note-kind').textContent = note.start != null ? KINDS[note.kind] : `${note.page}쪽 ${KINDS[note.kind]}`;
   $('note-quote').textContent = note.text ?? '';
   $('note-quote').hidden = !note.text;
   $('note-text').value = note.comment ?? '';
@@ -127,6 +145,12 @@ export function setPlacing(on) {
 
 // 쪽을 누르면: 메모 놓기, 또는 누른 곳의 주석 열기.
 function tap(e) {
+  if (isBook()) {
+    if (!window.getSelection().isCollapsed || e.target.closest?.('[data-go], button')) return;
+    const hit = book.at(list(), e.clientX, e.clientY);
+    if (hit) edit(hit);
+    return;
+  }
   const paper = e.target.closest?.('.paper');
   if (!paper || !window.getSelection().isCollapsed) return;
   const r = paper.getBoundingClientRect();

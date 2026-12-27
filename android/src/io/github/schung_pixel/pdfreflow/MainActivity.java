@@ -1,6 +1,7 @@
 package io.github.schung_pixel.pdfreflow;
 
 import android.app.Activity;
+import android.view.WindowManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -272,6 +273,14 @@ public class MainActivity extends Activity {
             if (!id.matches("\\d+")) return;
             new File(MainActivity.this.incoming(), id).delete();
             new File(MainActivity.this.incoming(), id + ".name").delete();
+        }
+
+        @JavascriptInterface
+        public void keepAwake(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
 
         @JavascriptInterface

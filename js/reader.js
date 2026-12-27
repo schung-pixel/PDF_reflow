@@ -6,7 +6,7 @@ const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
 const AROUND = '1500px 0px';
 
 // book이 있으면 EPUB이고, 한 '쪽'은 한 장이다.
-export async function createReader({ root, doc, book, original, top, stale }) {
+export async function createReader({ root, doc, book, original, top, stale, drawn }) {
   const count = book ? book.count : doc.pdf.numPages;
   const first = book ? null : (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
   if (stale()) return null; // 그사이 다른 화면을 열었으면 건드리지 않는다.
@@ -52,6 +52,7 @@ export async function createReader({ root, doc, book, original, top, stale }) {
     if (above) window.scrollBy(0, section.getBoundingClientRect().height - before.height);
     filled.set(n, urls);
     trim();
+    drawn?.();
   }
 
   function trim() {
@@ -129,7 +130,10 @@ export async function createReader({ root, doc, book, original, top, stale }) {
     // 그 쪽을 채우고 맨 위로 옮긴다.
     show: (n) => goTo({ page: n, i: 0, f: 0, at: 0, original }),
     goTo,
-    refold: () => filled.forEach((_, n) => foldTables(sections[n - 1])),
+    refold: () => {
+      filled.forEach((_, n) => foldTables(sections[n - 1]));
+      drawn?.();
+    },
     destroy() {
       dead = true;
       observer.disconnect();

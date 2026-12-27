@@ -194,3 +194,12 @@ section[data-page] { position: relative; }
 /* 글자 인식 중 알림 */
 #busy { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 10px; background: #222e; color: #fff; font-size: 13px; text-align: center; pointer-events: none; }
 #busy:empty { display: none; }
+
+#list-items li.bookmark { display: flex; align-items: stretch; }
+#list-items li.bookmark > button:first-child { flex: 1; min-width: 0; }
+#list-items li.bookmark > button.remove { width: 48px; flex: none; padding: 0; text-align: center; color: var(--sub); }
+#list-items li.add button { color: var(--ac); font-weight: 700; }
+::highlight(book-highlight) { background-color: rgb(255 214 0 / .42); }
+::highlight(book-underline) { text-decoration: underline 2px #d32f2f; }
+::highlight(book-strike) { text-decoration: line-through 1.5px #d32f2f; }
+::highlight(book-noted) { text-decoration: underline dashed 1.5px #b28704; }

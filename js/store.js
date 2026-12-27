@@ -31,9 +31,10 @@ const update = (id, next) => tx(['files'], 'readwrite', (s) => {
   req.onsuccess = () => { if (req.result) s('files').put(next(req.result)); };
 });
 // 읽던 곳을 저장할 때 주석은 건드리지 않는다. 다른 창의 낡은 기록이 덮어쓸 수 있다.
-export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.notes }));
+export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.notes, bookmarks: old.bookmarks }));
 // 주석은 저장된 목록에 이번 변경(추가, 수정, 삭제)만 적용한다.
 export const editNotes = (id, mutate) => update(id, (old) => ({ ...old, notes: mutate(old.notes ?? []) }));
+export const editBookmarks = (id, mutate) => update(id, (old) => ({ ...old, bookmarks: mutate(old.bookmarks ?? []) }));
 export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => { s('files').delete(id); s('data').delete(id); });
 
 // 이름과 크기가 같으면 이미 있는 것을 돌려준다.

@@ -9,6 +9,7 @@ import * as find from './find.js';
 import * as ocr from './ocr/index.js';
 import { makeEpub } from './epub/write.js';
 import { openBook } from './epub/read.js';
+import { initAwake, poke } from './awake.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
@@ -61,11 +62,12 @@ async function renderList() {
 function fileMenu(file) {
   $('menu-name').textContent = file.name;
   $('delete').textContent = '삭제';
-  let sure = !file.notes?.length;
+  const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
+  let sure = !kept;
   $('delete').onclick = async () => {
     if (!sure) {
       sure = true;
-      $('delete').textContent = `주석 ${file.notes.length}개도 함께 지워집니다. 삭제`;
+      $('delete').textContent = `${kept}도 함께 지워집니다. 삭제`;
       return;
     }
     $('menu').close();
@@ -108,6 +110,7 @@ async function openFile(id) {
         file.kind = 'epub';
         file.pages = book.count;
         open = { file, book };
+        notes.useFile(file, saveNotes);
       } else {
         const pdf = await pdfjs.getDocument({
           data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: asset('cmaps/'), cMapPacked: true,
@@ -177,7 +180,7 @@ async function showReader(pos, original) {
   old?.destroy();
   await document.fonts.ready;
   if (stale()) return;
-  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, top, stale });
+  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, top, stale, drawn: book ? notes.repaint : null });
   if (!reader) return;
   current.reader = reader;
   // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
@@ -186,6 +189,7 @@ async function showReader(pos, original) {
   if (stale()) return;
   moving = false;
   showPageNumber();
+  poke();
 }
 
 async function addFile(blob, name, stored) {
@@ -206,6 +210,7 @@ function fail(e) {
   console.error(e);
   closeFile();
   view(false);
+  poke();
   renderList();
   status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
 }
@@ -236,6 +241,7 @@ function showList() {
   view(false);
   window.scrollTo(0, 0);
   renderList();
+  poke();
 }
 $('back').addEventListener('click', () => history.back());
 window.addEventListener('popstate', () => {
@@ -396,7 +402,52 @@ async function openToc() {
   if (open === current) openList('차례', items, '이 PDF에는 차례가 없습니다.');
 }
 
+// ── 책갈피 ──
+function editBookmarks(current, mutate) {
+  current.file.bookmarks = mutate(current.file.bookmarks ?? []);
+  return store.editBookmarks(current.file.id, mutate).catch((e) => { console.error(e); $('pageno').textContent = '책갈피를 저장하지 못했습니다.'; });
+}
+
+function addBookmark(current) {
+  if (moving) return; // 아직 자리를 못 잡은 화면은 재지 않는다.
+  showPageNumber(); // 지금 위치를 다시 잰다.
+  const pos = current.file.pos;
+  const node = current.reader.section(pos.page).children[pos.i];
+  const text = current.reader.original ? '' : (node?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+  const made = { ...pos, id: Date.now().toString(36), text };
+  editBookmarks(current, (all) => [...all.filter((b) => b.page !== made.page || b.i !== made.i || b.original !== made.original), made]);
+}
+
+function openBookmarks() {
+  const current = open;
+  if (!current?.reader) return;
+  const where = (b) => (current.book ? `${current.book.label(b.page)} (${b.percent}%)` : `${b.page}쪽`);
+  const add = item('+ 지금 위치에 책갈피', null, 0, () => { addBookmark(current); openBookmarks(); });
+  add.className = 'add';
+  const rows = [...(current.file.bookmarks ?? [])].sort((a, b) => a.page - b.page || a.i - b.i || a.f - b.f).map((b) => {
+    const row = item(b.text || where(b), b.text ? where(b) : null, 0, async () => {
+      $('list').close();
+      await current.reader?.goTo(b);
+      if (open === current) showPageNumber();
+    });
+    const remove = el('button', 'remove', '✕');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', '책갈피 삭제');
+    remove.addEventListener('click', () => {
+      editBookmarks(current, (all) => all.filter((x) => x.id !== b.id));
+      openBookmarks();
+    });
+    row.className = 'bookmark';
+    row.append(remove);
+    return row;
+  });
+  $('list-title').textContent = '책갈피';
+  $('list-items').replaceChildren(add, ...rows);
+  if (!$('list').open) $('list').showModal();
+}
+
 function openNotes() {
+  if (open.book) return openBookNotes();
   openList('주석', notes.notes().map((n) => item(n.comment || n.text || '(내용 없음)', `${n.page}쪽 ${notes.KINDS[n.kind]}`, 0, async () => {
     $('list').close();
     await toOriginal();
@@ -408,6 +459,18 @@ function openNotes() {
     const [, y] = paper.viewport.convertToViewportPoint(n.rects[0][0], n.rects[0][3]);
     window.scrollBy(0, paper.getBoundingClientRect().top + y / paper.viewport.height * paper.clientHeight - top() - window.innerHeight * 0.25);
   })), '아직 주석이 없습니다. 원본 화면에서 글자를 길게 눌러 선택해 보세요.');
+}
+
+function openBookNotes() {
+  const current = open;
+  openList('주석', notes.notes().map((n) => item(n.comment || n.text || '(내용 없음)', `${current.book.label(n.page)} ${notes.KINDS[n.kind]}`, 0, async () => {
+    $('list').close();
+    await current.reader?.show(n.page);
+    if (open !== current) return;
+    const range = notes.rangeOf(n);
+    if (range) window.scrollBy(0, range.getBoundingClientRect().top - top() - window.innerHeight * 0.25);
+    showPageNumber();
+  })), '아직 주석이 없습니다. 글자를 길게 눌러 선택해 보세요.');
 }
 
 // 내보내기 창: 만드는 동안 진행을 보이고, 끝나면 저장과 보내기 버튼을 내놓는다.
@@ -513,7 +576,7 @@ const fromMenu = (id, action) => $(id).addEventListener('click', () => { $('more
 $('more-open').addEventListener('click', async () => {
   $('m-ocr').hidden = true;
   // EPUB에는 쪽 번호와 PDF 주석이 없다.
-  for (const id of ['m-goto', 'm-memo', 'm-notes', 'm-export', 'm-epub']) $(id).hidden = Boolean(open?.book);
+  for (const id of ['m-goto', 'm-memo', 'm-export', 'm-epub']) $(id).hidden = Boolean(open?.book);
   $('more').showModal();
   const current = open, num = current?.reader?.anchor().page;
   if (!current?.reader?.original) return;
@@ -535,6 +598,7 @@ fromMenu('m-toc', () => openToc().catch(console.error));
 fromMenu('m-goto', openGoto);
 fromMenu('m-memo', async () => { await toOriginal(); notes.setPlacing(true); });
 fromMenu('m-notes', openNotes);
+fromMenu('m-marks', openBookmarks);
 fromMenu('m-export', exportNotes);
 fromMenu('m-epub', exportEpub);
 fromMenu('m-settings', () => $('settings').showModal());
@@ -547,6 +611,7 @@ $('find-close').addEventListener('click', () => { stopSearch(); $('find').close(
 $('find').addEventListener('cancel', stopSearch); // 뒤로 가기, Esc
 $('find-form').addEventListener('submit', (e) => { e.preventDefault(); if (open) runSearch(); });
 notes.initNotes();
+initAwake(reading);
 
 // ── 파일 받기: 고르기, 끌어다 놓기, 공유 ──
 $('file').addEventListener('change', (e) => {
