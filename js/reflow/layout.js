@@ -1,0 +1,447 @@
+// 글자의 위치와 크기로 읽는 순서, 제목, 문단, 각주를 판단한다.
+import { findTables, findFigures, buildGrid, buildColumnGrid, inside, itemCenter, union } from './graphics.js';
+
+const HANGUL = /[가-힣]/;
+const CJK_NO_SPACE = /[\u3040-\u30ff\u4e00-\u9fff]/;
+const SYMBOL_BULLET = /^\s*[•·∙・‣▪▫■□◆◇◈○●◦⊙◉★▶▸►➢※☞✓✔-]\s?/;
+const BULLET = /^\s*(?:[⊙◉★∙・◈▸➢]|[•·‣▪▫■□◆◇○●◦▶►※☞✓✔-]\s|[①-⑳]|\(?\d{1,2}[.)]\s|[가-하]\.\s|\[\d{1,3}\]\s)/;
+const CAPTION = /^\s*(?:[<〈\[［【(]\s*)?(?:표|그림|도표|자료|Table|Fig(?:ure|\.)?)\s*[\dⅠ-Ⅹ]/i;
+const SECTION_START = /^\s*(?:Abstract|Keywords|초록|요약)\s*(?:\||:|$)/i;
+const SENTENCE_END = /[.!?。…:]["'”’)\]]?$|[다요음함됨임]\.$/;
+
+const median = (a) => {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.floor(s.length / 2)];
+};
+
+// ---------- 줄 만들기 ----------
+
+// 같은 높이에 있고 서로 가까운 글자를 조각으로 묶는다.
+function makeLines(items, maxGap, spaces = []) {
+  const bySize = [...items].sort((a, b) => b.size - a.size || a.y - b.y || a.x - b.x);
+  const rows = [];
+  for (const it of bySize) {
+    const row = rows.find((r) => {
+      const dy = it.y - r.y;
+      if (Math.abs(dy) <= r.size * 0.28) return true;
+      // 위 첨자, 아래 첨자
+      return it.size < r.size * 0.82 && dy > -r.size * 0.75 && dy < r.size * 0.4 &&
+        it.x < r.x1 + r.size * (it.str.trim().length <= 6 ? 2 : 0.8) && it.x + it.w > r.x0 - r.size * 0.8;
+    });
+    if (row) {
+      row.items.push(it);
+      row.x0 = Math.min(row.x0, it.x);
+      row.x1 = Math.max(row.x1, it.x + it.w);
+    } else rows.push({ y: it.y, size: it.size, x0: it.x, x1: it.x + it.w, items: [it] });
+  }
+
+  const lines = [];
+  for (const row of rows) {
+    row.items.sort((a, b) => a.x - b.x);
+    let part = [];
+    let right = -Infinity;
+    const push = () => {
+      if (part.some((i) => i.str.trim())) {
+        const line = lineOf(part, row);
+        line.spaceAfter ||= spaces.some((s) => Math.abs(s.y - line.y) < line.size * 0.35 &&
+          s.x > line.x1 - line.size * 0.25 && s.x < line.x1 + line.size * 1.2);
+        lines.push(line);
+      }
+      part = [];
+    };
+    for (const it of row.items) {
+      if (!it.str.trim()) { part.push(it); continue; }
+      if (part.length && it.x - right > maxGap * row.size) push();
+      part.push(it);
+      right = Math.max(right, it.x + it.w);
+    }
+    push();
+  }
+  return lines.sort((a, b) => a.y - b.y || a.x0 - b.x0);
+}
+
+function lineOf(items, row) {
+  const solid = items.filter((i) => i.str.trim());
+  const size = Math.max(...solid.map((i) => i.size));
+  const chars = solid.reduce((n, i) => n + i.str.length, 0);
+  const boldChars = solid.filter((i) => i.bold).reduce((n, i) => n + i.str.length, 0);
+  const runs = [];
+  let prev = null;
+  for (const it of items) {
+    let s = it.str;
+    if (prev && !/\s$/.test(prev.str) && !/^\s/.test(s) && it.x - (prev.x + prev.w) > size * 0.18) s = ' ' + s;
+    const small = it.size < size * 0.82 && s.trim();
+    const sup = small && it.y < row.y - size * 0.15;
+    const sub = small && !sup && it.y > row.y + size * 0.08;
+    addRun(runs, s, !!sup, !!sub);
+    prev = it;
+  }
+  return {
+    y: row.y, size, bold: boldChars / Math.max(1, chars) > 0.7,
+    // 굵은 저자명의 가는 위 첨자처럼 작은 글자는 빼고 판단한다.
+    allBold: solid.filter((i) => i.size >= size * 0.82 && i.str.trim().length > 1).every((i) => i.bold),
+    x0: Math.min(...solid.map((i) => i.x)), x1: Math.max(...solid.map((i) => i.x + i.w)),
+    runs, items, spaceAfter: /\s$/.test(items[items.length - 1].str),
+  };
+}
+
+function addRun(runs, text, sup = false, sub = false) {
+  const last = runs[runs.length - 1];
+  if (last && last.sup === sup && last.sub === sub) last.text += text;
+  else runs.push({ text, sup, sub });
+}
+
+function collapseSpread(text, spacing) {
+  text = text.replace(/(?<![^\s])(?:[A-Z] ){3,}[A-Z](?![^\s])/g, (run) => run.replace(/ /g, ''));
+  return text.replace(/(?:(?<![^\s])[가-힣,](?: +)){4,}[가-힣,](?![^\s])/g, (run) => {
+    const chars = run.split(/ +/);
+    let out = chars[0];
+    for (let i = 1; i < chars.length; i++) {
+      const glue = chars[i] === ',' || (chars[i - 1] !== ',' && !spacing.needsSpace(out, chars[i], true));
+      out += (glue ? '' : ' ') + chars[i];
+    }
+    return out;
+  });
+}
+
+export const plain = (runs) => runs.map((r) => r.text).join('');
+const mainText = (line) => line.runs.filter((r) => !r.sup).map((r) => r.text).join('').trim();
+
+// ---------- 줄 잇기 ----------
+
+// 그런 문서에도 빈칸이 빠진 줄이 가끔 있다. 낱말 중간일 수 없는 자리만 띄운다.
+function missingSpace(prevText, nextText, spacing) {
+  if (/(?:[,;]|[가-힣]\.)$/.test(prevText)) return HANGUL.test(nextText.charAt(0));
+  const last = prevText.split(/\s+/).pop(), first = nextText.split(/\s+/)[0];
+  if (first.length < 2 || !HANGUL.test(first) || /^(?:부터|까지|마저|조차|밖에)/.test(first)) return false;
+  return /를$/.test(last) || /(?:을|다는|라는)$/.test(last) && spacing.has(last);
+}
+
+function joiner(prevText, nextText, spaceAfter, spacing) {
+  if (spaceAfter && !/^[)\]}.,%·⋅]/.test(nextText)) return ' ';
+  const a = prevText.slice(-1), b = nextText.charAt(0);
+  if (CJK_NO_SPACE.test(a) && CJK_NO_SPACE.test(b)) return '';
+  // 줄 끝 빈칸을 남기는 문서라면, 빈칸이 없는 것은 낱말 중간에서 줄이 바뀌었다는 뜻이다.
+  if (spacing.keepsSpaces && (HANGUL.test(a) || HANGUL.test(b))) {
+    return missingSpace(prevText, nextText, spacing) ? ' ' : '';
+  }
+  if (HANGUL.test(a) && HANGUL.test(b)) return spacing.needsSpace(prevText, nextText) ? ' ' : '';
+  if (/[(\[“‘<「『]$/.test(a) || /^[)\]”’>」』,.%]/.test(b)) return '';
+  if (/[\/~–—]$/.test(a)) return '';
+  return ' ';
+}
+
+export function appendLine(runs, line, spacing, prevSpaceAfter) {
+  const next = line.runs.map((r) => ({ ...r }));
+  if (!runs.length) { runs.push(...next); return; }
+  const prev = plain(runs).replace(/\s+$/, '');
+  const head = plain(next).replace(/^\s+/, '');
+  const lastRun = runs[runs.length - 1];
+  lastRun.text = lastRun.text.replace(/\s+$/, '');
+  next[0].text = next[0].text.replace(/^\s+/, '');
+
+  if (/\u00ad$/.test(prev)) {
+    lastRun.text = lastRun.text.replace(/\u00ad$/, '');
+  } else if (/[A-Za-z][-‐]$/.test(prev) && /^[a-z]/.test(head)) {
+    // 줄 끝에서 잘린 영단어. 문서 안에 하이픈 있는 꼴이 따로 있으면 하이픈을 남긴다.
+    const left = prev.split(/\s+/).pop().slice(0, -1).replace(/^[^A-Za-z]+/, '');
+    const right = head.split(/[^A-Za-z-]/)[0];
+    if (!spacing.has(`${left}-${right}`.toLowerCase())) lastRun.text = lastRun.text.replace(/[-‐]$/, '');
+  } else if (!/[A-Za-z0-9][-‐]$/.test(prev)) {
+    const j = joiner(prev, head, prevSpaceAfter, spacing);
+    if (j) lastRun.text += j;
+  }
+  for (const r of next) addRun(runs, r.text, r.sup, r.sub);
+}
+
+const tidy = (runs, spacing) => {
+  for (const r of runs) r.text = collapseSpread(r.text, spacing);
+  return runs;
+};
+
+// 좁은 칸에서는 빈칸 없이 낱말 사이에서 줄이 바뀌기도 한다. 조사나 어미가 아닌 온전한 낱말
+// 둘이 만나고 붙여 쓴 꼴이 문서에 없으면 띄운다. 한글 뒤의 영단어도 띄운다.
+function separateWords(prevText, nextText, spacing) {
+  const a = prevText.trim(), b = nextText.trim();
+  if (/[가-힣]$/.test(a) && /^[A-Za-z]{2}/.test(b)) return true;
+  const head = b.split(/\s+/)[0];
+  // 영단어 뒤의 온전한 낱말(조사가 아닌 것), 직함 뒤의 세 글자 이름도 띄운다.
+  if (/[A-Za-z]{2}$/.test(a) && /^[가-힣]{2,}$/.test(head) && spacing.has(head) && !/^(?:으로|에서|에게|부터|까지|이며|이고|라는)/.test(head)) return true;
+  if (/(?:위원|연구원|교수|박사|대표|이사|주임|매니저|팀장|센터장|원장|실장)$/.test(a) && /^[김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민설][가-힣]{2}$/.test(head) &&
+    !/^(?:이사|이며|이고|이다|이라|이자|장[은이을의]|회[의는가])/.test(head)) return true;
+  const bare = (w) => w.replace(/[^가-힣A-Za-z0-9]/g, '');
+  if (/[⋅·∙\/]/.test(a.split(/\s+/).pop() + b.split(/\s+/)[0])) return false;
+  const last = bare(a.split(/\s+/).pop()), first = bare(b.split(/\s+/)[0]);
+  if (last.length < 2 || first.length < 2 || /^(?:에|하|되|으로|부터|까지)/.test(first)) return false;
+  return spacing.has(last) && spacing.has(first) && !spacing.has(last + first);
+}
+
+function joinCell(items, spacing, spaces) {
+  const runs = [];
+  let spaceAfter = false;
+  const lines = makeLines(items, 100, spaces);
+  const widest = Math.max(0, ...lines.map((l) => l.x1 - l.x0));
+  for (const [i, line] of lines.entries()) {
+    appendLine(runs, line, spacing, spaceAfter);
+    // 두 글자 넘게 남았는데 바꾼 줄은 낱말이 잘린 것이 아니라 일부러 나눈 것이다.
+    spaceAfter = line.spaceAfter || widest - (line.x1 - line.x0) > line.size * 2 ||
+      (lines[i + 1] && separateWords(plain(line.runs), plain(lines[i + 1].runs), spacing));
+  }
+  return tidy(runs, spacing);
+}
+
+// ---------- 2단 판단 ----------
+
+// 본문이 2단이면 가운데 빈 세로띠의 x좌표를 돌려준다.
+function findGutter(chunks, width) {
+  const narrow = chunks.filter((c) => c.x1 - c.x0 < width * 0.55);
+  if (narrow.length < 16) return null;
+  let best = null;
+  for (let x = width * 0.3; x <= width * 0.7; x += 2) {
+    const crossing = narrow.filter((c) => c.x0 < x - 1 && c.x1 > x + 1).length;
+    const left = narrow.filter((c) => c.x1 <= x + 1);
+    const right = narrow.filter((c) => c.x0 >= x - 1);
+    const wide = (side) => side.filter((c) => c.x1 - c.x0 > width * 0.28).length;
+    if (wide(left) < 6 || wide(right) < 6) continue;
+    if (crossing > narrow.length * 0.12) continue;
+    const score = crossing * 1000 + Math.abs(x - width / 2);
+    if (!best || score < best.score) best = { x, score };
+  }
+  return best?.x ?? null;
+}
+
+// 단 순서: 전체 폭 요소를 경계로 삼아, 그 사이에서는 왼쪽 단을 모두 읽고 오른쪽 단으로 간다.
+function orderElements(elements, gutter) {
+  const sorted = [...elements].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  if (gutter == null) return [{ list: sorted }];
+  const spanning = sorted.filter((e) => e.x0 < gutter - 4 && e.x1 > gutter + 4);
+  for (const e of sorted) {
+    e.span = spanning.includes(e) ||
+      (e.type === 'line' && spanning.some((s) => s.type === 'line' && Math.abs(s.y - e.y) < e.size * 0.3));
+  }
+  const out = [];
+  let left = [], right = [], full = [];
+  const flushColumns = () => {
+    if (left.length) out.push({ list: left });
+    if (right.length) out.push({ list: right });
+    left = []; right = [];
+  };
+  const flushFull = () => { if (full.length) out.push({ list: full }); full = []; };
+  for (const e of sorted) {
+    if (e.span) { flushColumns(); full.push(e); }
+    else { flushFull(); ((e.x0 + e.x1) / 2 < gutter ? left : right).push(e); }
+  }
+  flushColumns(); flushFull();
+  return out;
+}
+
+// 본문 바깥 좁은 여백에 작은 글씨로 놓인 설명(저자 정보, 용어 풀이)
+function sideNotes(chunks, page, ctx) {
+  const body = chunks.filter((c) => c.size >= ctx.bodySize * 0.95 && c.x1 - c.x0 > page.width * 0.2);
+  if (body.length < 8) return [];
+  const xs = body.map((c) => c.x0).sort((a, b) => a - b), ends = body.map((c) => c.x1).sort((a, b) => a - b);
+  const left = xs[Math.floor(xs.length * 0.05)], right = ends[Math.floor(ends.length * 0.95)];
+  const side = chunks.filter((c) => c.size < ctx.bodySize * 0.95 && c.x1 - c.x0 < page.width * 0.25 &&
+    (c.x1 <= left + 4 || c.x0 >= right - 4));
+  return side.length >= 3 ? side : [];
+}
+
+// ---------- 쪽 전체 ----------
+
+export function fallbackReason(page) {
+  const text = page.items.map((i) => i.str).join('');
+  const chars = text.replace(/\s/g, '').length;
+  const imageArea = page.images.reduce((n, r) => n + Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0), 0);
+  const cover = imageArea / (page.width * page.height);
+  if (chars < 40 && cover > 0.4) return '스캔한 쪽';
+  if (chars > 0 && (text.match(/[\ufffd\ue000-\uf8ff]/g)?.length ?? 0) / chars > 0.15) return '글자를 읽을 수 없는 쪽';
+  if (page.width > page.height * 1.15) {
+    const sizes = page.items.filter((i) => i.str.trim()).map((i) => i.size);
+    if (median(sizes) >= 13 || chars < 900) return '슬라이드 형식';
+  }
+  return null;
+}
+
+export function layoutPage(page, ctx) {
+  const reason = fallbackReason(page);
+  if (reason) return [{ type: 'original', reason, page: page.num, y: 0 }];
+
+  let items = page.items.filter((it) => !ctx.isRepeated(page, it));
+  const tables = findTables(page);
+  const figures = findFigures(page, tables);
+  const blocksFromGraphics = [];
+
+  for (const t of tables) {
+    const mine = items.filter((it) => inside(t, itemCenter(it), 2));
+    if (!mine.some((i) => i.str.trim())) continue;
+    let rows = buildGrid(t, mine, (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
+    if (t.hRulesOnly) rows = buildColumnGrid(makeLines(mine, 0.9, page.spaces), (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
+    if (!rows && t.hRulesOnly) {
+      // 가로줄 사이가 보통 본문이면 표가 아니다.
+      const lines = makeLines(mine, 0.9, page.spaces);
+      const split = lines.filter((l) => lines.some((o) => o !== l && Math.abs(o.y - l.y) < 2)).length;
+      if (split < lines.length * 0.4) continue;
+    }
+    items = items.filter((it) => !mine.includes(it));
+    const box = { x0: t.x0 - 2, y0: t.y0 - 2, x1: t.x1 + 2, y1: t.y1 + 2 };
+    blocksFromGraphics.push(rows ? { type: 'table', rows, ...box } : { type: 'figure', kind: 'table', ...box });
+  }
+
+  for (const f of figures) {
+    // 그림 안과 바로 옆의 짧은 글자(축 이름 등)는 그림에 포함한다.
+    let box = { x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1 };
+    // 영역 아래쪽에 걸친 그림 설명은 이미지에 넣지 않고 글로 둔다.
+    const caption = items.find((it) => CAPTION.test(it.str) && inside(f, itemCenter(it)) && it.y - it.size > f.y0 + (f.y1 - f.y0) * 0.6);
+    if (caption) box.y1 = f.y1 = caption.y - caption.size - 1;
+    const mine = items.filter((it) =>
+      !(caption && it.y >= caption.y - 1) && (inside(f, itemCenter(it)) || (it.str.trim().length <= 14 && it.size < ctx.bodySize * 0.95 &&
+        inside({ ...f, x0: f.x0 - 40, x1: f.x1 + 40 }, itemCenter(it), 12))));
+    for (const it of mine) box = union(box, { x0: it.x, x1: it.x + it.w, y0: it.y - it.size, y1: it.y + it.size * 0.25 });
+    items = items.filter((it) => !mine.includes(it));
+    blocksFromGraphics.push({ type: 'figure', ...box });
+  }
+
+  const side = sideNotes(makeLines(items, 0.9, page.spaces), page, ctx);
+  const aside = items.filter((it) => side.some((s) => s.items.includes(it)));
+  items = items.filter((it) => !aside.includes(it));
+  const chunks = makeLines(items, 0.9, page.spaces);
+  const gutter = findGutter(chunks, page.width);
+  let lines;
+  if (gutter == null) lines = makeLines(items, 4, page.spaces);
+  else {
+    const isLeft = (it) => it.x + it.w / 2 < gutter;
+    const spanRows = chunks.filter((c) => c.x0 < gutter - 4 && c.x1 > gutter + 4);
+    const onSpanRow = (it) => spanRows.some((r) => Math.abs(r.y - it.y) < r.size * (it.size < r.size * 0.82 ? 0.7 : 0.3));
+    lines = [
+      ...makeLines(items.filter(onSpanRow), 4, page.spaces),
+      ...makeLines(items.filter((it) => !onSpanRow(it) && isLeft(it)), 4, page.spaces),
+      ...makeLines(items.filter((it) => !onSpanRow(it) && !isLeft(it)), 4, page.spaces),
+    ];
+  }
+
+  const elements = [
+    ...lines.map((l) => ({ type: 'line', ...l, y0: l.y - l.size, y1: l.y })),
+    ...blocksFromGraphics,
+  ];
+
+  const out = [];
+  const notes = [];
+  for (const { list } of orderElements(elements, gutter)) {
+    const part = paragraphs(list, page, ctx, notes);
+    if (part[0]) part[0].lead = true;
+    out.push(...part);
+  }
+  if (aside.length) {
+    const sideOut = paragraphs(makeLines(aside, 4, page.spaces).map((l) => ({ type: 'line', ...l })), page, ctx, notes);
+    for (const b of sideOut) out.push({ ...b, type: 'p', small: true, side: true, openEnd: false });
+  }
+  for (const b of out) b.page = page.num;
+  if (notes.length) out.push({ type: 'footnotes', notes, page: page.num, y: page.height * 0.9 });
+
+  if (!out.length) return [{ type: 'original', reason: '읽을 글이 없는 쪽', page: page.num, y: 0 }];
+  return out;
+}
+
+function paragraphs(list, page, ctx, notes) {
+  const lines = list.filter((e) => e.type === 'line');
+  const right = lines.length ? Math.max(...lines.map((l) => l.x1)) : 0;
+  const pitches = [];
+  for (let i = 1; i < lines.length; i++) {
+    const d = lines[i].y - lines[i - 1].y;
+    if (d > 0 && d < lines[i].size * 2.6) pitches.push(d / lines[i].size);
+  }
+  const pitch = median(pitches) || 1.4;
+  // 왼쪽 기준선: 같은 글머리 위치가 섞여 있어도 가장 자주 나오는 시작점
+  const starts = new Map();
+  for (const l of lines) starts.set(Math.round(l.x0), (starts.get(Math.round(l.x0)) || 0) + 1);
+  const left = [...starts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+
+  // 쪽 아래의 작은 글씨 중 번호나 기호로 시작하는 것부터는 각주다.
+  const footStart = lines.findIndex((l) =>
+    l.y > page.height * 0.66 && l.size < ctx.bodySize * 0.9 &&
+    (l.runs[0]?.sup || /^\s*(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}\))/.test(plain(l.runs))) &&
+    lines.filter((o) => o.y > l.y && o.size > ctx.bodySize * 0.95 && Math.abs(o.x0 - l.x0) < page.width * 0.3).length === 0);
+  const footLines = new Set(footStart >= 0 ? lines.slice(footStart) : []);
+  for (const l of footLines) {
+    const text = plain(l.runs).trim();
+    if (l.runs[0]?.sup || /^(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}[).])/.test(text) || !notes.length) notes.push({ runs: l.runs.map((r) => ({ ...r })) });
+    else appendLine(notes[notes.length - 1].runs, l, ctx.spacing, false);
+  }
+
+  const out = [];
+  let para = null;
+  let prev = null;
+  const flush = () => {
+    if (!para) return;
+    tidy(para.runs, ctx.spacing);
+    const text = plain(para.runs).trim();
+    if (text) {
+      const big = para.size >= ctx.bodySize * 1.12;
+      const boldTitle = !CAPTION.test(text) && para.bold && para.lines <= 2 && text.length <= 70 && !/(?:\.|다)$/.test(text);
+      const symbol = SYMBOL_BULLET.test(text) && para.size < ctx.bodySize * 1.3;
+      if (!symbol && ((big && text.length <= 160) || boldTitle)) {
+        out.push({ ...para, type: 'heading', level: para.size >= ctx.bodySize * 1.45 ? 2 : para.size >= ctx.bodySize * 1.12 ? 3 : 4 });
+      } else {
+        out.push({ ...para, type: 'p', small: para.size < ctx.bodySize * 0.88, bullet: BULLET.test(text) });
+      }
+    }
+    para = null;
+  };
+
+  for (const e of list) {
+    if (e.type !== 'line') { flush(); out.push({ ...e, y: e.y0 }); prev = null; continue; }
+    if (footLines.has(e)) continue;
+    const text = mainText(e);
+    let fresh = !para || !prev;
+    if (!fresh) {
+      const gap = e.y - prev.y;
+      const sizeChange = Math.abs(e.size - prev.size) > prev.size * 0.1;
+      const bullet = BULLET.test(text);
+      const indented = e.x0 - left > e.size * 0.8 && Math.abs(prev.x0 - left) < e.size * 0.5 && !para.bulletStart;
+      const shortEnd = right - prev.x1 > prev.size * 3 && SENTENCE_END.test(mainText(prev));
+      const outdented = para.bulletStart && e.x0 < para.bulletX - e.size * 0.6;
+      // 단의 오른쪽에 왼끝을 맞춰 쌓은 짧은 줄들(저자, 소속 표기)은 줄마다 따로 둔다.
+      const stacked = prev.x0 - left > (right - left) * 0.4 && Math.abs(e.x0 - prev.x0) < e.size * 0.5 &&
+        prev.x1 - prev.x0 < (right - left) * 0.5;
+      fresh = stacked || gap > prev.size * Math.max(pitch * 1.3, pitch + 0.35) || gap <= 0 || sizeChange || bullet || indented ||
+        shortEnd || outdented || CAPTION.test(text) || SECTION_START.test(text) || para.caption || !para.bulletStart && !para.capStart &&
+        // 굵은 소제목 다음에 오는 본문이나 '굵은 말머리 + 본문' 줄은 새 문단이다.
+        (para.allBold && !e.allBold || e.bold && !prev.bold && SENTENCE_END.test(mainText(prev)));
+    }
+    if (fresh) {
+      flush();
+      para = { runs: [], size: e.size, bold: e.bold, allBold: e.allBold, lines: 0, y: e.y - e.size, x0: e.x0,
+        bulletStart: BULLET.test(text), bulletX: e.x0, capStart: CAPTION.test(text), caption: /^\s*[<〈\[［【]/.test(text) && CAPTION.test(text) && !/[>〉\]］】](?:에|은|는|의|을|를|과|와)/.test(text) };
+    }
+    appendLine(para.runs, e, ctx.spacing, prev && !fresh ? prev.spaceAfter : false);
+    para.lines++;
+    para.bold = para.bold && e.bold;
+    para.allBold = para.allBold && e.allBold;
+    para.openEnd = right - e.x1 < e.size * 2.5 && !SENTENCE_END.test(text);
+    prev = e;
+  }
+  flush();
+  return out;
+}
+
+// 단이나 쪽이 바뀌며 끊긴 문단을 잇는다. 사이에 낀 그림, 표, 각주는 문단 뒤로 보낸다.
+export function stitch(blocks, spacing) {
+  const out = [];
+  for (const b of blocks) {
+    if (b.type === 'p' && !b.side && !b.bulletStart && !SECTION_START.test(plain(b.runs)) && !CAPTION.test(plain(b.runs))) {
+      let i = out.length - 1;
+      while (i >= 0 && (out[i].type === 'figure' || out[i].type === 'table' || out[i].type === 'footnotes' ||
+        (out[i].type === 'p' && (out[i].side || (out[i].small && !b.small) || CAPTION.test(plain(out[i].runs)))))) i--;
+      const prev = out[i];
+      if ((b.lead || i < out.length - 1) && prev?.type === 'p' && prev.openEnd && b.page - (prev.lastPage ?? prev.page) <= 1 && prev.small === b.small && Math.abs(prev.size - b.size) < 0.8) {
+        const merged = { ...prev, runs: prev.runs.map((r) => ({ ...r })), openEnd: b.openEnd, lastPage: b.page };
+        appendLine(merged.runs, b, spacing, false);
+        out[i] = merged;
+        continue;
+      }
+    }
+    out.push(b);
+  }
+  return out;
+}

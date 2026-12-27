@@ -1,0 +1,61 @@
+// 연 PDF와 읽던 위치를 이 기기의 IndexedDB에만 둔다. 서비스 워커도 함께 쓴다.
+const NAME = 'pdf-reflow';
+let opening;
+
+const db = () => (opening ??= new Promise((resolve, reject) => {
+  const req = indexedDB.open(NAME, 1);
+  req.onupgradeneeded = () => {
+    req.result.createObjectStore('files', { keyPath: 'id', autoIncrement: true }); // 이름, 크기, 읽던 곳
+    req.result.createObjectStore('data'); // id → PDF
+    req.result.createObjectStore('inbox', { autoIncrement: true }); // 공유받아 아직 안 연 것
+  };
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => { opening = null; reject(req.error); };
+}));
+
+async function tx(stores, mode, work) {
+  const t = (await db()).transaction(stores, mode);
+  const result = work((name) => t.objectStore(name));
+  return new Promise((resolve, reject) => {
+    t.oncomplete = () => resolve(result?.result);
+    t.onerror = t.onabort = () => reject(t.error);
+  });
+}
+
+export const list = async () => (await tx(['files'], 'readonly', (s) => s('files').getAll())).sort((a, b) => b.opened - a.opened);
+export const get = (id) => tx(['files'], 'readonly', (s) => s('files').get(id));
+export const data = (id) => tx(['data'], 'readonly', (s) => s('data').get(id));
+// 지운 파일이 늦게 온 저장으로 되살아나지 않게, 있을 때만 고친다.
+const update = (id, next) => tx(['files'], 'readwrite', (s) => {
+  const req = s('files').get(id);
+  req.onsuccess = () => { if (req.result) s('files').put(next(req.result)); };
+});
+// 읽던 곳을 저장할 때 주석은 건드리지 않는다. 다른 창의 낡은 기록이 덮어쓸 수 있다.
+export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.notes }));
+// 주석은 저장된 목록에 이번 변경(추가, 수정, 삭제)만 적용한다.
+export const editNotes = (id, mutate) => update(id, (old) => ({ ...old, notes: mutate(old.notes ?? []) }));
+export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => { s('files').delete(id); s('data').delete(id); });
+
+// 이름과 크기가 같으면 이미 있는 것을 돌려준다.
+export async function add(blob, name) {
+  const found = (await list()).find((f) => f.name === name && f.size === blob.size);
+  if (found) return { id: found.id, fresh: false };
+  const bytes = await blob.arrayBuffer();
+  const t = (await db()).transaction(['files', 'data'], 'readwrite');
+  const req = t.objectStore('files').add({ name, size: blob.size, opened: Date.now() });
+  req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type: 'application/pdf' }), req.result);
+  return new Promise((resolve, reject) => {
+    t.oncomplete = () => resolve({ id: req.result, fresh: true });
+    t.onerror = t.onabort = () => reject(t.error);
+  });
+}
+
+export const receive = (files) => tx(['inbox'], 'readwrite', (s) => files.forEach((f) => s('inbox').add({ name: f.name, blob: f })));
+
+// 공유받은 것은 저장에 성공한 뒤에 하나씩 지운다. 중간에 꺼져도 잃지 않는다.
+export async function inbox() {
+  let values, keys;
+  await tx(['inbox'], 'readonly', (s) => { values = s('inbox').getAll(); keys = s('inbox').getAllKeys(); });
+  return values.result.map((v, i) => ({ ...v, key: keys.result[i] }));
+}
+export const removeInbox = (key) => tx(['inbox'], 'readwrite', (s) => s('inbox').delete(key));

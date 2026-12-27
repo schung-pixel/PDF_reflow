@@ -1,0 +1,466 @@
+// 화면: 파일 목록, 읽기, 보기 설정.
+import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
+import { ReflowDocument } from './reflow/document.js';
+import { createReader } from './reader.js';
+import * as store from './store.js';
+import * as notes from './notes.js';
+import * as find from './find.js';
+
+const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
+pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
+
+const $ = (id) => document.getElementById(id);
+let open = null; // { file, doc, reader }
+let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
+let shows = 0;
+let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장하지 않는다.
+
+const top = () => $('bar').offsetHeight;
+const reading = () => !$('content').hidden;
+const status = (text) => { $('status').textContent = text; };
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+
+function view(on) {
+  $('home').hidden = on;
+  for (const id of ['bar', 'content', 'pageno']) $(id).hidden = !on;
+}
+
+// ── 파일 목록 ──
+async function renderList() {
+  const files = await store.list();
+  $('files').replaceChildren(...files.map((f) => {
+    const li = el('li');
+    const main = el('button', 'item');
+    main.type = 'button';
+    const where = f.pages ? `${f.pos?.page ?? 1} / ${f.pages}쪽, ` : '';
+    main.append(el('span', 'name', f.name.replace(/\.pdf$/i, '')), el('span', 'meta', where + bytes(f.size)));
+    main.addEventListener('click', () => openFile(f.id));
+    const more = el('button', 'more', '⋮');
+    more.type = 'button';
+    more.setAttribute('aria-label', `${f.name} 메뉴`);
+    more.addEventListener('click', () => fileMenu(f));
+    li.append(main, more);
+    return li;
+  }));
+  $('empty').hidden = files.length > 0;
+  const quota = (await navigator.storage?.estimate?.())?.quota;
+  $('usage').textContent = files.length
+    ? `저장 공간 ${bytes(files.reduce((n, f) => n + f.size, 0))} 사용${quota ? ` / 쓸 수 있는 공간 ${bytes(quota)}` : ''}` : '';
+}
+
+function fileMenu(file) {
+  $('menu-name').textContent = file.name;
+  $('delete').textContent = '삭제';
+  let sure = !file.notes?.length;
+  $('delete').onclick = async () => {
+    if (!sure) {
+      sure = true;
+      $('delete').textContent = `주석 ${file.notes.length}개도 함께 지워집니다. 삭제`;
+      return;
+    }
+    $('menu').close();
+    turn++; // 여는 중이던 것은 그만둔다.
+    status('');
+    if (open?.file.id === file.id) await closeFile();
+    await store.remove(file.id);
+    await renderList();
+  };
+  $('menu').showModal();
+}
+
+// ── 열기 ──
+async function closeFile() {
+  const old = open;
+  open = null;
+  notes.useFile(null, () => {});
+  $('find-text').value = '';
+  $('find-items').replaceChildren();
+  $('find-status').textContent = '';
+  if (!old) return;
+  await old.reader?.destroy();
+  await old.doc.pdf.loadingTask.destroy();
+}
+
+async function openFile(id) {
+  const mine = ++turn;
+  status('여는 중…');
+  try {
+    if (open?.file.id !== id) {
+      await closeFile();
+      const [file, blob] = [await store.get(id), await store.data(id)];
+      const pdf = await pdfjs.getDocument({
+        data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: asset('cmaps/'), cMapPacked: true,
+        standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
+        isEvalSupported: false, fontExtraProperties: true,
+      }).promise;
+      const doc = new ReflowDocument(pdf, pdfjs);
+      if (mine !== turn) {
+        await pdf.loadingTask.destroy();
+        return 'superseded';
+      }
+      file.pages = pdf.numPages;
+      open = { file, doc };
+      notes.useFile(file, saveNotes);
+    }
+    open.file.opened = Date.now();
+    await store.save(open.file);
+    status('');
+    if (!history.state?.reading) history.pushState({ reading: true }, '');
+    await showReader(open.file.pos, open.file.pos?.original ?? true);
+    return 'ok';
+  } catch (e) {
+    if (mine !== turn) return 'superseded';
+    fail(e);
+    return 'failed';
+  }
+}
+
+async function showReader(pos, original) {
+  const current = open, mine = ++shows;
+  const stale = () => mine !== shows || open !== current;
+  view(true);
+  $('title').textContent = current.file.name.replace(/\.pdf$/i, '');
+  $('toggle').disabled = true;
+  // 리플로우는 문서 분석이 필요하다. 원본은 분석 없이 바로 보여준다.
+  if (!original) {
+    $('toggle').textContent = '준비 중…';
+    try {
+      await (current.ready ??= current.doc.prepare());
+    } catch (e) {
+      current.ready = null;
+      if (stale()) return;
+      // 원본은 볼 수 있으므로 파일을 닫지 않는다.
+      console.error(e);
+      if (!current.reader) await showReader(pos, true);
+      $('toggle').textContent = '리플로우';
+      $('toggle').disabled = false;
+      $('pageno').textContent = '이 문서는 리플로우할 수 없습니다.';
+      return;
+    }
+    if (stale()) return;
+  }
+  pos ??= current.reader?.anchor(); // 준비하는 동안 움직였을 수 있어 여기서 잰다.
+  const old = current.reader;
+  current.reader = null;
+  moving = true;
+  $('toggle').textContent = original ? '리플로우' : '원본';
+  $('content').classList.toggle('pages', original);
+  for (const row of document.querySelectorAll('.reflow-only')) row.hidden = original;
+  await old?.destroy();
+  await document.fonts.ready;
+  if (stale()) return;
+  const reader = await createReader({ root: $('content'), doc: current.doc, original, top, stale });
+  if (!reader) return;
+  current.reader = reader;
+  await reader.goTo(pos);
+  if (stale()) return;
+  moving = false;
+  $('toggle').disabled = false;
+  showPageNumber();
+}
+
+async function addFile(blob, name, stored) {
+  let added;
+  try {
+    added = await store.add(blob, name);
+  } catch (e) {
+    return fail(e.name === 'QuotaExceededError' ? new Error('저장 공간이 부족합니다.') : e);
+  }
+  await stored?.();
+  navigator.storage?.persist?.();
+  const result = await openFile(added.id);
+  // 열지 못한 새 파일은 남기지 않는다.
+  if (added.fresh && result === 'failed') await store.remove(added.id).then(renderList);
+}
+
+function fail(e) {
+  console.error(e);
+  closeFile();
+  view(false);
+  renderList();
+  status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : `열 수 없습니다: ${e.message}`);
+}
+
+// ── 읽던 위치 ──
+let timer = 0;
+function showPageNumber() {
+  if (!open?.reader || !reading()) return;
+  const pos = open.reader.anchor();
+  $('pageno').textContent = `${pos.page} / ${open.file.pages}`;
+  open.file.pos = pos;
+  clearTimeout(timer);
+  timer = setTimeout(savePosition, 400);
+}
+const savePosition = () => { if (open) store.save(open.file).catch(console.error); };
+const saveNotes = (id, mutate) => store.editNotes(id, mutate).catch((e) => { console.error(e); $('pageno').textContent = '주석을 저장하지 못했습니다.'; });
+
+window.addEventListener('scroll', () => { if (!moving) showPageNumber(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
+
+function showList() {
+  notes.useFile(open?.file ?? null, saveNotes);
+  savePosition();
+  view(false);
+  window.scrollTo(0, 0);
+  renderList();
+}
+$('back').addEventListener('click', () => history.back());
+window.addEventListener('popstate', () => {
+  if (history.state?.reading && open) showReader(open.file.pos, open.file.pos?.original ?? true).catch(fail);
+  else showList();
+});
+
+$('toggle').addEventListener('click', () => {
+  if (!open?.reader) return;
+  showReader(undefined, !open.reader.original).catch(fail);
+});
+
+// 폰을 돌리면 접을 표가 달라진다. 주소창이 숨겨질 때도 resize가 오므로 폭이 바뀔 때만 한다.
+let width = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === width) return;
+  width = window.innerWidth;
+  find.clear();
+  if (!open?.reader || !reading()) return;
+  const pos = open.file.pos;
+  open.reader.refold();
+  open.reader.goTo(pos);
+});
+
+// ── 보기 설정 ──
+// 이 기기에 남긴다. 테마를 고른 적이 없으면 기기의 밝기 설정을 따른다.
+const root = document.documentElement;
+const settings = {
+  size: Number(localStorage.getItem('size')) || 17,
+  line: localStorage.getItem('line') || 'normal',
+  font: localStorage.getItem('font') || 'sans',
+  theme: localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+};
+
+function applySettings() {
+  root.style.setProperty('--size', `${settings.size}px`);
+  for (const key of ['line', 'font', 'theme']) {
+    root.dataset[key] = settings[key];
+    for (const b of document.querySelectorAll(`[data-key="${key}"] button`)) {
+      b.setAttribute('aria-pressed', String(b.dataset.value === settings[key]));
+    }
+  }
+  $('size').textContent = settings.size;
+  $('smaller').disabled = settings.size <= 14;
+  $('larger').disabled = settings.size >= 24;
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+}
+
+// 설정을 바꿔도 읽던 곳이 그대로 보이게 한다.
+async function change(key, value) {
+  const pos = open?.reader?.anchor();
+  if (key !== 'theme') find.clear();
+  settings[key] = value;
+  localStorage.setItem(key, value);
+  applySettings();
+  if (key === 'theme' || !pos) return; // 색만 바뀌면 위치를 옮기지 않는다.
+  void $('content').offsetHeight;
+  await document.fonts.ready;
+  open?.reader?.refold();
+  await open?.reader?.goTo(pos);
+}
+
+applySettings();
+$('smaller').addEventListener('click', () => change('size', Math.max(14, settings.size - 1)));
+$('larger').addEventListener('click', () => change('size', Math.min(24, settings.size + 1)));
+for (const group of document.querySelectorAll('[data-key]')) {
+  group.addEventListener('click', (e) => {
+    const value = e.target.dataset.value;
+    if (value) change(group.dataset.key, value);
+  });
+}
+// 창 바깥(어두운 곳)을 누르면 닫는다.
+for (const id of ['settings', 'menu', 'more', 'goto', 'note', 'export']) {
+  $(id).addEventListener('click', (e) => {
+    if (e.target === $(id) && e.clientY < $(id).getBoundingClientRect().top) $(id).close();
+  });
+}
+$('menu-cancel').addEventListener('click', () => $('menu').close());
+$('zoom-close').addEventListener('click', () => $('zoom').close());
+
+// ── 메뉴: 쪽 이동, 차례, 검색, 주석 ──
+const jump = async (page) => {
+  await open?.reader?.show(Math.min(Math.max(1, page), open.file.pages));
+  showPageNumber();
+};
+// 주석은 원본 화면에서 다룬다.
+const toOriginal = async () => { if (open?.reader && !open.reader.original) await showReader(undefined, true); };
+
+function item(label, small, depth, onClick) {
+  const li = el('li'), button = el('button');
+  button.type = 'button';
+  button.style.paddingLeft = `${16 + depth * 16}px`;
+  if (small) button.append(el('small', null, small));
+  button.append(...[].concat(label));
+  button.addEventListener('click', onClick);
+  li.append(button);
+  return li;
+}
+
+function openList(title, items, empty) {
+  $('list-title').textContent = title;
+  $('list-items').replaceChildren(...(items.length ? items : [el('p', 'hint', empty)]));
+  $('list').showModal();
+}
+
+function openGoto() {
+  if (!open) return;
+  $('goto-page').max = open.file.pages;
+  $('goto-page').value = open.file.pos?.page ?? 1;
+  $('goto-count').textContent = `(1~${open.file.pages})`;
+  $('goto').showModal();
+  $('goto-page').select();
+}
+
+async function openToc() {
+  const current = open, pdf = current.doc.pdf;
+  const items = [];
+  const walk = async (nodes, depth) => {
+    for (const node of nodes) {
+      let page = null;
+      try {
+        const dest = typeof node.dest === 'string' ? await pdf.getDestination(node.dest) : node.dest;
+        if (dest) page = (typeof dest[0] === 'object' ? await pdf.getPageIndex(dest[0]) : dest[0]) + 1;
+      } catch (e) { console.error(e); }
+      if (page) items.push(item(node.title, `${page}쪽`, depth, () => { $('list').close(); jump(page); }));
+      if (node.items?.length && depth < 3) await walk(node.items, depth + 1);
+    }
+  };
+  await walk((await pdf.getOutline()) ?? [], 0);
+  if (open === current) openList('차례', items, '이 PDF에는 차례가 없습니다.');
+}
+
+function openNotes() {
+  openList('주석', notes.notes().map((n) => item(n.comment || n.text || '(내용 없음)', `${n.page}쪽 ${notes.KINDS[n.kind]}`, 0, async () => {
+    $('list').close();
+    await toOriginal();
+    await jump(n.page);
+    // 쪽 안에서 주석이 있는 높이로 옮긴다.
+    const mark = open.reader.section(n.page).querySelector('.mark');
+    const paper = mark?.closest('.paper');
+    if (!paper) return;
+    const [, y] = paper.viewport.convertToViewportPoint(n.rects[0][0], n.rects[0][3]);
+    window.scrollBy(0, paper.getBoundingClientRect().top + y / paper.viewport.height * paper.clientHeight - top() - window.innerHeight * 0.25);
+  })), '아직 주석이 없습니다. 원본 화면에서 글자를 길게 눌러 선택해 보세요.');
+}
+
+let exported = null;
+async function exportNotes() {
+  const current = open;
+  if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
+  const name = `${current.file.name.replace(/\.pdf$/i, '')}_주석.pdf`;
+  $('export-name').textContent = 'PDF를 만드는 중…';
+  $('export-share').hidden = $('export-save').hidden = true;
+  $('export').showModal();
+  let task;
+  try {
+    // 보고 있는 문서를 건드리지 않게 따로 열어 만든다.
+    const blob = await store.data(current.file.id);
+    task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, cMapUrl: asset('cmaps/'), cMapPacked: true });
+    const bytesOut = await notes.exportPdf(await task.promise);
+    const made = new File([bytesOut], name, { type: 'application/pdf' });
+    if (exported) URL.revokeObjectURL(exported);
+    exported = URL.createObjectURL(made);
+    $('export-save').href = exported;
+    $('export-save').download = name;
+    $('export-name').textContent = name;
+    $('export-save').hidden = false;
+    $('export-share').hidden = !navigator.canShare?.({ files: [made] });
+    $('export-share').onclick = () => navigator.share({ files: [made] }).catch((e) => { if (e.name !== 'AbortError') console.error(e); });
+  } catch (e) {
+    console.error(e);
+    $('export-name').textContent = `내보낼 수 없습니다: ${e.message}`;
+  } finally {
+    await task?.destroy();
+  }
+}
+
+let searching = 0;
+async function runSearch() {
+  const current = open, mine = ++searching, query = $('find-text').value.trim();
+  let count = 0;
+  $('find-items').replaceChildren();
+  $('find-status').textContent = '';
+  find.clear();
+  if (!query) return;
+  $('find-text').blur();
+  const cancelled = () => mine !== searching || open !== current;
+  try {
+    await find.search(current.doc.pdf, query, (page, found) => {
+      for (const f of found) {
+        if (++count > 300) break;
+        $('find-items').append(item([f.before, el('mark', null, f.hit), f.after], `${f.page}쪽`, 0, async () => {
+          $('find').close();
+          await jump(f.page);
+          await find.show(open.reader.section(f.page), query, f, top());
+          showPageNumber();
+        }));
+      }
+      $('find-status').textContent = `${page} / ${current.file.pages}쪽 찾는 중… ${count}건`;
+    }, () => cancelled() || count > 300);
+    if (mine === searching) $('find-status').textContent = count > 300 ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.' : `${count}건`;
+  } catch (e) {
+    if (!cancelled()) { console.error(e); $('find-status').textContent = '검색하지 못했습니다.'; }
+  }
+}
+
+const fromMenu = (id, action) => $(id).addEventListener('click', () => { $('more').close(); if (open) action(); });
+$('more-open').addEventListener('click', () => $('more').showModal());
+fromMenu('m-toc', () => openToc().catch(console.error));
+fromMenu('m-goto', openGoto);
+fromMenu('m-memo', async () => { await toOriginal(); notes.setPlacing(true); });
+fromMenu('m-notes', openNotes);
+fromMenu('m-export', exportNotes);
+fromMenu('m-settings', () => $('settings').showModal());
+$('pageno').addEventListener('click', openGoto);
+$('goto-form').addEventListener('submit', () => jump(Number($('goto-page').value) || 1));
+$('list-close').addEventListener('click', () => $('list').close());
+$('export-close').addEventListener('click', () => $('export').close());
+$('find-open').addEventListener('click', () => { $('find').showModal(); $('find-text').select(); });
+$('find-close').addEventListener('click', () => $('find').close());
+$('find-form').addEventListener('submit', (e) => { e.preventDefault(); if (open) runSearch(); });
+notes.initNotes();
+
+// ── 파일 받기: 고르기, 끌어다 놓기, 공유 ──
+$('file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  e.target.value = ''; // 같은 파일을 다시 골라도 열리게 한다.
+  if (file) addFile(file, file.name);
+});
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const file = [...e.dataTransfer.files].find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  if (file) addFile(file, file.name);
+  else status('PDF 파일만 열 수 있습니다.');
+});
+
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const params = new URLSearchParams(location.search);
+
+async function start() {
+  history.replaceState(null, '', location.pathname);
+  await renderList();
+  for (const s of await store.inbox()) await addFile(s.blob, s.name, () => store.removeInbox(s.key));
+  if (params.get('shared') === 'fail') status('공유받은 파일을 저장하지 못했습니다.');
+  // 시험용: 개발 서버에서만 ?src=경로 로 파일을 바로 연다.
+  const src = local && params.get('src');
+  if (src) await addFile(await (await fetch(src)).blob(), decodeURIComponent(src.split('/').pop()));
+}
+start().catch(fail);
+
+// 개발 중에는 예전 파일이 남지 않게 ?sw 를 붙였을 때만 켠다.
+if ('serviceWorker' in navigator && (!local || params.has('sw'))) {
+  navigator.serviceWorker.register('sw.js', { type: 'module' }).catch(console.error);
+}

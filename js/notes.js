@@ -1,0 +1,203 @@
+// 주석: 형광펜, 밑줄, 취소선, 메모. 원본 쪽 위에 표시하고 파일 기록에 저장한다.
+// 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
+import { onDraw } from './page.js';
+import { textRects, mergeLines } from './marks.js';
+
+export const KINDS = { highlight: '형광펜', underline: '밑줄', strike: '취소선', memo: '메모' };
+const $ = (id) => document.getElementById(id);
+let file = null;
+let persist = () => {};
+let pending = null; // 지금 선택한 글자
+let placing = false;
+
+export function useFile(next, save) {
+  file = next;
+  persist = save;
+  setPlacing(false);
+  hideBar();
+}
+
+const list = () => (file?.notes ?? []);
+export const notes = () => list().slice().sort((a, b) => a.page - b.page || b.rects[0][3] - a.rects[0][3]);
+
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// PDF 좌표 사각형 → 쪽 안 비율
+function place(paper, [x1, y1, x2, y2]) {
+  const vp = paper.viewport;
+  const [a, b] = vp.convertToViewportPoint(x1, y1), [c, d] = vp.convertToViewportPoint(x2, y2);
+  return { left: Math.min(a, c) / vp.width, top: Math.min(b, d) / vp.height, width: Math.abs(c - a) / vp.width, height: Math.abs(d - b) / vp.height };
+}
+
+// 화면 사각형 → PDF 좌표 사각형
+function toPdf(paper, box) {
+  const vp = paper.viewport, r = paper.getBoundingClientRect();
+  const point = (x, y) => vp.convertToPdfPoint((x - r.left) / r.width * vp.width, (y - r.top) / r.height * vp.height);
+  const [ax, ay] = point(box.left, box.top), [bx, by] = point(box.right, box.bottom);
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)].map((n) => Math.round(n * 100) / 100);
+}
+
+function draw(paper) {
+  const layer = paper.querySelector('.marks');
+  const nodes = [];
+  for (const note of list().filter((n) => n.page === Number(paper.dataset.page))) {
+    for (const rect of note.rects) {
+      const p = place(paper, rect);
+      const mark = document.createElement('div');
+      mark.className = `mark ${note.kind}${note.comment && note.kind !== 'memo' ? ' noted' : ''}`;
+      for (const k of ['left', 'top', 'width', 'height']) mark.style[k] = `${p[k] * 100}%`;
+      nodes.push(mark);
+    }
+  }
+  layer.replaceChildren(...nodes);
+}
+onDraw(draw);
+const redraw = () => document.querySelectorAll('.paper').forEach(draw);
+
+function change(mutate) {
+  if (!file) return;
+  file.notes = mutate(list());
+  persist(file.id, mutate);
+  redraw();
+}
+
+// ── 글자를 선택하면 아래에 도구 막대 ──
+function hideBar() {
+  pending = null;
+  $('selbar').hidden = true;
+}
+
+function readSelection() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return hideBar();
+  const byPage = new Map();
+  for (const { node, rect } of textRects(sel.getRangeAt(0))) {
+    const paper = node.parentElement?.closest('.textLayer')?.parentElement;
+    if (!paper) continue;
+    if (!byPage.has(paper)) byPage.set(paper, []);
+    // 높이는 글자 조각의 상자를 쓴다. 선택 사각형은 글자보다 위로 잡힌다.
+    const { top, bottom, height } = node.parentElement.getBoundingClientRect();
+    byPage.get(paper).push({ left: rect.left, right: rect.right, top, bottom, height });
+  }
+  if (!byPage.size) return hideBar();
+  pending = {
+    text: sel.toString().replace(/\s+/g, ' ').trim(),
+    pages: [...byPage].map(([paper, rects]) => ({ page: Number(paper.dataset.page), rotate: paper.viewport.rotation, rects: mergeLines(rects).map((r) => toPdf(paper, r)) })),
+  };
+  $('selbar').hidden = false;
+}
+
+function mark(kind) {
+  if (!pending) return null;
+  const made = pending.pages.map(({ page, rotate, rects }) => ({ id: newId(), kind, page, rotate, rects, text: pending.text, comment: '' }));
+  change((all) => [...all, ...made]);
+  window.getSelection().removeAllRanges();
+  hideBar();
+  return made[0];
+}
+
+// ── 주석 하나를 고치는 창 ──
+export function edit(note, fresh = false) {
+  $('note-kind').textContent = `${note.page}쪽 ${KINDS[note.kind]}`;
+  $('note-quote').textContent = note.text ?? '';
+  $('note-quote').hidden = !note.text;
+  $('note-text').value = note.comment ?? '';
+  const target = file;
+  let removed = false;
+  // 뒤로 가기나 바깥을 눌러 닫아도 쓴 글을 잃지 않는다.
+  $('note').addEventListener('close', () => {
+    const comment = $('note-text').value.trim();
+    if (file !== target) return;
+    if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => n.id !== note.id));
+    else if (fresh || comment !== (note.comment ?? '')) change((all) => [...all.filter((n) => n.id !== note.id), { ...note, comment }]);
+  }, { once: true });
+  $('note-save').onclick = () => $('note').close();
+  $('note-delete').hidden = fresh;
+  $('note-delete').onclick = () => {
+    removed = true;
+    $('note').close();
+  };
+  $('note').showModal();
+}
+
+export function setPlacing(on) {
+  placing = on;
+  $('placing').hidden = !on;
+}
+
+// 쪽을 누르면: 메모 놓기, 또는 누른 곳의 주석 열기.
+function tap(e) {
+  const paper = e.target.closest?.('.paper');
+  if (!paper || !window.getSelection().isCollapsed) return;
+  const r = paper.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const page = Number(paper.dataset.page);
+  if (placing) {
+    setPlacing(false);
+    const half = 9 * r.width / paper.viewport.width; // 쪽에서 18pt 크기
+    const rect = toPdf(paper, { left: e.clientX - half, right: e.clientX + half, top: e.clientY - half, bottom: e.clientY + half });
+    return edit({ id: newId(), kind: 'memo', page, rects: [rect], text: '', comment: '' }, true);
+  }
+  const slack = 4 / r.width;
+  const hit = list().filter((n) => n.page === page).reverse().find((n) => n.rects.some((rect) => {
+    const p = place(paper, rect);
+    return x >= p.left - slack && x <= p.left + p.width + slack && y >= p.top - slack && y <= p.top + p.height + slack;
+  }));
+  if (hit) edit(hit);
+}
+
+export function initNotes() {
+  let timer = 0;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(timer);
+    timer = setTimeout(readSelection, 250);
+  });
+  // 막대를 눌러도 선택이 풀리지 않게 한다.
+  $('selbar').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('selbar').addEventListener('click', async (e) => {
+    const action = e.target.dataset.do;
+    if (!action || !pending) return;
+    if (action === 'copy') {
+      await navigator.clipboard.writeText(window.getSelection().toString()).catch(console.error);
+      window.getSelection().removeAllRanges();
+      return hideBar();
+    }
+    // 선택한 글에 다는 메모는 형광펜에 글을 붙인 것이다.
+    const note = mark(action === 'memo' ? 'highlight' : action);
+    if (action === 'memo' && note) edit(note);
+  });
+  $('placing-cancel').addEventListener('click', () => setPlacing(false));
+  $('content').addEventListener('click', tap);
+}
+
+// ── PDF로 내보내기: pdf.js의 주석 저장 형식으로 바꿔 넣는다 ──
+function serialize(note) {
+  const xs = note.rects.flatMap((r) => [r[0], r[2]]), ys = note.rects.flatMap((r) => [r[1], r[3]]);
+  const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const base = { pageIndex: note.page - 1, rect, rotation: 0, date: new Date(), user: '' };
+  if (note.comment) base.popup = { contents: note.comment, rect: [rect[2], rect[3] - 100, rect[2] + 180, rect[3]] };
+  if (note.kind === 'underline' || note.kind === 'strike') {
+    // 화면에서 글자 아래쪽이 PDF 좌표의 어느 쪽인지는 쪽 회전에 따라 다르다.
+    const f = note.kind === 'strike' ? 0.58 : 0.04;
+    const points = note.rects.map(([x1, y1, x2, y2]) => {
+      if (note.rotate === 90) { const x = x2 - f * (x2 - x1); return [x, y1, x, y2]; }
+      if (note.rotate === 270) { const x = x1 + f * (x2 - x1); return [x, y1, x, y2]; }
+      const y = note.rotate === 180 ? y2 - f * (y2 - y1) : y1 + f * (y2 - y1);
+      return [x1, y, x2, y];
+    });
+    return {
+      ...base, annotationType: 15, color: [211, 47, 47], opacity: 1, thickness: 0.6,
+      paths: { points, lines: points.map(([x1, y1, x2, y2]) => [NaN, NaN, NaN, NaN, x1, y1, NaN, NaN, NaN, NaN, x2, y2]) },
+    };
+  }
+  return {
+    ...base, annotationType: 9, color: [255, 222, 33], opacity: 0.6,
+    quadPoints: note.rects.flatMap(([x1, y1, x2, y2]) => [x1, y2, x2, y2, x1, y1, x2, y1]),
+    outlines: note.rects.map(([x1, y1, x2, y2]) => [x1, y1, x2, y1, x2, y2, x1, y2]),
+  };
+}
+
+export async function exportPdf(pdf) {
+  list().forEach((note, i) => pdf.annotationStorage.setValue(`pdfjs_internal_editor_${i}`, serialize(note)));
+  return pdf.saveDocument();
+}

@@ -1,0 +1,6 @@
+*.pdf
+*.PDF
+.DS_Store
+node_modules/
+.claude/
+__pycache__/
