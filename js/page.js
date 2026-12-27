@@ -52,6 +52,23 @@ ocr.onResult((pdf, num) => {
   }
 });
 
+// 화면 밖에 두는 원본 쪽의 글자층. 리플로우에서 고른 글자의 원본 위치를 재는 데 쓴다.
+export async function probe(pdf, num) {
+  const page = await pdf.getPage(num);
+  const box = document.createElement('div');
+  box.className = 'probe';
+  box.dataset.page = num;
+  box.viewport = page.getViewport({ scale: 1 });
+  box.style.width = `${box.viewport.width}px`;
+  box.style.height = `${box.viewport.height}px`;
+  const text = document.createElement('div');
+  text.className = 'textLayer';
+  box.append(text);
+  document.body.append(box);
+  await fillText(pdf, num, box);
+  return box;
+}
+
 export async function createPaper(pdf, num) {
   const page = await pdf.getPage(num);
   const paper = document.createElement('div');

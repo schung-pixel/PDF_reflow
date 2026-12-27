@@ -181,7 +181,7 @@ async function showReader(pos, original) {
   old?.destroy();
   await document.fonts.ready;
   if (stale()) return;
-  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, top, stale, drawn: book ? notes.repaint : null });
+  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, top, stale, drawn: original ? null : notes.repaint });
   if (!reader) return;
   current.reader = reader;
   // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
@@ -341,7 +341,7 @@ const jump = async (page) => {
   await open?.reader?.show(Math.min(Math.max(1, page), open.file.pages));
   showPageNumber();
 };
-// 주석은 원본 화면에서 다룬다.
+// 자리를 눌러 놓는 메모는 원본 화면에서 다룬다.
 const toOriginal = async () => { if (open?.reader && !open.reader.original) await showReader(undefined, true); };
 
 function item(label, small, depth, onClick) {
@@ -463,6 +463,15 @@ function openNotes() {
   if (open.book) return openBookNotes();
   openList('주석', notes.notes().map((n) => item(n.comment || n.text || '(내용 없음)', `${n.page}쪽 ${notes.KINDS[n.kind]}`, 0, async () => {
     $('list').close();
+    // 리플로우에서 그 자리를 보여 줄 수 있으면 화면을 바꾸지 않는다.
+    if (open.reader && !open.reader.original && n.kind !== 'memo') {
+      await open.reader.show(n.at?.page ?? n.page);
+      const range = notes.rangeOf(n);
+      if (range) {
+        window.scrollBy(0, range.getBoundingClientRect().top - top() - window.innerHeight * 0.25);
+        return showPageNumber();
+      }
+    }
     await toOriginal();
     await jump(n.page);
     // 쪽 안에서 주석이 있는 높이로 옮긴다.
@@ -471,7 +480,7 @@ function openNotes() {
     if (!paper) return;
     const [, y] = paper.viewport.convertToViewportPoint(n.rects[0][0], n.rects[0][3]);
     window.scrollBy(0, paper.getBoundingClientRect().top + y / paper.viewport.height * paper.clientHeight - top() - window.innerHeight * 0.25);
-  })), '아직 주석이 없습니다. 원본 화면에서 글자를 길게 눌러 선택해 보세요.');
+  })), '아직 주석이 없습니다. 글자를 길게 눌러 선택해 보세요.');
 }
 
 function openBookNotes() {
@@ -623,7 +632,7 @@ $('find-open').addEventListener('click', () => { $('find').showModal(); $('find-
 $('find-close').addEventListener('click', () => { stopSearch(); $('find').close(); });
 $('find').addEventListener('cancel', stopSearch); // 뒤로 가기, Esc
 $('find-form').addEventListener('submit', (e) => { e.preventDefault(); if (open) runSearch(); });
-notes.initNotes();
+notes.initNotes(() => open?.doc?.pdf);
 initAwake(reading);
 
 // ── 파일 받기: 고르기, 끌어다 놓기, 공유 ──

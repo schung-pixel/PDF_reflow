@@ -4,7 +4,7 @@ import { letters } from './marks.js';
 
 const sections = () => [...document.querySelectorAll('#content section[data-page]')].filter((s) => s.firstChild);
 // 표를 접을 때 생기는 버튼의 글은 책의 글이 아니다.
-const bookLetters = (section) => letters(section, 'button');
+const bookLetters = (section, skip = 'button') => letters(section, skip);
 
 export function selected(range) {
   const out = [];
@@ -33,12 +33,12 @@ function rangeIn(at, note) {
 }
 
 // 지금 채워져 있는 장의 [주석, 범위].
-function placed(notes) {
+function placed(notes, skip) {
   const out = [];
   for (const section of sections()) {
     const mine = notes.filter((n) => n.page === Number(section.dataset.page) && n.start != null);
     if (!mine.length) continue;
-    const { at } = bookLetters(section);
+    const { at } = bookLetters(section, skip);
     for (const note of mine) {
       const range = rangeIn(at, note);
       if (range) out.push([note, range]);
@@ -47,10 +47,10 @@ function placed(notes) {
   return out;
 }
 
-export function paint(notes) {
+export function paint(notes, skip) {
   if (!globalThis.CSS?.highlights) return;
   const sets = { highlight: [], underline: [], strike: [], noted: [] };
-  for (const [note, range] of placed(notes)) {
+  for (const [note, range] of placed(notes, skip)) {
     sets[note.kind]?.push(range);
     if (note.comment) sets.noted.push(range);
   }
@@ -63,5 +63,5 @@ export function paint(notes) {
 export const rangeOf = (note) => placed([note])[0]?.[1] ?? null;
 
 // 누른 곳에 걸린 주석 가운데 가장 나중 것.
-export const at = (notes, x, y) => placed(notes).reverse()
+export const at = (notes, x, y, skip) => placed(notes, skip).reverse()
   .find(([, range]) => [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom))?.[0] ?? null;
