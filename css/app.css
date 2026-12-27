@@ -303,7 +303,8 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 /* EPUB에만 있는 요소도 본문과 같은 글꼴, 간격, 정렬을 따른다. */
 #content.book .blank { height: 0; margin: 0; overflow: hidden; }
 #content.book blockquote { margin: 0 0 var(--para, 14px); }
-#content.book :is(pre, code, kbd) { font: inherit; }
+#content.book :is(pre, code, kbd) { font: inherit; hyphens: manual; }
+#content.book pre { text-align: left; }
 :root[data-align=justify] #content.book :is(li, dd, blockquote) { text-align: justify; overflow-wrap: anywhere; hyphens: auto; }
 .footnotes { font-size: .8em; color: var(--sub); border-top: 1px solid var(--line); padding-top: .5em; margin: 1em 0; }
 .footnotes p { margin: 0 0 .3em; }

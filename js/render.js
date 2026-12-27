@@ -60,7 +60,8 @@ export function openViewer(node, sheet = false) {
   dialog.showModal();
   body.scrollTo(0, 0);
   // 머리행이 여러 줄이면 앞 줄 높이만큼 내려서 고정한다. 창이 열려 있어야 높이를 잴 수 있다.
-  for (const td of node.querySelectorAll('.r0')) td.style.top = `${td.parentElement.offsetTop}px`;
+  const head = node.querySelector('.r0')?.parentElement.offsetTop; // 표 제목이 있으면 그 높이는 뺀다.
+  for (const td of node.querySelectorAll('.r0')) td.style.top = `${td.parentElement.offsetTop - head}px`;
   pinSecondColumn(node, body.clientWidth);
 }
 

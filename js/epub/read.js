@@ -7,7 +7,9 @@ import { reader as unzip } from './zip.js';
 const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
   'caption figure figcaption img ruby rt rp section article aside nav q').split(' '));
 // 다른 이름으로 바꿔 옮기는 태그. 제목 크기는 PDF 리플로우처럼 h2~h4만 쓴다.
-const ALIAS = { h1: 'h2', h5: 'h4', h6: 'h4', del: 's', strike: 's', center: 'div', address: 'div' };
+const ALIAS = { h1: 'h2', h5: 'h4', h6: 'h4', del: 's', strike: 's' };
+// 앞뒤 글과 줄만 나누는 태그. 덩어리를 늘리면 저장한 읽던 위치가 밀린다.
+const OWN_LINE = new Set(['center', 'address']);
 const BOXES = new Set('div section article aside nav'.split(' '));
 const DROP = new Set('script style link meta title head iframe frame object embed applet form input button select textarea template noscript audio video source canvas base'.split(' '));
 const WRAPPERS = new Set('div section article main body'.split(' '));
@@ -165,7 +167,10 @@ export async function openBook(blob) {
       node.dataset.anchor = source.getAttribute('id');
       into.append(node);
     }
+    const line = OWN_LINE.has(name) && ![...source.children].some((c) => BLOCKS.has(c.localName));
+    if (line) node.append(document.createElement('br'));
     for (const child of source.childNodes) copy(child, node, context, depth + 1);
+    if (line) node.append(document.createElement('br'));
     if (name === 'table') cells(node);
   }
 
@@ -174,7 +179,8 @@ export async function openBook(blob) {
     const spanned = table.querySelector('[colspan], [rowspan]');
     [...table.rows].forEach((row, r) => [...row.cells].forEach((cell, c) => {
       if (r === 0) cell.classList.add('r0');
-      if (!spanned && c < 2) cell.classList.add(`c${c}`);
+      // 열이 적으면 고정하지 않는다. 한 열짜리 표는 좁아진다.
+      if (!spanned && c < 2 && (c + 1) * 2 <= row.cells.length) cell.classList.add(`c${c}`);
     }));
   }
 
@@ -215,7 +221,9 @@ export async function openBook(blob) {
   }
 
   // 빈 줄과 줄 앞머리의 빈칸으로 만든 모양을 없앤다. 글자만 지우므로 저장한 주석의 글자 순서는 그대로다.
+  // 코드의 들여쓰기와 빈 줄은 뜻이 있어 그대로 둔다.
   function trimLines(node, line) {
+    if (!node.querySelector(BLOCK_SELECTOR) && node.querySelector('code, kbd') && node.querySelector('br')) return;
     for (const child of [...node.childNodes]) {
       if (child.nodeType === 3) {
         if (line.start) child.data = child.data.replace(/^\s+/, '');
@@ -223,7 +231,7 @@ export async function openBook(blob) {
       } else if (child.localName === 'br') {
         if (line.start) child.remove();
         else line.start = true;
-      } else if (child.localName === 'img') line.start = false;
+      } else if (['img', 'code', 'kbd'].includes(child.localName)) line.start = false;
       else if (BREAKS.has(child.localName)) {
         line.start = true;
         if (child.localName !== 'pre') trimLines(child, line);
