@@ -4,7 +4,7 @@ import hashlib, json, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 files = [root / 'index.html', root / 'manifest.webmanifest']
 for folder in ['css', 'js', 'icons', 'vendor']:
-    files += sorted(p for p in (root / folder).rglob('*') if p.is_file() and not p.name.startswith('.') and 'LICENSE' not in p.name and 'vendor/ocr/' not in p.as_posix())
+    files += sorted(p for p in (root / folder).rglob('*') if p.is_file() and not p.name.startswith('.') and 'LICENSE' not in p.name and 'vendor/ocr/' not in p.as_posix() and 'vendor/chosun-myeongjo/' not in p.as_posix())
 digest = hashlib.sha256((root / 'sw.js').read_bytes())
 for p in files:
     digest.update(p.relative_to(root).as_posix().encode() + p.read_bytes())

@@ -1,11 +1,14 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '86ee5f2a65ec';
+export const VERSION = 'e1b295a9e1d1';
 export const FILES = [
 "./",
 "index.html",
 "manifest.webmanifest",
 "css/app.css",
 "js/app.js",
+"js/epub/read.js",
+"js/epub/write.js",
+"js/epub/zip.js",
 "js/find.js",
 "js/marks.js",
 "js/native.js",
@@ -28,6 +31,14 @@ export const FILES = [
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",
+"vendor/chosun-centennial/ChosunCentennial.ttf",
+"vendor/ibm-plex-sans/IBMPlexSans.ttf",
+"vendor/ibm-plex-sans-kr/IBMPlexSansKR-Bold.woff2",
+"vendor/ibm-plex-sans-kr/IBMPlexSansKR-Light.woff2",
+"vendor/ibm-plex-sans-kr/IBMPlexSansKR-Regular.woff2",
+"vendor/ibm-plex-sans-kr/IBMPlexSansKR-SemiBold.woff2",
+"vendor/inter/Inter.ttf",
+"vendor/literata/Literata.ttf",
 "vendor/maru-buri/MaruBuri-Bold.woff2",
 "vendor/maru-buri/MaruBuri-ExtraLight.woff2",
 "vendor/maru-buri/MaruBuri-Light.woff2",
@@ -352,5 +363,6 @@ export const FILES = [
 "vendor/pdfjs/wasm/qcms_bg.wasm",
 "vendor/pdfjs/wasm/quickjs-eval.js",
 "vendor/pdfjs/wasm/quickjs-eval.wasm",
-"vendor/pretendard/PretendardVariable.woff2"
+"vendor/pretendard/PretendardVariable.woff2",
+"vendor/source-serif-4/SourceSerif4.ttf"
 ];

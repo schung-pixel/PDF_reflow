@@ -5,6 +5,8 @@ import { receive } from './js/store.js';
 const CACHE = `pdf-reflow-${VERSION}`;
 // 글자 인식 파일은 커서 처음 쓸 때 받아 따로 둔다. 파일을 바꾸면 이름의 번호를 올린다.
 const OCR = 'ocr-v1';
+// 조선일보명조도 커서(23MB) 처음 고를 때 받는다.
+const FONT = 'font-v1';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
@@ -34,9 +36,10 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) return e.respondWith(share(e.request));
   if (e.request.method !== 'GET') return;
-  if (url.pathname.includes('/vendor/ocr/')) {
+  const later = url.pathname.includes('/vendor/ocr/') ? OCR : url.pathname.includes('/vendor/chosun-myeongjo/') ? FONT : null;
+  if (later) {
     return e.respondWith((async () => {
-      const cache = await caches.open(OCR);
+      const cache = await caches.open(later);
       const hit = await cache.match(e.request, { ignoreVary: true });
       if (hit) return hit;
       const res = await fetch(e.request);

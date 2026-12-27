@@ -23,10 +23,10 @@
 <section id="home">
   <div class="head">
     <h1>PDF</h1>
-    <label class="file">열기<input id="file" type="file" accept="application/pdf"></label>
+    <label class="file">열기<input id="file" type="file" accept="application/pdf,application/epub+zip,.pdf,.epub"></label>
   </div>
   <ul id="files"></ul>
-  <p id="empty" class="hint" hidden>PDF를 열고 ‘리플로우’를 누르면 폰 화면에 맞춰 보여줍니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
+  <p id="empty" class="hint" hidden>PDF를 열고 ‘리플로우’를 누르면 폰 화면에 맞춰 보여줍니다. EPUB 전자책도 열 수 있습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
   <p id="usage" class="hint"></p>
 </section>
 <p id="status" role="status"></p>
@@ -56,11 +56,30 @@
   </div>
   <div class="themes reflow-only" data-key="font">
     <span>글꼴</span>
+    <h3>고딕체</h3>
+    <small>한글 영문 혼용</small>
     <div>
       <button type="button" data-value="sans">프리텐다드</button>
+      <button type="button" data-value="plexkr">IBM Plex Sans KR</button>
       <button type="button" data-value="square">나눔스퀘어 네오</button>
+    </div>
+    <small>영문 전용</small>
+    <div>
+      <button type="button" data-value="inter">Inter</button>
+      <button type="button" data-value="plex">IBM Plex Sans</button>
+    </div>
+    <h3>명조체</h3>
+    <small>한글 영문 혼용</small>
+    <div>
       <button type="button" data-value="serif">본명조</button>
       <button type="button" data-value="maru">마루 부리</button>
+      <button type="button" data-value="chosun">조선100년체</button>
+      <button type="button" data-value="chosunnm">조선일보명조</button>
+    </div>
+    <small>영문 전용</small>
+    <div>
+      <button type="button" data-value="literata">Literata</button>
+      <button type="button" data-value="source">Source Serif 4</button>
     </div>
   </div>
   <div class="themes" data-key="theme">
@@ -87,6 +106,7 @@
   <button id="m-memo" type="button">메모 남기기</button>
   <button id="m-notes" type="button">주석 목록</button>
   <button id="m-export" type="button">주석 넣은 PDF 내보내기</button>
+  <button id="m-epub" type="button">EPUB으로 저장</button>
   <button id="m-settings" type="button">보기 설정</button>
 </dialog>
 <dialog id="goto" class="sheet-bottom" aria-label="쪽 이동">

@@ -16,7 +16,7 @@ function fillRuns(node, runs) {
   return node;
 }
 
-async function renderPage(pdf, num, targetWidth) {
+export async function renderPage(pdf, num, targetWidth) {
   const page = await pdf.getPage(num);
   const base = page.getViewport({ scale: 1 });
   const scale = Math.min(4, targetWidth / base.width);
@@ -127,7 +127,7 @@ export async function renderOriginal(pdf, num, urls, reason) {
 }
 
 // 그려 둔 쪽에서 블록 자리만 잘라낸다.
-function cropOf({ canvas, scale }, b) {
+export function cropOf({ canvas, scale }, b) {
   const x = Math.max(0, b.x0 * scale), y = Math.max(0, b.y0 * scale);
   const crop = document.createElement('canvas');
   crop.width = Math.max(1, Math.min(canvas.width - x, (b.x1 - b.x0) * scale));

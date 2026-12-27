@@ -23,13 +23,15 @@ async function pageText(pdf, pdfjs, num) {
 }
 
 // 앞 쪽부터 찾으며 쪽마다 결과를 알린다. cancelled()가 참이면 멈춘다.
-export async function search(pdf, pdfjs, query, onPage, cancelled) {
+export const search = (pdf, pdfjs, query, onPage, cancelled) => searchText(pdf.numPages, (num) => pageText(pdf, pdfjs, num), query, onPage, cancelled);
+
+export async function searchText(count, textOf, query, onPage, cancelled) {
   const want = compact(query);
   let failed = 0;
-  for (let num = 1; num <= pdf.numPages && want; num++) {
+  for (let num = 1; num <= count && want; num++) {
     let text = '';
     // 한 쪽을 인식하지 못해도 나머지는 계속 찾는다.
-    try { text = await pageText(pdf, pdfjs, num); } catch (e) { failed++; if (!cancelled()) console.error(e); }
+    try { text = await textOf(num); } catch (e) { failed++; if (!cancelled()) console.error(e); }
     if (cancelled()) return;
     let flat = '';
     const at = [];

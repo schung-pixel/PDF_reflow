@@ -5,9 +5,10 @@ const KEEP = 12; // 화면에 채워 두는 쪽 수
 const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
 const AROUND = '1500px 0px';
 
-export async function createReader({ root, doc, original, top, stale }) {
-  const count = doc.pdf.numPages;
-  const first = (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
+// book이 있으면 EPUB이고, 한 '쪽'은 한 장이다.
+export async function createReader({ root, doc, book, original, top, stale }) {
+  const count = book ? book.count : doc.pdf.numPages;
+  const first = book ? null : (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
   if (stale()) return null; // 그사이 다른 화면을 열었으면 건드리지 않는다.
   const filled = new Map(); // 쪽 번호 → 그림 주소
   const wanted = new Set();
@@ -32,13 +33,13 @@ export async function createReader({ root, doc, original, top, stale }) {
     const section = sections[n - 1], urls = [];
     let nodes;
     try {
-      nodes = original ? [await renderOriginal(doc.pdf, n, urls)] : await renderBlocks(doc, n, urls);
+      nodes = book ? await book.render(n, urls) : original ? [await renderOriginal(doc.pdf, n, urls)] : await renderBlocks(doc, n, urls);
     } catch (e) {
       if (dead) return;
       console.error(e);
       const note = document.createElement('p');
       note.className = 'note';
-      note.textContent = `${n}쪽을 처리하지 못했습니다.`;
+      note.textContent = `${n}${book ? '장' : '쪽'}을 처리하지 못했습니다.`;
       nodes = [note];
     }
     if (dead) return urls.forEach((u) => URL.revokeObjectURL(u));

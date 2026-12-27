@@ -15,12 +15,14 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="content" android:mimeType="application/pdf"/>
+        <data android:scheme="content" android:mimeType="application/epub+zip"/>
       </intent-filter>
       <intent-filter>
         <action android:name="android.intent.action.SEND"/>
         <action android:name="android.intent.action.SEND_MULTIPLE"/>
         <category android:name="android.intent.category.DEFAULT"/>
         <data android:mimeType="application/pdf"/>
+        <data android:mimeType="application/epub+zip"/>
       </intent-filter>
     </activity>
     <provider android:name=".ExportProvider" android:authorities="io.github.schung_pixel.pdfreflow.export"

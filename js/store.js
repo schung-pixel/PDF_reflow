@@ -41,9 +41,10 @@ export async function add(blob, name) {
   const found = (await list()).find((f) => f.name === name && f.size === blob.size);
   if (found) return { id: found.id, fresh: false };
   const bytes = await blob.arrayBuffer();
+  const type = new Uint8Array(bytes, 0, 2).join() === '80,75' ? 'application/epub+zip' : 'application/pdf';
   const t = (await db()).transaction(['files', 'data'], 'readwrite');
   const req = t.objectStore('files').add({ name, size: blob.size, opened: Date.now() });
-  req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type: 'application/pdf' }), req.result);
+  req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type }), req.result);
   return new Promise((resolve, reject) => {
     t.oncomplete = () => resolve({ id: req.result, fresh: true });
     t.onerror = t.onabort = () => reject(t.error);

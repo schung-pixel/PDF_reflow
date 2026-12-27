@@ -45,7 +45,7 @@ public class ExportProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "application/pdf";
+        return MainActivity.mime(String.valueOf(uri.getLastPathSegment()));
     }
 
     @Override

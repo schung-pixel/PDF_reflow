@@ -136,6 +136,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    static String mime(String name) {
+        return name.toLowerCase().endsWith(".epub") ? "application/epub+zip" : "application/pdf";
+    }
+
     private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] buf = new byte[1 << 16];
         for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
@@ -185,7 +189,8 @@ public class MainActivity extends Activity {
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (picking != null) picking.onReceiveValue(null);
             picking = callback;
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf");
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip"});
             startActivityForResult(i, PICK);
             return true;
         }
@@ -297,13 +302,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (share) {
                     Uri uri = new Uri.Builder().scheme("content").authority(getPackageName() + ".export").appendPath(exportFile.getName()).build();
-                    Intent send = new Intent(Intent.ACTION_SEND).setType("application/pdf")
+                    Intent send = new Intent(Intent.ACTION_SEND).setType(mime(exportFile.getName()))
                             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     send.setClipData(ClipData.newRawUri(null, uri));
                     startActivity(Intent.createChooser(send, null));
                 } else {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE, exportFile.getName()), SAVE);
+                            .setType(mime(exportFile.getName())).putExtra(Intent.EXTRA_TITLE, exportFile.getName()), SAVE);
                 }
             });
         }

@@ -7,12 +7,14 @@ import * as store from './store.js';
 import * as notes from './notes.js';
 import * as find from './find.js';
 import * as ocr from './ocr/index.js';
+import { makeEpub } from './epub/write.js';
+import { openBook } from './epub/read.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
 
 const $ = (id) => document.getElementById(id);
-let open = null; // { file, doc, reader }
+let open = null; // { file, doc 또는 book, reader }
 let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
 let shows = 0;
 let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장하지 않는다.
@@ -40,8 +42,8 @@ async function renderList() {
     const li = el('li');
     const main = el('button', 'item');
     main.type = 'button';
-    const where = f.pages ? `${f.pos?.page ?? 1} / ${f.pages}쪽, ` : '';
-    main.append(el('span', 'name', f.name.replace(/\.pdf$/i, '')), el('span', 'meta', where + bytes(f.size)));
+    const where = f.kind === 'epub' ? `EPUB ${f.pos?.percent ?? 0}%, ` : f.pages ? `${f.pos?.page ?? 1} / ${f.pages}쪽, ` : '';
+    main.append(el('span', 'name', baseName(f)), el('span', 'meta', where + bytes(f.size)));
     main.addEventListener('click', () => openFile(f.id));
     const more = el('button', 'more', '⋮');
     more.type = 'button';
@@ -86,9 +88,10 @@ async function closeFile() {
   $('find-items').replaceChildren();
   $('find-status').textContent = '';
   if (!old) return;
-  ocr.cancel(old.doc.pdf);
+  $('export').close(); // 만들던 것은 이 파일과 함께 그만둔다.
+  if (old.doc) ocr.cancel(old.doc.pdf);
   await old.reader?.destroy();
-  await old.doc.pdf.loadingTask.destroy();
+  await old.doc?.pdf.loadingTask.destroy();
 }
 
 async function openFile(id) {
@@ -98,20 +101,29 @@ async function openFile(id) {
     if (open?.file.id !== id) {
       await closeFile();
       const [file, blob] = [await store.get(id), await store.data(id)];
-      const pdf = await pdfjs.getDocument({
-        data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: asset('cmaps/'), cMapPacked: true,
-        standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
-        isEvalSupported: false, fontExtraProperties: true,
-      }).promise;
-      const doc = new ReflowDocument(pdf, pdfjs);
-      if (mine !== turn) {
-        await pdf.loadingTask.destroy();
-        return 'superseded';
+      // 이름이 아니라 내용으로 가린다. EPUB은 ZIP이라 'PK'로 시작한다.
+      if (new Uint8Array(await blob.slice(0, 2).arrayBuffer()).join() === '80,75') {
+        const book = await openBook(blob);
+        if (mine !== turn) return 'superseded';
+        file.kind = 'epub';
+        file.pages = book.count;
+        open = { file, book };
+      } else {
+        const pdf = await pdfjs.getDocument({
+          data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: asset('cmaps/'), cMapPacked: true,
+          standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
+          isEvalSupported: false, fontExtraProperties: true,
+        }).promise;
+        const doc = new ReflowDocument(pdf, pdfjs);
+        if (mine !== turn) {
+          await pdf.loadingTask.destroy();
+          return 'superseded';
+        }
+        file.pages = pdf.numPages;
+        file.fingerprint = pdf.fingerprints[0];
+        open = { file, doc };
+        notes.useFile(file, saveNotes);
       }
-      file.pages = pdf.numPages;
-      file.fingerprint = pdf.fingerprints[0];
-      open = { file, doc };
-      notes.useFile(file, saveNotes);
     }
     open.file.opened = Date.now();
     await store.save(open.file);
@@ -130,10 +142,13 @@ async function showReader(pos, original) {
   const current = open, mine = ++shows;
   const stale = () => mine !== shows || open !== current;
   view(true);
-  $('title').textContent = current.file.name.replace(/\.pdf$/i, '');
+  $('title').textContent = baseName(current.file);
+  const book = current.book;
+  if (book) original = false;
+  $('toggle').hidden = Boolean(book);
   $('toggle').disabled = true;
   // 리플로우는 문서 분석이 필요하다. 원본은 분석 없이 바로 보여준다.
-  if (!original) {
+  if (!original && !book) {
     $('toggle').textContent = '준비 중…';
     try {
       await (current.ready ??= current.doc.prepare());
@@ -162,7 +177,7 @@ async function showReader(pos, original) {
   old?.destroy();
   await document.fonts.ready;
   if (stale()) return;
-  const reader = await createReader({ root: $('content'), doc: current.doc, original, top, stale });
+  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, top, stale });
   if (!reader) return;
   current.reader = reader;
   // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
@@ -192,7 +207,7 @@ function fail(e) {
   closeFile();
   view(false);
   renderList();
-  status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : `열 수 없습니다: ${e.message}`);
+  status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
 }
 
 // ── 읽던 위치 ──
@@ -200,7 +215,11 @@ let timer = 0;
 function showPageNumber() {
   if (!open?.reader || !reading()) return;
   const pos = open.reader.anchor();
-  $('pageno').textContent = `${pos.page} / ${open.file.pages}`;
+  if (open.book) {
+    const r = open.reader.section(pos.page).getBoundingClientRect();
+    pos.percent = open.book.percent(pos.page, Math.min(1, Math.max(0, (top() - r.top) / Math.max(1, r.height - window.innerHeight + top()))));
+  }
+  $('pageno').textContent = open.book ? `${pos.percent}%` : `${pos.page} / ${open.file.pages}`;
   open.file.pos = pos;
   clearTimeout(timer);
   timer = setTimeout(savePosition, 400);
@@ -325,6 +344,7 @@ function openList(title, items, empty) {
 
 function openGoto() {
   if (!open) return;
+  if (open.book) return openToc(); // EPUB은 쪽 번호가 없다.
   $('goto-page').max = open.file.pages;
   $('goto-page').value = open.file.pos?.page ?? 1;
   $('goto-count').textContent = `(1~${open.file.pages})`;
@@ -332,8 +352,34 @@ function openGoto() {
   $('goto-page').select();
 }
 
+// 책 안의 한 곳으로 옮긴다.
+async function goChapter(chapter, anchor) {
+  const current = open;
+  await current.reader?.show(chapter);
+  if (open !== current || !current.reader) return;
+  if (anchor) {
+    const node = [...current.reader.section(chapter).querySelectorAll('[data-anchor]')].find((e) => e.dataset.anchor === anchor);
+    if (node) window.scrollBy(0, node.getBoundingClientRect().top - top() - 8);
+  }
+  showPageNumber();
+}
+
+const follow = (e) => {
+  const link = e.target.closest?.('[data-go]');
+  if (!link || !open?.book) return;
+  const [chapter, ...anchor] = link.dataset.go.split('#');
+  goChapter(Number(chapter), anchor.join('#'));
+};
+$('content').addEventListener('click', follow);
+$('content').addEventListener('keydown', (e) => { if (e.key === 'Enter') follow(e); });
+
 async function openToc() {
-  const current = open, pdf = current.doc.pdf;
+  const current = open;
+  if (current.book) {
+    const items = current.book.toc.map((t) => item(t.title, null, t.depth, () => { $('list').close(); goChapter(t.chapter, t.anchor); }));
+    return openList('차례', items, '이 책에는 차례가 없습니다.');
+  }
+  const pdf = current.doc.pdf;
   const items = [];
   const walk = async (nodes, depth) => {
     for (const node of nodes) {
@@ -364,21 +410,19 @@ function openNotes() {
   })), '아직 주석이 없습니다. 원본 화면에서 글자를 길게 눌러 선택해 보세요.');
 }
 
-let exported = null;
-async function exportNotes() {
-  const current = open;
-  if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
-  const name = `${current.file.name.replace(/\.pdf$/i, '')}_주석.pdf`;
-  $('export-name').textContent = 'PDF를 만드는 중…';
+// 내보내기 창: 만드는 동안 진행을 보이고, 끝나면 저장과 보내기 버튼을 내놓는다.
+let exported = null, making = 0;
+async function offer(name, make) {
+  const mine = ++making;
+  const stopped = () => mine !== making || !$('export').open;
+  const say = (text) => { if (!stopped()) $('export-name').textContent = text; };
   $('export-share').hidden = $('export-save').hidden = true;
   $('export').showModal();
-  let task;
+  say('만드는 중…');
   try {
-    // 보고 있는 문서를 건드리지 않게 따로 열어 만든다.
-    const blob = await store.data(current.file.id);
-    task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, cMapUrl: asset('cmaps/'), cMapPacked: true });
-    const bytesOut = await notes.exportPdf(await task.promise);
-    const made = new File([bytesOut], name, { type: 'application/pdf' });
+    const blob = await make(say, stopped);
+    if (!blob || stopped()) return;
+    const made = new File([blob], name, { type: blob.type });
     if (exported) URL.revokeObjectURL(exported);
     exported = URL.createObjectURL(made);
     $('export-save').href = exported;
@@ -391,10 +435,38 @@ async function exportNotes() {
     $('export-save').onclick = android ? (e) => { e.preventDefault(); exportFile(made, false).catch(console.error); } : null;
   } catch (e) {
     console.error(e);
-    $('export-name').textContent = `내보낼 수 없습니다: ${e.message}`;
-  } finally {
-    await task?.destroy();
+    say(`내보낼 수 없습니다: ${e.message}`);
   }
+}
+
+const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '');
+
+function exportNotes() {
+  const current = open;
+  if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
+  return offer(`${baseName(current.file)}_주석.pdf`, async (say) => {
+    say('PDF를 만드는 중…');
+    // 보고 있는 문서를 건드리지 않게 따로 열어 만든다.
+    const blob = await store.data(current.file.id);
+    const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, cMapUrl: asset('cmaps/'), cMapPacked: true });
+    try {
+      return new Blob([await notes.exportPdf(await task.promise)], { type: 'application/pdf' });
+    } finally {
+      await task.destroy();
+    }
+  });
+}
+
+// 모든 쪽을 리플로우해 EPUB으로 묶는다. 창을 닫으면 그만둔다.
+function exportEpub() {
+  const current = open;
+  return offer(`${baseName(current.file)}.epub`, async (say, stopped) => {
+    say('문서를 분석하는 중…');
+    await (current.ready ??= current.doc.prepare().catch((e) => { current.ready = null; throw e; }));
+    return makeEpub(current.doc, baseName(current.file),
+      (num) => say(`EPUB을 만드는 중… ${num} / ${current.file.pages}쪽 (닫으면 그만둡니다)`),
+      () => stopped() || open !== current);
+  });
 }
 
 let searching = 0, searchRunning = false;
@@ -411,18 +483,22 @@ async function runSearch() {
   searchRunning = true;
   const cancelled = () => mine !== searching || open !== current;
   try {
-    const failed = await find.search(current.doc.pdf, pdfjs, query, (page, found) => {
+    const book = current.book;
+    const onFound = (page, found) => {
       for (const f of found) {
         if (++count > 300) break;
-        $('find-items').append(item([f.before, el('mark', null, f.hit), f.after], `${f.page}쪽`, 0, async () => {
+        $('find-items').append(item([f.before, el('mark', null, f.hit), f.after], book ? book.label(f.page) : `${f.page}쪽`, 0, async () => {
           $('find').close();
           await jump(f.page);
           await find.show(open.reader.section(f.page), query, f, top());
           showPageNumber();
         }));
       }
-      $('find-status').textContent = `${page} / ${current.file.pages}쪽 찾는 중… ${count}건`;
-    }, () => cancelled() || count > 300);
+      $('find-status').textContent = `${page} / ${current.file.pages}${book ? '장' : '쪽'} 찾는 중… ${count}건`;
+    };
+    const enough = () => cancelled() || count > 300;
+    const failed = book ? await find.searchText(book.count, (n) => book.text(n), query, onFound, enough)
+      : await find.search(current.doc.pdf, pdfjs, query, onFound, enough);
     if (mine === searching) {
       $('find-status').textContent = count > 300 ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.'
         : `${count}건${failed ? `, ${failed}쪽은 글자를 읽지 못했습니다` : ''}`;
@@ -436,6 +512,8 @@ async function runSearch() {
 const fromMenu = (id, action) => $(id).addEventListener('click', () => { $('more').close(); if (open) action(); });
 $('more-open').addEventListener('click', async () => {
   $('m-ocr').hidden = true;
+  // EPUB에는 쪽 번호와 PDF 주석이 없다.
+  for (const id of ['m-goto', 'm-memo', 'm-notes', 'm-export', 'm-epub']) $(id).hidden = Boolean(open?.book);
   $('more').showModal();
   const current = open, num = current?.reader?.anchor().page;
   if (!current?.reader?.original) return;
@@ -458,6 +536,7 @@ fromMenu('m-goto', openGoto);
 fromMenu('m-memo', async () => { await toOriginal(); notes.setPlacing(true); });
 fromMenu('m-notes', openNotes);
 fromMenu('m-export', exportNotes);
+fromMenu('m-epub', exportEpub);
 fromMenu('m-settings', () => $('settings').showModal());
 $('pageno').addEventListener('click', openGoto);
 $('goto-form').addEventListener('submit', () => jump(Number($('goto-page').value) || 1));
@@ -478,9 +557,9 @@ $('file').addEventListener('change', (e) => {
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => {
   e.preventDefault();
-  const file = [...e.dataTransfer.files].find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  const file = [...e.dataTransfer.files].find((f) => /\.(pdf|epub)$/i.test(f.name) || /^application\/(pdf|epub\+zip)$/.test(f.type));
   if (file) addFile(file, file.name);
-  else status('PDF 파일만 열 수 있습니다.');
+  else status('PDF와 EPUB 파일만 열 수 있습니다.');
 });
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
