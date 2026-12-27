@@ -68,6 +68,7 @@ export function parseRules(css) {
     const set = Object.entries(read(rule.style));
     if (!set.length) continue;
     for (const selector of split(rule.selectorText)) {
+      if (found.length >= MAX_RULES) break;
       try { probe.matches(selector); } catch { continue; } // 알 수 없는 선택자는 버린다.
       for (const [prop, on] of set) {
         const important = rule.style.getPropertyPriority(PROPERTY[prop]) ? 1e9 : 0;
