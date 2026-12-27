@@ -50,7 +50,7 @@ function zoomable(img) {
 }
 
 // 그림 확대와 표 전체 보기가 함께 쓰는 전체 화면 창.
-function openViewer(node, sheet = false) {
+export function openViewer(node, sheet = false) {
   const dialog = document.getElementById('zoom');
   const body = document.getElementById('zoom-body');
   dialog.classList.toggle('sheet', sheet);

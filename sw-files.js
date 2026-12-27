@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'f3e7459f539d';
+export const VERSION = '0c8d0a9e8f26';
 export const FILES = [
 "./",
 "index.html",
@@ -26,6 +26,7 @@ export const FILES = [
 "js/ocr/regions.js",
 "js/ocr/table.js",
 "js/page.js",
+"js/paging.js",
 "js/reader.js",
 "js/reflow/document.js",
 "js/reflow/extract.js",

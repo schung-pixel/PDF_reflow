@@ -16,6 +16,7 @@ import { $, el, toast, sheet, setSwitch, isOn } from './ui.js';
 import * as viewsheet from './viewsheet.js';
 import * as search from './search.js';
 import * as toc from './toc.js';
+import * as paging from './paging.js';
 import * as chrome from './chrome.js';
 import * as library from './library.js';
 import { baseName } from './library.js';
@@ -33,6 +34,7 @@ const reading = () => !$('content').hidden;
 const status = (text) => toast(text, 0);
 
 function screen(on) {
+  if (!on) paging.set(false);
   $('home').hidden = on;
   for (const id of ['bar', 'content']) $(id).hidden = !on;
   if (on) $('lib-search').hidden = true;
@@ -136,6 +138,8 @@ async function showReader(pos, original) {
   $('content').classList.toggle('invert', original && app.invert);
   applySettings();
   const view = original ? { trim: app.trim } : viewsheet.current();
+  $('content').classList.toggle('book', !!book);
+  paging.set((original ? app.flip : view.flip) === 'page');
   if (!original) current.doc?.setShowMargins(!view.hideMargins);
   // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
   old?.destroy();
@@ -512,6 +516,7 @@ $('awake').addEventListener('click', () => {
 // ── 화면 맞춤 (PDF 원본) ──
 function paintFit() {
   setSwitch($('trim'), app.trim);
+  for (const b of $('flip-original').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.flip));
   for (const b of $('fit-mode').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.fit));
 }
 $('trim').addEventListener('click', () => {
@@ -519,6 +524,13 @@ $('trim').addEventListener('click', () => {
   setApp({ trim: !isOn($('trim')) });
   paintFit();
   if (pos) rebuild(pos);
+});
+$('flip-original').addEventListener('click', (e) => {
+  const value = e.target.dataset.value;
+  if (!value || value === app.flip) return;
+  setApp({ flip: value });
+  paintFit();
+  paging.set(value === 'page');
 });
 $('fit-mode').addEventListener('click', (e) => {
   const value = e.target.dataset.value;
@@ -530,6 +542,7 @@ $('fit-mode').addEventListener('click', (e) => {
   if (pos) relayout(pos);
 });
 
+paging.init({ top, jumped: chrome.jumped, turned: () => { chrome.setBars(false); showPageNumber(); } });
 chrome.init({
   toc: () => toc.show().catch(console.error),
   search: () => search.show(),
@@ -537,6 +550,7 @@ chrome.init({
   fit: () => { paintFit(); $('fit').showModal(); },
   more: () => openMore().catch(console.error),
   toggle: toggleMode,
+  turn: (d) => paging.turn(d),
   bookmark: toggleBookmark,
   canMark: notes.canMark,
   highlight: () => notes.highlight(false),

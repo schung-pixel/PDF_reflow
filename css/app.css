@@ -242,6 +242,16 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 :root[data-left] .find-bar { flex-direction: row-reverse; }
 /* 화면 밝기: 본문 위에 어두운 막. 막대와 시트는 덮지 않는다. */
 #dim { position: fixed; inset: 0; z-index: 2; background: var(--shade); opacity: 0; pointer-events: none; }
+/* 쪽 넘김: 손가락으로 밀어 스크롤하지 않는다. 남는 곳은 바탕색으로 가린다. */
+#content.paged:not(.zoomed) { touch-action: pinch-zoom; }
+#content.paged { min-height: 100dvh; padding-bottom: 100dvh; }
+#content.paged figure img { max-height: calc(var(--page) - 16px); object-fit: contain; }
+#content.paged .folded .table-scroll { max-height: none; border-bottom: 0; }
+#content.paged .table-more { display: none; }
+#content.paged:not(.zoomed) .table-scroll { overflow: hidden; touch-action: pinch-zoom; }
+#content.paged .shrunk { cursor: zoom-in; }
+.page-mask { position: fixed; left: 0; right: 0; z-index: 1; background: var(--bg); pointer-events: none; }
+:root[data-theme=paper] body:has(#content:not(.pages)) .page-mask { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
 /* 진행 막대 모양의 조절 막대 */
 .bar-range { flex: 1; min-width: 0; max-width: 13rem; height: 48px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; --fill: 100%; }
 .bar-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--on) 0 0) 0 / var(--fill) 100% no-repeat var(--off); }

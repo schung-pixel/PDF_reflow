@@ -130,6 +130,9 @@ export function init(actions) {
   $('content').addEventListener('click', (e) => {
     if (had || !window.getSelection().isCollapsed || state.face !== 'base' || e.defaultPrevented) return;
     if (e.target.closest('button, a, input, [data-go], figure') || document.querySelector('dialog[open]')) return;
+    // 쪽 넘김에서는 왼쪽과 오른쪽을 눌러 넘긴다.
+    const side = e.clientX < window.innerWidth * 0.3 ? -1 : e.clientX > window.innerWidth * 0.7 ? 1 : 0;
+    if (side && act.turn(side)) return;
     if (e.clientX < window.innerWidth * 0.2 || e.clientX > window.innerWidth * 0.8) return;
     setBars(!barsShown());
   });
