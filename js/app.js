@@ -142,7 +142,6 @@ async function showReader(pos, original) {
   applySettings();
   const view = original ? { trim: app.trim } : viewsheet.current();
   $('content').classList.toggle('book', !!book);
-  $('content').classList.toggle('book-style', !!book && view.bookStyle);
   lockLandscape(original && app.landscape);
   paging.set((original ? app.flip : view.flip) === 'page');
   if (!original) current.doc?.setShowMargins(!view.hideMargins);
@@ -625,7 +624,7 @@ $('export-close').addEventListener('click', () => $('export').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
 for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export']) sheet($(id));
-viewsheet.init({ open: () => open, reading, relayout, rebuild, save: savePosition });
+viewsheet.init({ open: () => open, reading, relayout, rebuild });
 search.init({ open: () => open, pdfjs, top, jump, position: showPageNumber, remember });
 toc.init({
   open: () => open,

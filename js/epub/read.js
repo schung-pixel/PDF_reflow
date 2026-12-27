@@ -1,10 +1,14 @@
 // EPUB 읽기. 책 안의 HTML은 믿지 않는다: 스크립트와 꾸밈은 버리고, 허용한 요소만 새로 만든다.
 import { tone } from '../tone.js';
 import { reader as unzip } from './zip.js';
-import { rules, classes, declarations } from './style.js';
 
-const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a em strong b i u s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
-  'caption figure figcaption img ruby rt rp section article aside nav mark small big cite q abbr dfn var time').split(' '));
+// 책의 꾸밈은 쓰지 않는다. 굵게, 기울임, 밑줄, 글자 크기 같은 태그는 글만 남긴다.
+// 취소선과 위아래 첨자는 빼면 뜻이 달라져 남긴다.
+const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
+  'caption figure figcaption img ruby rt rp section article aside nav q').split(' '));
+// 제목 크기는 PDF 리플로우처럼 h2~h4만 쓴다.
+const HEADINGS = { h1: 'h2', h5: 'h4', h6: 'h4' };
+const BOXES = new Set('div section article aside nav'.split(' '));
 const DROP = new Set('script style link meta title head iframe frame object embed applet form input button select textarea template noscript audio video source canvas base'.split(' '));
 const WRAPPERS = new Set('div section article main body'.split(' '));
 const BLOCKS = new Set('p h1 h2 h3 h4 h5 h6 div section article aside nav ul ol dl blockquote pre table figure hr'.split(' '));
@@ -12,7 +16,7 @@ const IMAGES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: '
 // 글꼴만 뒤섞어 둔 것은 DRM이 아니다.
 const FONT_OBFUSCATION = new Set(['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC']);
 // 망가뜨린 파일이 메모리를 다 쓰지 않게 하는 상한
-const MAX_NODES = 200000, MAX_TEXT = 8 * 1024 * 1024, MAX_CHAPTERS = 2000, MAX_IMAGES = 500, MAX_IMAGE_BYTES = 128 * 1024 * 1024, MAX_CSS = 512 * 1024;
+const MAX_NODES = 200000, MAX_TEXT = 8 * 1024 * 1024, MAX_CHAPTERS = 2000, MAX_IMAGES = 500, MAX_IMAGE_BYTES = 128 * 1024 * 1024;
 
 const xml = (text) => new DOMParser().parseFromString(text, 'application/xml');
 const all = (node, name) => [...node.getElementsByTagNameNS('*', name)];
@@ -98,43 +102,12 @@ export async function openBook(blob) {
     }
   }
 
-  // 그 장의 꾸밈. 연 책의 것만 문서에 둔다.
-  const sheet = new CSSStyleSheet();
-  document.adoptedStyleSheets = [sheet];
-  const styled = new Set();
-  async function style(n, doc) {
-    if (styled.has(n)) return;
-    styled.add(n);
-    const base = chapters[n - 1].path;
-    let css = '';
-    for (const node of doc.querySelectorAll('link, style')) {
-      if (node.localName === 'style') css += `${node.textContent}\n`;
-      else if (/stylesheet/i.test(node.getAttribute('rel') ?? '')) {
-        const to = resolve(base, node.getAttribute('href'));
-        if (to && zip.has(to.path) && zip.size(to.path) <= MAX_CSS) css += `${await zip.text(to.path)}\n`;
-      }
-    }
-    for (const rule of rules(css.slice(0, MAX_CSS), `#content.book-style section[data-page="${n}"]`)) {
-      try { sheet.insertRule(rule, sheet.cssRules.length); } catch (e) { console.error(e); }
-    }
-  }
-  // 책이 붙인 class와 style 속성. 앱의 이름과 겹치지 않게 앞에 c-를 붙인다.
-  function dress(source, node) {
-    const names = source.getAttribute('class');
-    if (names) node.classList.add(...classes(names).split(' ').filter(Boolean));
-    const inline = source.getAttribute('style');
-    if (!inline) return;
-    const holder = new CSSStyleSheet();
-    holder.replaceSync(`x { ${inline} }`);
-    for (const [name, v] of declarations(holder.cssRules[0]?.style ?? [])) node.style.setProperty(name, v);
-  }
-
   async function parse(n) {
     const text = await textOf(chapters[n - 1].path) ?? '';
     let doc = new DOMParser().parseFromString(text, 'application/xhtml+xml');
     // XML로 읽히지 않는 책은 HTML로 읽는다.
     if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(text, 'text/html');
-    return { doc, body: all(doc, 'body')[0] ?? doc.documentElement };
+    return all(doc, 'body')[0] ?? doc.documentElement;
   }
 
   // 원본 노드를 안전한 새 노드로 옮긴다. 속성은 필요한 것만 다시 적는다.
@@ -153,11 +126,7 @@ export async function openBook(blob) {
       }
       return;
     }
-    if (name === 'img') {
-      const img = picture(into, context, resolve(base, source.getAttribute('src')), source.getAttribute('alt') ?? '');
-      if (img && context.styled) dress(source, img);
-      return;
-    }
+    if (name === 'img') return void picture(into, context, resolve(base, source.getAttribute('src')), source.getAttribute('alt') ?? '');
     let node = into;
     if (KEEP.has(name)) {
       let link = null;
@@ -168,7 +137,7 @@ export async function openBook(blob) {
         if (chapter) link = `${chapter}#${to.anchor}`;
         else name = 'span'; // 바깥으로 나가는 링크는 글만 남긴다.
       }
-      node = document.createElement(name);
+      node = document.createElement(HEADINGS[name] ?? name);
       if (link) {
         node.dataset.go = link;
         node.setAttribute('role', 'link');
@@ -181,7 +150,6 @@ export async function openBook(blob) {
       // id를 그대로 쓰면 앱의 요소와 겹칠 수 있어 data 속성에 둔다.
       const id = source.getAttribute('id') ?? source.getAttribute('name');
       if (id) node.dataset.anchor = id;
-      if (context.styled) dress(source, node);
       if (name === 'table') {
         const scroll = document.createElement('div');
         scroll.className = 'table-scroll book-table';
@@ -203,21 +171,21 @@ export async function openBook(blob) {
     img.alt = alt;
     into.append(img);
     context.images.push({ img, path: to.path, type });
-    return img;
   }
 
   // 감싸기만 하는 상자는 벗겨, 읽던 위치를 문단 단위로 잡을 수 있게 한다.
   function flatten(node, out) {
     for (const child of [...node.childNodes]) {
       const tag = child.nodeType === 1 ? child.localName : '';
-      if (WRAPPERS.has(tag) && [...child.children].some((c) => BLOCKS.has(c.localName))) {
+      // 표를 감싼 상자는 옆으로 밀어 보는 데 필요해 벗기지 않는다.
+      if (WRAPPERS.has(tag) && !child.classList.contains('book-table') && [...child.children].some((c) => BLOCKS.has(c.localName))) {
         if (child.dataset.anchor) {
           const mark = document.createElement('div');
           mark.dataset.anchor = child.dataset.anchor;
           out.push(mark);
         }
         flatten(child, out);
-      } else if (BLOCKS.has(tag)) out.push(child);
+      } else if (BLOCKS.has(tag) || child.classList?.contains('book-table')) out.push(child);
       else if (child.nodeType === 1 || child.textContent.trim()) {
         // 상자 밖의 글과 낱개 요소는 한 문단으로 모은다.
         if (!out.at(-1)?.classList.contains('loose')) {
@@ -231,13 +199,32 @@ export async function openBook(blob) {
     return out;
   }
 
-  async function build(n, keepStyle = false) {
-    const context = { base: chapters[n - 1].path, count: 0, images: [], styled: keepStyle };
+  // 문단을 div로 쓴 책도 p와 같은 간격과 정렬이 되게 한다. 빈 줄과 앞머리 빈칸으로 만든 모양은 없앤다.
+  // 빈 문단은 지우지 않고 접는다. 저장한 읽던 위치가 덩어리 순서를 쓴다.
+  function paragraph(node) {
+    const written = node.textContent.trim() || node.matches('img, hr, table') || node.querySelector('img, hr, table');
+    let p = node;
+    if (BOXES.has(node.localName) && written && ![...node.querySelectorAll('*')].some((c) => BLOCKS.has(c.localName))) {
+      p = document.createElement('p');
+      Object.assign(p.dataset, node.dataset);
+      p.append(...node.childNodes);
+    }
+    if (p.localName !== 'p' && !/^h\d$/.test(p.localName)) return p;
+    if (!written) p.classList.add('blank');
+    const texts = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      text.data = text.data.replace(/^\s+/, '');
+      if (text.data) break;
+    }
+    return p;
+  }
+
+  async function build(n) {
+    const context = { base: chapters[n - 1].path, count: 0, images: [] };
     const holder = document.createElement('div');
-    const { doc, body } = await parse(n);
-    if (keepStyle) await style(n, doc);
+    const body = await parse(n);
     for (const child of body.childNodes) copy(child, holder, context, 0);
-    const nodes = flatten(holder, []);
+    const nodes = flatten(holder, []).map(paragraph);
     if (context.count > MAX_NODES) {
       const note = document.createElement('p');
       note.className = 'note';
@@ -264,8 +251,8 @@ export async function openBook(blob) {
       while (n < chapters.length && rest >= sizes[n - 1]) rest -= sizes[n++ - 1];
       return { chapter: n, fraction: Math.min(1, rest / sizes[n - 1]) };
     },
-    async render(n, urls, keepStyle) {
-      const { nodes, images } = await build(n, keepStyle);
+    async render(n, urls) {
+      const { nodes, images } = await build(n);
       // 같은 그림은 한 번만 풀고, 하나씩 차례로 처리한다.
       const made = new Map();
       let used = 0;

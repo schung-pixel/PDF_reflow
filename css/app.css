@@ -263,12 +263,10 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 .bar-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--on) 0 0) 0 / var(--fill) 100% no-repeat var(--off); }
 .bar-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--on); }
 section[data-page] { display: flow-root; }
-/* EPUB: 책의 꾸밈은 버리고 앱의 설정을 따른다. */
+/* EPUB: 책의 꾸밈은 버리고 PDF 리플로우와 같은 모양으로 보인다. */
 main img { max-width: 100%; height: auto; }
 main pre { white-space: pre-wrap; }
 [data-go] { color: var(--on); text-decoration: underline; cursor: pointer; }
-.book-table td, .book-table th { border: 1px solid var(--line); padding: 4px 8px; }
-.book-table table { border-collapse: collapse; }
 html { overflow-anchor: none; } /* 높이 보정은 reader.js가 한다. */
 main { max-width: 40rem; margin: 0 auto; padding: 0 var(--side, 24px) calc(152px + env(safe-area-inset-bottom)); overflow-wrap: break-word; word-break: keep-all; }
 h2, h3, h4 { line-height: 1.35; margin: 1.4em 0 .5em; font-weight: var(--wh); }
@@ -287,7 +285,7 @@ figure { margin: 1.2em 0; }
 figure button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 0; background: var(--paper); cursor: zoom-in; }
 figure img, .original canvas { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 #content figure img.crop { width: calc(var(--w) * var(--figure, 1)); }
-.table-box { margin: 1.2em 0; }
+.table-box, .book-table { margin: 1.2em 0; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; font-size: .8em; line-height: 1.4; }
 td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
@@ -297,9 +295,11 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 /* 원본 표 보기: 표 위 오른쪽의 글자 단추 */
 .table-original { position: relative; display: block; min-height: 32px; margin: 0 0 4px auto; padding: 0; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
 .table-original::after { content: ''; position: absolute; inset: -8px 0; }
-#content .table-box table { width: 100%; }
-#content .table-box td { border-width: 0 0 1px; padding: 8px 10px; }
-#content .table-box td.r0 { background: var(--table-head); font-weight: 700; }
+/* 표는 PDF 리플로우와 EPUB이 같은 모양이다. 첫 줄이 머리줄이다. */
+#content :is(.table-box, .book-table) table { width: 100%; }
+#content :is(.table-box, .book-table) :is(td, th) { border: 0 solid var(--line); border-bottom-width: 1px; padding: 8px 10px; text-align: left; vertical-align: top; font-weight: inherit; }
+#content .table-box td.r0, #content .book-table :is(thead, table, tbody:first-of-type:not(thead ~ *)) > tr:first-of-type > * { background: var(--table-head); font-weight: 700; }
+#content.book .blank { height: 0; margin: 0; overflow: hidden; }
 .footnotes { font-size: .8em; color: var(--sub); border-top: 1px solid var(--line); padding-top: .5em; margin: 1em 0; }
 .footnotes p { margin: 0 0 .3em; }
 .original { margin: 1.2em 0; }

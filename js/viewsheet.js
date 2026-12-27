@@ -1,16 +1,15 @@
 // 보기 설정 시트(리플로우, EPUB)와 그 설정을 화면에 반영하는 일.
 import { $, el, sheet, setSwitch, isOn } from './ui.js';
-import { viewOf, setView, localize, paintTheme, appDark } from './settings.js';
+import { view, setView, paintTheme, appDark } from './settings.js';
 
 const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
-const REBUILD = new Set(['tables', 'hideMargins', 'bookStyle', 'flip']); // 본문을 새로 만들어야 하는 것
+const REBUILD = new Set(['tables', 'hideMargins', 'flip']); // 본문을 새로 만들어야 하는 것
 const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 그대로인 것
 
-let ctx; // { open(), reading(), relayout(), rebuild(), save() }
+let ctx; // { open(), reading(), relayout(), rebuild() }
 const root = document.documentElement;
-export const kind = () => (ctx.open()?.book ? 'epub' : 'reflow');
-export const current = () => viewOf(kind(), ctx.open()?.file);
+export const current = () => view;
 
 // 지금 화면의 색과 읽는 본문의 모양을 맞춘다. PDF 원본과 서재는 앱 테마를 따른다.
 export function apply() {
@@ -42,10 +41,8 @@ function paint(v) {
     more.disabled = v[key] >= max;
   }
   document.querySelector('#settings [data-value=auto]').dataset.swatch = appDark() ? 'auto-dark' : 'auto-light';
-  setSwitch($('own'), !!ctx.open()?.file.view);
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
-  setSwitch($('book-style'), v.bookStyle);
   $('brightness').value = v.brightness;
   $('brightness').style.setProperty('--fill', `${((v.brightness - 30) / 70) * 100}%`);
   const font = document.querySelector(`#settings [data-key=font] [data-value="${v.font}"]`);
@@ -56,8 +53,7 @@ async function change(key, value) {
   const open = ctx.open();
   if (!open) return;
   const pos = open.reader?.anchor();
-  setView(kind(), open.file, { [key]: value });
-  if (open.file.view) ctx.save();
+  setView({ [key]: value });
   apply();
   if (PAINT.has(key) || !pos) return;
   if (REBUILD.has(key)) await ctx.rebuild(pos);
@@ -71,9 +67,8 @@ const panel = (name) => {
 };
 
 export function show() {
-  const epub = kind() === 'epub';
-  for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = epub;
-  for (const row of $('settings').querySelectorAll('.epub-only')) row.hidden = !epub;
+  // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이다.
+  for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
   panel('main');
   paint(current());
   $('settings').showModal();
@@ -98,20 +93,9 @@ export function init(actions) {
   }
   $('justify').addEventListener('click', () => change('align', isOn($('justify')) ? 'left' : 'justify'));
   $('hide-margins').addEventListener('click', () => change('hideMargins', !isOn($('hide-margins'))));
-  $('book-style').addEventListener('click', () => change('bookStyle', !isOn($('book-style'))));
   $('brightness').addEventListener('input', () => {
     dim(Number($('brightness').value));
     $('brightness').style.setProperty('--fill', `${(($('brightness').value - 30) / 70) * 100}%`);
   });
   $('brightness').addEventListener('change', () => change('brightness', Number($('brightness').value)));
-  // 이 문서에만 적용: 켜면 지금 설정을 이 문서 것으로 떠 두고, 끄면 공통 설정으로 돌아간다.
-  $('own').addEventListener('click', async () => {
-    const open = ctx.open();
-    if (!open) return;
-    const pos = open.reader?.anchor();
-    localize(kind(), open.file, !isOn($('own')));
-    ctx.save();
-    apply();
-    if (pos) await ctx.rebuild(pos);
-  });
 }
