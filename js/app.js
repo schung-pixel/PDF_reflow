@@ -1,4 +1,5 @@
 // 화면: 파일 목록, 읽기, 보기 설정.
+import { unmark } from './split.js';
 import { android, onIncoming, exportFile } from './native.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import { ReflowDocument } from './reflow/document.js';
@@ -266,12 +267,21 @@ window.addEventListener('resize', () => {
   open.reader.goTo(pos);
 });
 
+// 시스템 메뉴나 단축키로 복사할 때도 줄바꿈 표시는 뺀다.
+document.addEventListener('copy', (e) => {
+  const text = window.getSelection().toString();
+  if (unmark(text) === text) return;
+  e.clipboardData.setData('text/plain', unmark(text));
+  e.preventDefault();
+});
+
 // ── 보기 설정 ──
 // 이 기기에 남긴다. 테마를 고른 적이 없으면 기기의 밝기 설정을 따른다.
 const root = document.documentElement;
 const settings = {
   size: Number(localStorage.getItem('size')) || 17,
   line: localStorage.getItem('line') || 'normal',
+  align: localStorage.getItem('align') || 'left',
   font: localStorage.getItem('font') || 'sans',
   weight: localStorage.getItem('weight') || 'normal',
   theme: localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
@@ -279,12 +289,14 @@ const settings = {
 
 function applySettings() {
   root.style.setProperty('--size', `${settings.size}px`);
-  for (const key of ['line', 'font', 'weight', 'theme']) {
+  for (const key of ['line', 'align', 'font', 'weight', 'theme']) {
     root.dataset[key] = settings[key];
     for (const b of document.querySelectorAll(`[data-key="${key}"] button`)) {
       b.setAttribute('aria-pressed', String(b.dataset.value === settings[key]));
     }
   }
+  // 양쪽 정렬에서는 긴 영어 단어를 하이픈으로 나눈다. 브라우저의 영어 사전은 lang=en일 때만 쓰인다.
+  for (const node of [$('content'), $('zoom')]) node.lang = settings.align === 'justify' ? 'en' : 'ko';
   $('size').textContent = settings.size;
   $('smaller').disabled = settings.size <= 14;
   $('larger').disabled = settings.size >= 24;
@@ -414,7 +426,7 @@ function addBookmark(current) {
   showPageNumber(); // 지금 위치를 다시 잰다.
   const pos = current.file.pos;
   const node = current.reader.section(pos.page).children[pos.i];
-  const text = current.reader.original ? '' : (node?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+  const text = current.reader.original ? '' : unmark(node?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
   const made = { ...pos, id: Date.now().toString(36), text };
   editBookmarks(current, (all) => [...all.filter((b) => b.page !== made.page || b.i !== made.i || b.original !== made.original), made]);
 }

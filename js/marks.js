@@ -1,5 +1,7 @@
 // 화면에서 글자의 위치를 찾는 공통 도구.
 
+import { unmark } from './split.js';
+
 // root 안의 글자를 빈칸 없이 이어 붙이고, 각 글자가 어느 노드의 몇째인지 기억한다.
 export function letters(root, skip) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, skip ? { acceptNode: (n) => (n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) } : null);
@@ -7,8 +9,10 @@ export function letters(root, skip) {
   const at = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const s = node.data;
+    // 양쪽 정렬이 넣은 줄바꿈 표시는 글자로 세지 않는다.
+    const split = node.parentElement.closest('[data-split]');
     for (let i = 0; i < s.length; i++) {
-      if (/\s/.test(s[i])) continue;
+      if (/\s/.test(s[i]) || (split && !unmark(s[i]))) continue;
       text += s[i].toLowerCase()[0];
       at.push([node, i]);
     }
@@ -16,7 +20,7 @@ export function letters(root, skip) {
   return { text, at };
 }
 
-export const compact = (s) => s.replace(/\s+/g, '').toLowerCase();
+export const compact = (s) => unmark(s).replace(/\s+/g, '').toLowerCase();
 
 // 찾는 말이 root 안에서 차지하는 범위들. 줄바꿈이나 빈칸이 달라도 찾는다.
 export function ranges(root, query) {

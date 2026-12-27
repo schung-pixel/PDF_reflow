@@ -1,5 +1,6 @@
 // 주석: 형광펜, 밑줄, 취소선, 메모. 원본 쪽 위에 표시하고 파일 기록에 저장한다.
 // 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
+import { unmark } from './split.js';
 import { onDraw } from './page.js';
 import { textRects, mergeLines } from './marks.js';
 import * as book from './booknotes.js';
@@ -84,7 +85,7 @@ function readSelection() {
   if (isBook()) {
     const found = book.selected(sel.getRangeAt(0));
     if (!found.length) return hideBar();
-    pending = { text: sel.toString().replace(/\s+/g, ' ').trim(), pages: found };
+    pending = { text: unmark(sel.toString()).replace(/\s+/g, ' ').trim(), pages: found };
     $('selbar').hidden = false;
     return;
   }
@@ -99,7 +100,7 @@ function readSelection() {
   }
   if (!byPage.size) return hideBar();
   pending = {
-    text: sel.toString().replace(/\s+/g, ' ').trim(),
+    text: unmark(sel.toString()).replace(/\s+/g, ' ').trim(),
     pages: [...byPage].map(([paper, rects]) => ({ page: Number(paper.dataset.page), rotate: paper.viewport.rotation, rects: mergeLines(rects).map((r) => toPdf(paper, r)) })),
   };
   $('selbar').hidden = false;
@@ -182,7 +183,7 @@ export function initNotes() {
     const action = e.target.dataset.do;
     if (!action || !pending) return;
     if (action === 'copy') {
-      await navigator.clipboard.writeText(window.getSelection().toString()).catch(console.error);
+      await navigator.clipboard.writeText(unmark(window.getSelection().toString())).catch(console.error);
       window.getSelection().removeAllRanges();
       return hideBar();
     }

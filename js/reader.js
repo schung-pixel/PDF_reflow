@@ -1,5 +1,6 @@
 // 읽기 화면. 보고 있는 쪽 주변만 처리하고, 멀어진 쪽은 높이만 남기고 비운다.
 import { renderBlocks, renderOriginal, foldTables } from './render.js';
+import { balance } from './justify.js';
 
 const KEEP = 12; // 화면에 채워 두는 쪽 수
 const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
@@ -49,6 +50,7 @@ export async function createReader({ root, doc, book, original, top, stale, draw
     section.replaceChildren(...nodes);
     section.style.minHeight = '';
     foldTables(section);
+    if (!original) balance(section);
     if (above) window.scrollBy(0, section.getBoundingClientRect().height - before.height);
     filled.set(n, urls);
     trim();
@@ -131,7 +133,10 @@ export async function createReader({ root, doc, book, original, top, stale, draw
     show: (n) => goTo({ page: n, i: 0, f: 0, at: 0, original }),
     goTo,
     refold: () => {
-      filled.forEach((_, n) => foldTables(sections[n - 1]));
+      filled.forEach((_, n) => {
+        foldTables(sections[n - 1]);
+        if (!original) balance(sections[n - 1]);
+      });
       drawn?.();
     },
     destroy() {
