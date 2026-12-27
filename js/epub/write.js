@@ -9,7 +9,10 @@ const CHAPTER = 250; // 큰 제목이 없어도 이만큼 모이면 파일을 �
 // XML에 쓸 수 없는 글자(제어 문자, 짝 없는 대리 문자)를 빼고 바꾼다.
 const esc = (s) => s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
   .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const inline = (runs) => runs.map((r) => (r.sup ? `<sup>${esc(r.text.trim())}</sup>` : r.sub ? `<sub>${esc(r.text.trim())}</sub>` : esc(r.text))).join('');
+const inline = (runs) => runs.map((r) => {
+  const part = r.sup ? `<sup>${esc(r.text.trim())}</sup>` : r.sub ? `<sub>${esc(r.text.trim())}</sub>` : esc(r.text);
+  return r.bold && r.text.trim() ? `<b>${part}</b>` : part;
+}).join('');
 const plain = (runs) => runs.filter((r) => !r.sup).map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
 const columns = (rows) => Math.max(...rows.map((r) => r.reduce((n, c) => n + (c.cs || 1), 0)));
 

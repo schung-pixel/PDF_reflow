@@ -12,7 +12,12 @@ const el = (tag, cls, text) => {
 
 function fillRuns(node, runs) {
   for (const r of runs) {
-    node.append(r.sup ? el('sup', null, r.text.trim()) : r.sub ? el('sub', null, r.text.trim()) : document.createTextNode(r.text));
+    const part = r.sup ? el('sup', null, r.text.trim()) : r.sub ? el('sub', null, r.text.trim()) : document.createTextNode(r.text);
+    if (r.bold && r.text.trim()) {
+      const strong = el('b');
+      strong.append(part);
+      node.append(strong);
+    } else node.append(part);
   }
   return node;
 }

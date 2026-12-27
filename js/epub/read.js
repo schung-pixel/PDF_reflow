@@ -1,8 +1,9 @@
 // EPUB 읽기. 책 안의 HTML은 믿지 않는다: 스크립트와 꾸밈은 버리고, 허용한 요소만 새로 만든다.
 import { tone } from '../tone.js';
 import { reader as unzip } from './zip.js';
+import { emphasis, mark, parseRules } from './emphasis.js';
 
-// 책의 꾸밈은 쓰지 않는다. 굵게, 기울임, 밑줄, 글자 크기 같은 태그는 글만 남긴다.
+// 책의 꾸밈 가운데 굵게, 기울임, 밑줄만 쓴다(emphasis.js). 글자 크기 같은 태그는 글만 남긴다.
 // 취소선과 위아래 첨자는 빼면 뜻이 달라져 남긴다.
 const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
   'caption figure figcaption img ruby rt rp section article aside nav q').split(' '));
@@ -21,7 +22,7 @@ const IMAGES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: '
 // 글꼴만 뒤섞어 둔 것은 DRM이 아니다.
 const FONT_OBFUSCATION = new Set(['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC']);
 // 망가뜨린 파일이 메모리를 다 쓰지 않게 하는 상한
-const MAX_NODES = 200000, MAX_TEXT = 8 * 1024 * 1024, MAX_CHAPTERS = 2000, MAX_IMAGES = 500, MAX_IMAGE_BYTES = 128 * 1024 * 1024;
+const MAX_NODES = 200000, MAX_TEXT = 8 * 1024 * 1024, MAX_CHAPTERS = 2000, MAX_IMAGES = 500, MAX_IMAGE_BYTES = 128 * 1024 * 1024, MAX_CSS = 512 * 1024;
 
 const xml = (text) => new DOMParser().parseFromString(text, 'application/xml');
 const all = (node, name) => [...node.getElementsByTagNameNS('*', name)];
@@ -115,10 +116,27 @@ export async function openBook(blob) {
     return all(doc, 'body')[0] ?? doc.documentElement;
   }
 
+  // 그 장이 쓰는 CSS. 장마다 같은 파일을 쓰는 책이 많아 마지막 것을 남겨 둔다.
+  let lastCss = '', lastRules = [];
+  async function rulesOf(base, doc) {
+    let css = '';
+    for (const node of doc.querySelectorAll('link, style')) {
+      if (css.length >= MAX_CSS) break;
+      if (node.localName === 'style') css += `${node.textContent}\n`;
+      else if (/stylesheet/i.test(node.getAttribute('rel') ?? '')) {
+        const to = resolve(base, node.getAttribute('href'));
+        if (to && zip.has(to.path) && zip.size(to.path) <= MAX_CSS) css += `${await zip.text(to.path)}\n`;
+      }
+    }
+    css = css.slice(0, MAX_CSS);
+    if (css !== lastCss) { lastCss = css; lastRules = parseRules(css); }
+    return lastRules;
+  }
+
   // 원본 노드를 안전한 새 노드로 옮긴다. 속성은 필요한 것만 다시 적는다.
-  function copy(source, into, context, depth) {
+  function copy(source, into, context, depth, outer) {
     if (context.count++ > MAX_NODES || depth > 60) return;
-    if (source.nodeType === 3 || source.nodeType === 4) return void into.append(source.data);
+    if (source.nodeType === 3 || source.nodeType === 4) return void into.append(mark(source.data, outer));
     if (source.nodeType !== 1) return;
     let name = source.localName.toLowerCase();
     if (DROP.has(name)) return;
@@ -132,6 +150,7 @@ export async function openBook(blob) {
       return;
     }
     if (name === 'img') return void picture(into, context, resolve(base, source.getAttribute('src')), source.getAttribute('alt') ?? '');
+    const marks = emphasis(source, context.rules, outer);
     name = ALIAS[name] ?? name;
     let node = into;
     if (KEEP.has(name)) {
@@ -169,7 +188,7 @@ export async function openBook(blob) {
     }
     const line = OWN_LINE.has(name) && ![...source.children].some((c) => BLOCKS.has(c.localName));
     if (line) node.append(document.createElement('br'));
-    for (const child of source.childNodes) copy(child, node, context, depth + 1);
+    for (const child of source.childNodes) copy(child, node, context, depth + 1, marks);
     if (line) node.append(document.createElement('br'));
     if (name === 'table') cells(node);
   }
@@ -264,11 +283,13 @@ export async function openBook(blob) {
     return paragraph(node);
   }
 
-  async function build(n) {
-    const context = { base: chapters[n - 1].path, count: 0, images: [] };
+  // styled가 아니면 책의 CSS를 읽지 않는다. 글만 필요할 때 쓴다.
+  async function build(n, styled = true) {
+    const context = { base: chapters[n - 1].path, count: 0, images: [], rules: [] };
     const holder = document.createElement('div');
     const body = await parse(n);
-    for (const child of body.childNodes) copy(child, holder, context, 0);
+    if (styled) context.rules = await rulesOf(context.base, body.ownerDocument);
+    for (const child of body.childNodes) copy(child, holder, context, 0, {});
     const nodes = flatten(holder, []).map(tidy);
     if (context.count > MAX_NODES) {
       const note = document.createElement('p');
@@ -317,7 +338,7 @@ export async function openBook(blob) {
       return nodes;
     },
     async text(n) {
-      if (!texts.has(n)) texts.set(n, (await build(n)).nodes.map((node) => node.textContent).join(' '));
+      if (!texts.has(n)) texts.set(n, (await build(n, false)).nodes.map((node) => node.textContent).join(' '));
       return texts.get(n);
     },
   };

@@ -77,7 +77,7 @@ function lineOf(items, row) {
     const small = it.size < size * 0.82 && s.trim();
     const sup = small && it.y < row.y - size * 0.15;
     const sub = small && !sup && it.y > row.y + size * 0.08;
-    addRun(runs, s, !!sup, !!sub);
+    addRun(runs, s, !!sup, !!sub, it.bold);
     prev = it;
   }
   return {
@@ -89,10 +89,13 @@ function lineOf(items, row) {
   };
 }
 
-function addRun(runs, text, sup = false, sub = false) {
+function addRun(runs, text, sup = false, sub = false, bold = false) {
   const last = runs[runs.length - 1];
-  if (last && last.sup === sup && last.sub === sub) last.text += text;
-  else runs.push({ text, sup, sub });
+  // 빈칸만으로는 굵기를 나누지 않는다. 줄 끝과 줄 머리의 빈칸을 한 번에 지워야 한다.
+  if (last && !text.trim()) bold = last.bold;
+  else if (last && !last.text.trim()) last.bold = bold;
+  if (last && last.sup === sup && last.sub === sub && !last.bold === !bold) last.text += text;
+  else runs.push({ text, sup, sub, bold: !!bold });
 }
 
 function collapseSpread(text, spacing) {
@@ -155,7 +158,7 @@ export function appendLine(runs, line, spacing, prevSpaceAfter) {
     const j = joiner(prev, head, prevSpaceAfter, spacing);
     if (j) lastRun.text += j;
   }
-  for (const r of next) addRun(runs, r.text, r.sup, r.sub);
+  for (const r of next) addRun(runs, r.text, r.sup, r.sub, r.bold);
 }
 
 const tidy = (runs, spacing) => {
