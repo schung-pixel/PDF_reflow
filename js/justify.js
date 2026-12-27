@@ -1,12 +1,12 @@
-// 양쪽 정렬에서 공백이 크게 벌어지는 문단을 손본다. 차례대로:
-// 1) 자간을 눈에 띄지 않게 조금 바꿔 줄바꿈을 다시 잡는다.
+// 양쪽 정렬에서 한글 단어는 되도록 자르지 않고, 공백이 크게 벌어지는 문단만 손본다. 차례대로:
+// 1) 자간을 눈에 띄지 않게 조금 바꿔 줄바꿈을 다시 잡는다. 먼저 좁혀서, 조금 넘치는 단어를 앞줄에 붙인다.
 // 2) 그래도 벌어지면, 벌어진 줄 다음에 오는 단어에만 나눌 자리를 넣는다. 원래 있는 하이픈에서는 브라우저가 먼저 나눈다.
 // 3) 그래도 남으면 가장 덜 벌어지는 자간으로 두고 양쪽 정렬을 지킨다.
-import { breakable, unmark } from './split.js';
+import { breakable, koreanBreaks, unmark } from './split.js';
 
-const TRIES = ['', '-0.012em', '0.012em', '-0.025em', '0.025em', '0.04em'];
+const TRIES = ['', '-0.012em', '-0.025em', '0.012em', '0.025em', '0.04em'];
 const WIDE = 3; // 보통 공백의 몇 배부터 벌어진 것으로 볼지
-const SPLITS = 12; // 한 문단에서 손대는 단어 수의 상한
+const SPLITS = 30; // 한 문단에서 손대는 단어 수의 상한
 const changed = new WeakMap(); // 고친 글 조각의 원래 글
 
 const textNodes = (p) => {
@@ -67,7 +67,18 @@ function reset(p) {
   }
 }
 
-function fit(p, range) {
+// 그 문단의 모든 긴 한글 단어에 나눌 자리를 넣는다.
+function openAll(p) {
+  for (const node of textNodes(p)) {
+    const next = node.data.replace(/\S+/g, koreanBreaks);
+    if (next === node.data) continue;
+    if (!changed.has(node)) changed.set(node, node.data);
+    node.data = next;
+    p.dataset.split = '';
+  }
+}
+
+function fit(p, range, again = true) {
   // 보통 공백의 폭은 글꼴 크기의 약 0.28배다.
   const limit = parseFloat(getComputedStyle(p).fontSize) * 0.28 * WIDE;
   const measure = (spacing) => {
@@ -80,8 +91,17 @@ function fit(p, range) {
     const { wide } = measure('');
     if (!wide.some((gap) => splitAfter(p, range, gap))) break;
     p.dataset.split = ''; // 넣은 표시가 있는 문단
+    if (spaced()) return;
   }
-  if (p.dataset.split != null && spaced()) return;
+  // 넘어간 단어만으로 안 되면 그 문단의 다른 긴 단어도 자를 수 있게 해 본다. 다 맞춰질 때만 쓴다.
+  if (again) {
+    reset(p);
+    openAll(p);
+    if (spaced()) return;
+    reset(p);
+    fit(p, range, false);
+    return;
+  }
   const best = TRIES.map((spacing) => [measure(spacing).max, spacing]).sort((a, b) => a[0] - b[0])[0];
   p.style.letterSpacing = best[1];
 }

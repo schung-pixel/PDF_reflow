@@ -23,7 +23,12 @@ function syllables(word) {
   return out;
 }
 
+// 한글은 앞뒤로 두 음절 이상 남는 곳에서만 자른다. 그래서 세 음절 이하 단어는 자르지 않는다.
+const hangul = (word) => word.slice(0, 2) + [...word.slice(2, -1)].map((c) => ZWSP + c).join('') + word.slice(-1);
+export const koreanBreaks = (token) => token.replace(/[가-힣]{4,}/g, hangul)
+  .replace(/([가-힣])\(/g, `$1${ZWSP}(`); // 괄호 앞은 단어를 자르는 것이 아니다.
+
 // 공백 없는 덩어리 하나. 인터넷 주소는 관례대로 구두점 뒤에서 하이픈 없이 나눈다.
 export const breakable = (token) => (/\/|www\./i.test(token)
   ? token.replace(/[/.?&=_-](?=.)/g, `$&${ZWSP}`)
-  : token.replace(/[A-Za-z]{7,}/g, syllables));
+  : koreanBreaks(token.replace(/[A-Za-z]{7,}/g, syllables)));
