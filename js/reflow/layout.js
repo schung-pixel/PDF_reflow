@@ -4,6 +4,7 @@ import { findTables, findFigures, buildGrid, buildColumnGrid, inside, itemCenter
 const HANGUL = /[가-힣]/;
 const CJK_NO_SPACE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 const SYMBOL_BULLET = /^\s*[•·∙・‣▪▫■□◆◇◈○●◦⊙◉★▶▸►➢※☞✓✔-]\s?/;
+const LONE_BULLET = /^[•·∙・‣▪▫■□◆◇◈○●◦⊙◉★▶▸►➢※☞✓✔]$/;
 const BULLET = /^\s*(?:[⊙◉★∙・◈▸➢]|[•·‣▪▫■□◆◇○●◦▶►※☞✓✔-]\s|[①-⑳]|\(?\d{1,2}[.)]\s|[가-하]\.\s|\[\d{1,3}\]\s)/;
 const CAPTION = /^\s*(?:[<〈\[［【(]\s*)?(?:표|그림|도표|자료|Table|Fig(?:ure|\.)?)\s*[\dⅠ-Ⅹ]/i;
 const SECTION_START = /^\s*(?:Abstract|Keywords|초록|요약)\s*(?:\||:|$)/i;
@@ -63,7 +64,9 @@ function makeLines(items, maxGap, spaces = []) {
 
 function lineOf(items, row) {
   const solid = items.filter((i) => i.str.trim());
-  const size = Math.max(...solid.map((i) => i.size));
+  // 본문보다 크게 그린 글머리 기호는 줄 크기에서 뺀다. 그러지 않으면 다음 줄이 다른 문단이 된다.
+  const words = solid.filter((i) => !LONE_BULLET.test(i.str.trim()));
+  const size = Math.max(...(words.length ? words : solid).map((i) => i.size));
   const chars = solid.reduce((n, i) => n + i.str.length, 0);
   const boldChars = solid.filter((i) => i.bold).reduce((n, i) => n + i.str.length, 0);
   const runs = [];
@@ -366,15 +369,21 @@ function paragraphs(list, page, ctx, notes) {
   for (const l of lines) starts.set(Math.round(l.x0), (starts.get(Math.round(l.x0)) || 0) + 1);
   const left = [...starts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 
+  // 괄호 없는 각주 번호: 숫자만 따로 있고 한 칸 띄어 본문이 온다.
+  const hanging = (l) => {
+    const [num, next] = l.items.filter((i) => i.str.trim());
+    return /^\d{1,2}$/.test(num?.str.trim()) && !!next && next.x - (num.x + num.w) > l.size * 0.4;
+  };
+
   // 쪽 아래의 작은 글씨 중 번호나 기호로 시작하는 것부터는 각주다.
   const footStart = lines.findIndex((l) =>
     l.y > page.height * 0.66 && l.size < ctx.bodySize * 0.9 &&
-    (l.runs[0]?.sup || /^\s*(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}\))/.test(plain(l.runs))) &&
+    (l.runs[0]?.sup || hanging(l) || /^\s*(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}\))/.test(plain(l.runs))) &&
     lines.filter((o) => o.y > l.y && o.size > ctx.bodySize * 0.95 && Math.abs(o.x0 - l.x0) < page.width * 0.3).length === 0);
   const footLines = new Set(footStart >= 0 ? lines.slice(footStart) : []);
   for (const l of footLines) {
     const text = plain(l.runs).trim();
-    if (l.runs[0]?.sup || /^(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}[).])/.test(text) || !notes.length) notes.push({ runs: l.runs.map((r) => ({ ...r })) });
+    if (l.runs[0]?.sup || hanging(l) || /^(?:\*|†|‡|§|¶|주\s?\d|\d{1,2}[).])/.test(text) || !notes.length) notes.push({ runs: l.runs.map((r) => ({ ...r })) });
     else appendLine(notes[notes.length - 1].runs, l, ctx.spacing, false);
   }
 
