@@ -65,6 +65,14 @@ export class ReflowDocument {
     this.cache = new Map();
     this.done = new Map();
     this.spacing = new Spacing();
+    this.showMargins = false;
+  }
+
+  // 머리말과 쪽 번호를 숨길지. 바꾸면 만들어 둔 블록을 버린다.
+  setShowMargins(show) {
+    if (show === this.showMargins) return;
+    this.showMargins = show;
+    this.done.clear();
   }
 
   // 스캔한 쪽은 recognize가 참일 때만 글자를 인식해 채운다.
@@ -177,7 +185,7 @@ export class ReflowDocument {
   async blocks(num) {
     const page = await this.raw(num);
     if (page.failed) return [{ type: 'original', reason: '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
-    const hidden = this.#hidden(page, await this.#nearby(num));
+    const hidden = this.showMargins ? new Set() : this.#hidden(page, await this.#nearby(num));
     return layoutPage(page, {
       bodySize: this.bodySize,
       spacing: this.spacing,

@@ -1,0 +1,107 @@
+// 본문 검색: 결과 시트, 그리고 결과를 따라 앞뒤로 옮기는 아래 막대.
+import { $, el } from './ui.js';
+import * as find from './find.js';
+import * as chrome from './chrome.js';
+
+let ctx; // { open(), top(), jump(page), position(), remember() }
+let results = [], index = -1, query = '';
+let turn = 0, running = false;
+// 찾는 중에 닫으면 남은 쪽의 인식은 그만둔다.
+const stop = () => { if (running) { turn++; running = false; } };
+
+async function run() {
+  const current = ctx.open(), mine = ++turn;
+  query = $('find-text').value.trim();
+  results = [];
+  index = -1;
+  $('find-items').replaceChildren();
+  $('find-status').textContent = '';
+  $('find-count').textContent = '';
+  find.clear();
+  if (!query || !current) return;
+  $('find-text').blur();
+  running = true;
+  const cancelled = () => mine !== turn || ctx.open() !== current;
+  const book = current.book;
+  const onFound = (page, found) => {
+    for (const f of found) {
+      if (results.length >= 300) { results.over = true; break; }
+      const n = results.push(f) - 1;
+      const li = el('li'), b = el('button');
+      b.type = 'button';
+      const text = el('span');
+      text.append(f.before, el('mark', null, f.hit), f.after);
+      b.append(el('small', null, book ? book.label(f.page) : `${f.page}쪽`), text);
+      b.addEventListener('click', () => go(n));
+      li.append(b);
+      $('find-items').append(li);
+    }
+    $('find-count').textContent = `${results.length}건`;
+    $('find-status').textContent = `${page} / ${current.file.pages}${book ? '장' : '쪽'} 찾는 중…`;
+  };
+  const enough = () => cancelled() || results.over;
+  try {
+    const failed = book ? await find.searchText(book.count, (n) => book.text(n), query, onFound, enough)
+      : await find.search(current.doc.pdf, ctx.pdfjs, query, onFound, enough);
+    if (mine === turn) {
+      $('find-status').textContent = results.over ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.'
+        : failed ? `${failed}쪽은 글자를 읽지 못했습니다` : results.length ? '' : '찾는 말이 없습니다.';
+      $('find-count').textContent = `${results.length}건`;
+    }
+  } catch (e) {
+    if (!cancelled()) { console.error(e); $('find-status').textContent = '검색하지 못했습니다.'; }
+  }
+  if (mine === turn) running = false;
+}
+
+// n번째 결과로 옮긴다. 검색을 닫거나 누를 때까지 '이전 위치로'를 둔다.
+async function go(n) {
+  const current = ctx.open();
+  const result = results[n];
+  if (!current?.reader || !result) return;
+  if (index < 0) ctx.remember(true);
+  index = n;
+  if ($('find').open) $('find').close();
+  chrome.setFace('results', { query, count: results.length, index });
+  await ctx.jump(result.page);
+  if (ctx.open() !== current || index !== n) return;
+  chrome.jumped();
+  await find.show(current.reader.section(result.page), query, result, ctx.top());
+  ctx.position();
+}
+export const step = (d) => go((index + d + results.length) % results.length);
+
+// 검색을 끝낸다. 결과는 남아 있어 다시 열면 보인다.
+export function end() {
+  find.clear();
+  index = -1;
+  chrome.hideReturn();
+  if (chrome.face() === 'results') chrome.setFace('base');
+}
+
+export function reset() {
+  stop();
+  results = [];
+  index = -1;
+  query = '';
+  find.clear();
+  $('find-text').value = '';
+  $('find-items').replaceChildren();
+  $('find-status').textContent = '';
+  $('find-count').textContent = '';
+}
+
+export function show(text) {
+  end();
+  if (text) $('find-text').value = text;
+  $('find').showModal();
+  if (text) run();
+  else $('find-text').select();
+}
+
+export function init(actions) {
+  ctx = actions;
+  $('find-close').addEventListener('click', () => { stop(); $('find').close(); });
+  $('find').addEventListener('cancel', stop); // 뒤로 가기, Esc
+  $('find-form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+}

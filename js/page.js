@@ -89,7 +89,36 @@ export async function probe(pdf, num) {
   return box;
 }
 
-export async function createPaper(pdf, num) {
+// 그려 둔 쪽에서 글이나 그림이 있는 영역을 비율로 잰다. 잘라낼 것이 적으면 null.
+function content(canvas) {
+  const width = 240, height = Math.max(1, Math.round((width * canvas.height) / canvas.width));
+  const small = document.createElement('canvas');
+  small.width = width;
+  small.height = height;
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, width, height);
+  const data = ctx.getImageData(0, 0, width, height).data;
+  // 가장자리의 색을 바탕색으로 본다. 누런 스캔 쪽도 잘린다.
+  const at = (x, y) => (y * width + x) * 4;
+  const base = at(2, 2);
+  const inked = (i) => Math.abs(data[i] - data[base]) + Math.abs(data[i + 1] - data[base + 1]) + Math.abs(data[i + 2] - data[base + 2]) > 60;
+  let x0 = width, y0 = height, x1 = 0, y1 = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      if (!inked(at(x, y))) continue;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
+    }
+  }
+  if (x1 <= x0) return null;
+  const pad = width * 0.025;
+  const x = Math.max(0, x0 - pad) / width, y = Math.max(0, y0 - pad) / height;
+  const w = Math.min(width, x1 + pad) / width - x, h = Math.min(height, y1 + pad) / height - y;
+  // 쪽 번호 하나만 남은 쪽처럼 너무 작으면 그대로 둔다.
+  return w > 0.94 || w < 0.3 ? null : { x, y, w, h };
+}
+
+export async function createPaper(pdf, num, trim = false) {
   const page = await pdf.getPage(num);
   const paper = document.createElement('div');
   paper.className = 'paper';
@@ -99,6 +128,11 @@ export async function createPaper(pdf, num) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `원본 ${num}쪽`);
   await paint(page, canvas, screenWidth());
+  if (trim) {
+    paper.crop = content(canvas);
+    // 잘라낸 만큼 크게 보이므로 그만큼 또렷하게 다시 그린다.
+    if (paper.crop && paper.crop.w < 0.85) await paint(page, canvas, Math.min(2600, screenWidth() / paper.crop.w));
+  }
   const text = document.createElement('div');
   text.className = 'textLayer';
   const marks = document.createElement('div');

@@ -212,6 +212,8 @@ export async function openBook(blob) {
   return {
     count: chapters.length,
     toc,
+    title: all(opf, 'title')[0]?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+    creator: all(opf, 'creator')[0]?.textContent.replace(/\s+/g, ' ').trim() ?? '',
     // 검색 결과에 붙일 이름: 그 장이나 앞 장의 차례 제목.
     label: (n) => toc.filter((e) => e.chapter <= n).at(-1)?.title ?? `${n}장`,
     // 책 전체에서의 위치(0~100). f는 그 장 안에서의 비율.

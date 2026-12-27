@@ -48,6 +48,7 @@ function draw() {
   drawn = key;
   const face = faces();
   dock(face);
+  $('seek').hidden = state.face === 'results';
   if (face.ready === false && state.mode !== 'epub') $('dock').querySelector('.round').disabled = true;
 }
 

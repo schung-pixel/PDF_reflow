@@ -7,7 +7,7 @@ const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
 const AROUND = '1500px 0px';
 
 // book이 있으면 EPUB이고, 한 '쪽'은 한 장이다.
-export async function createReader({ root, doc, book, original, top, stale, drawn }) {
+export async function createReader({ root, doc, book, original, view = {}, top, stale, drawn }) {
   const count = book ? book.count : doc.pdf.numPages;
   const first = book ? null : (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
   if (stale()) return null; // 그사이 다른 화면을 열었으면 건드리지 않는다.
@@ -34,7 +34,7 @@ export async function createReader({ root, doc, book, original, top, stale, draw
     const section = sections[n - 1], urls = [];
     let nodes;
     try {
-      nodes = book ? await book.render(n, urls) : original ? [await renderOriginal(doc.pdf, n, urls)] : await renderBlocks(doc, n, urls);
+      nodes = book ? await book.render(n, urls) : original ? [await renderOriginal(doc.pdf, n, urls, null, view.trim)] : await renderBlocks(doc, n, urls, view);
     } catch (e) {
       if (dead) return;
       console.error(e);
@@ -103,7 +103,10 @@ export async function createReader({ root, doc, book, original, top, stale, draw
     const i = Math.max(0, nodes.findIndex((e) => e.getBoundingClientRect().bottom > edge + 4));
     const node = nodes[i] ?? section;
     const r = node.getBoundingClientRect();
-    return { page: lo + 1, i, f: Math.min(1, Math.max(0, (edge - r.top) / (r.height || 1))), at: Number(node.dataset.at || 0), original };
+    const f = Math.min(1, Math.max(0, (edge - r.top) / (r.height || 1)));
+    // at은 쪽 안의 높이 비율이다. 원본은 여백을 잘랐으면 보이는 부분에서 되돌려 센다.
+    const at = original ? Number(node.dataset.top || 0) + f * Number(node.dataset.span || 1) : Number(node.dataset.at || 0);
+    return { page: lo + 1, i, f, at, original };
   }
 
   async function goTo(pos) {
@@ -114,10 +117,11 @@ export async function createReader({ root, doc, book, original, top, stale, draw
     const section = sections[current - 1];
     const nodes = [...section.children].filter((c) => !c.classList.contains('hit'));
     let node = nodes[0] ?? section, f = pos.f;
-    if (pos.original === original) node = nodes[pos.i] ?? node;
-    else if (original) f = pos.at; // 리플로우 → 원본: 쪽 안 높이 비율로
+    if (original) { // 원본으로: 쪽 안 높이 비율로. 예전에 저장한 원본 위치는 f만 있다.
+      f = pos.original && !pos.at ? pos.f : Math.min(1, Math.max(0, (pos.at - Number(node.dataset.top || 0)) / Number(node.dataset.span || 1)));
+    } else if (pos.original === original) node = nodes[pos.i] ?? node;
     else { // 원본 → 리플로우: 그 높이에 있던 덩어리로
-      const at = pos.original ? pos.f : pos.at;
+      const at = pos.at || pos.f;
       for (const e of nodes) if (Number(e.dataset.at || 0) <= at + 0.02) node = e;
       f = 0;
     }

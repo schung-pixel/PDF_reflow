@@ -122,11 +122,24 @@ export function foldTables(root) {
   }
 }
 
-export async function renderOriginal(pdf, num, urls, reason) {
+// trim이면 쪽 둘레의 빈 곳을 화면 밖으로 내보낸다. data-top, data-span은 보이는 높이가 쪽의 어디부터 얼마인지다.
+export async function renderOriginal(pdf, num, urls, reason, trim = false) {
   const box = el('div', 'original');
   box.dataset.at = 0;
   if (reason) box.append(el('div', 'note', `${reason}이라 원본을 표시합니다.`));
-  box.append(await createPaper(pdf, num));
+  const paper = await createPaper(pdf, num, trim);
+  const { width, height } = paper.viewport;
+  const c = paper.crop;
+  if (c) {
+    box.dataset.crop = '';
+    box.dataset.top = c.y;
+    box.dataset.span = c.h;
+    const tall = (c.w * width) / height; // 화면 폭을 1로 했을 때의 높이를 재는 값
+    paper.style.width = `${100 / c.w}%`;
+    paper.style.margin = `${(-c.y / tall) * 100}% 0 ${(-(1 - c.y - c.h) / tall) * 100}% ${(-c.x / c.w) * 100}%`;
+  }
+  box.style.setProperty('--ratio', c ? (c.w * width) / (c.h * height) : width / height);
+  box.append(paper);
   return box;
 }
 
@@ -140,8 +153,31 @@ export function cropOf({ canvas, scale }, b) {
   return crop;
 }
 
+// '원본 표 보기': 누를 때 그 표 자리만 원본에서 잘라 크게 보인다.
+function originalTable(pdf, num, b, urls) {
+  const button = el('button', 'table-original', '원본 표 보기');
+  button.type = 'button';
+  let img = null;
+  button.addEventListener('click', async () => {
+    try {
+      if (!img) {
+        const rendered = await renderPage(pdf, num, 1800);
+        const part = cropOf(rendered, b);
+        rendered.canvas.width = rendered.canvas.height = 0;
+        const made = el('img');
+        tone(part, made);
+        made.src = await toUrl(part, urls);
+        made.alt = `${num}쪽의 원본 표`;
+        img = made;
+      }
+      zoomable(img);
+    } catch (e) { console.error(e); }
+  });
+  return button;
+}
+
 // 한 쪽의 블록을 화면 요소 목록으로 만든다.
-export async function renderBlocks(doc, num, urls) {
+export async function renderBlocks(doc, num, urls, view = {}) {
   const blocks = await doc.page(num);
   const page = await doc.raw(num, false); // 쪽 크기만 쓴다
   const mark = el('div', 'page-mark', `${num}쪽`);
@@ -153,32 +189,22 @@ export async function renderBlocks(doc, num, urls) {
     let node;
     if (b.type === 'heading') node = fillRuns(el(`h${b.level}`), b.runs);
     else if (b.type === 'p') node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs);
-    else if (b.type === 'table') {
+    else if (b.type === 'table' && view.tables !== 'image') {
       node = renderTable(b.rows, num);
-      if (b.scanned) {
-        rendered ??= await renderPage(doc.pdf, num, 1800);
-        const img = el('img');
-        const part = cropOf(rendered, b);
-        tone(part, img);
-        img.src = await toUrl(part, urls);
-        img.alt = `${num}쪽의 원본 표`;
-        const button = el('button', 'table-original', '원본 표 보기');
-        button.type = 'button';
-        button.addEventListener('click', () => zoomable(img));
-        node.append(button);
-      }
+      node.prepend(originalTable(doc.pdf, num, b, urls));
     } else if (b.type === 'footnotes') {
       node = el('aside', 'footnotes');
       for (const n of b.notes) node.append(fillRuns(el('p'), n.runs));
-    } else if (b.type === 'figure') {
+    } else if (b.type === 'figure' || b.type === 'table') {
       rendered ??= await renderPage(doc.pdf, num, 1800);
       const crop = cropOf(rendered, b);
       node = el('figure');
       const img = el('img');
       tone(crop, img);
       img.src = await toUrl(crop, urls);
-      img.alt = `${num}쪽의 ${b.kind === 'table' ? '표' : '그림'}`;
-      img.style.width = `${Math.min(100, ((b.x1 - b.x0) / page.width) * 130)}%`;
+      img.alt = `${num}쪽의 ${b.type === 'table' || b.kind === 'table' ? '표' : '그림'}`;
+      img.className = 'crop';
+      img.style.setProperty('--w', `${Math.min(100, ((b.x1 - b.x0) / page.width) * 130)}%`);
       await img.decode().catch(() => {});
       const button = el('button');
       button.type = 'button';

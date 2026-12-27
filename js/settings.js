@@ -49,6 +49,12 @@ export function setView(kind, file, patch) {
   }
 }
 
+// 이 문서에만 적용을 켜고 끈다. 문서 기록은 부른 쪽이 저장한다.
+export function localize(kind, file, on) {
+  if (on) file.view = { ...shared[kind] };
+  else delete file.view;
+}
+
 const system = matchMedia('(prefers-color-scheme: dark)');
 export const appDark = () => app.theme === 'dark' || (app.theme === 'system' && system.matches);
 export const onSystemTheme = (fn) => system.addEventListener('change', fn);

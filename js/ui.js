@@ -85,9 +85,13 @@ export function dock({ items = [], round = null, info = null } = {}) {
 
 // 아래 시트: 쓸어내리거나 바깥을 누르면 닫는다. 안드로이드 뒤로 가기는 native.js가 맡는다.
 export function sheet(dialog) {
-  // 열 때 첫 버튼에 초점 테두리가 생기지 않게 시트 자체가 초점을 받는다.
+  // 열 때 첫 버튼에 초점 테두리가 생기지 않게 시트 자체가 초점을 받는다. autofocus 속성은 듣지 않는 브라우저가 있다.
   dialog.tabIndex = -1;
-  dialog.setAttribute('autofocus', '');
+  const show = dialog.showModal.bind(dialog);
+  dialog.showModal = () => {
+    show();
+    dialog.focus({ preventScroll: true });
+  };
   // 길게 눌러 연 시트는 손을 뗄 때의 누르기가 바깥에 닿는다. 바깥에서 시작한 누르기만 닫는다.
   let outside = false;
   const above = (e) => e.target === dialog && e.clientY < dialog.getBoundingClientRect().top;
