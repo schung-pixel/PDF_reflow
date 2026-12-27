@@ -306,8 +306,10 @@ export function layoutPage(page, ctx) {
     // 영역 아래쪽에 걸친 그림 설명은 이미지에 넣지 않고 글로 둔다.
     const caption = items.find((it) => CAPTION.test(it.str) && inside(f, itemCenter(it)) && it.y - it.size > f.y0 + (f.y1 - f.y0) * 0.6);
     if (caption) box.y1 = f.y1 = caption.y - caption.size - 1;
+    // 그림 바로 아래에서 시작하는 설명의 첫 줄부터는 라벨로 끌어오지 않는다.
+    const below = items.find((it) => CAPTION.test(it.str) && it.y > f.y1 && it.y - it.size < f.y1 + 24 && it.x < f.x1 && it.x + it.w > f.x0 - 60);
     const mine = items.filter((it) =>
-      !(caption && it.y >= caption.y - 1) && (inside(f, itemCenter(it)) || (it.str.trim().length <= 14 && it.size < ctx.bodySize * 0.95 &&
+      !(caption && it.y >= caption.y - 1) && !(below && it.y >= below.y - 2) && (inside(f, itemCenter(it)) || (it.str.trim().length <= 14 && !CAPTION.test(it.str) && it.size < ctx.bodySize * 0.95 &&
         inside({ ...f, x0: f.x0 - 40, x1: f.x1 + 40 }, itemCenter(it), 12))));
     for (const it of mine) box = union(box, { x0: it.x, x1: it.x + it.w, y0: it.y - it.size, y1: it.y + it.size * 0.25 });
     items = items.filter((it) => !mine.includes(it));
