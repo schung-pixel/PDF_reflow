@@ -155,6 +155,7 @@ button.round { flex: none; width: 56px; height: 56px; display: grid; place-items
 .sheet-bottom::before { content: ''; display: block; width: 40px; height: 4px; margin: 10px auto 14px; border-radius: 2px; background: var(--off); }
 .sheet-bottom:focus { outline: none; }
 :is(button, input, textarea, [tabindex]:not(dialog)):focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.field input:focus-visible { outline: none; } /* 초점은 알약 테두리로 보인다. */
 .sheet-bottom h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .sheet-bottom .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--sub); }

@@ -215,6 +215,7 @@ window.addEventListener('scroll', () => { if (!moving) showPageNumber(); }, { pa
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
 
 function showList() {
+  search.end(); // 문서를 나가면 검색 결과 막대도 끝낸다.
   notes.useFile(open?.file ?? null, saveNotes);
   savePosition();
   screen(false);
