@@ -39,12 +39,29 @@
 :root[data-weight=bold] { --w: var(--wb); --wh: var(--hb); }
 :root[data-line=tight] { --line-height: 1.5; }
 :root[data-line=wide] { --line-height: 2; }
-:root, [data-value=light] { --bg: #ffffff; --fg: #191919; --sub: #6b6b72; --line: #dcdce1; --soft: #f4f4f6; --ac: #2456d6; color-scheme: light; }
-:root[data-theme=paper], [data-value=paper] { --bg: #f8f3e9; --fg: #2b251c; --sub: #756a58; --line: #ddd2bc; --soft: #efe7d6; --ac: #8a4b23; color-scheme: light; }
-:root[data-theme=green], [data-value=green] { --bg: #eaf2e6; --fg: #1f2a1f; --sub: #5a6a58; --line: #c9d8c3; --soft: #dde9d8; --ac: #2f6b3c; color-scheme: light; }
-:root[data-theme=gray], [data-value=gray] { --bg: #dcdcde; --fg: #1d1d20; --sub: #55555c; --line: #bdbdc2; --soft: #cfcfd3; --ac: #1f47a8; color-scheme: light; }
-:root[data-theme=dark], [data-value=dark] { --bg: #1b1c1f; --fg: #dcdce0; --sub: #9a9aa3; --line: #38393f; --soft: #26272c; --ac: #8fb0ff; color-scheme: dark; }
-:root[data-theme=black], [data-value=black] { --bg: #000000; --fg: #c4c4c8; --sub: #85858d; --line: #2a2a2e; --soft: #141416; --ac: #8fb0ff; color-scheme: dark; }
+/* 색은 모두 여기서만 정한다. data-theme은 지금 화면의 색, data-swatch는 테마를 고르는 버튼의 색이다.
+   읽기의 검은색은 앱의 다크와 같은 색이라 dark를 함께 쓴다. */
+:root, [data-swatch=white], [data-swatch=auto-light] {
+  --bg: #F4F4F1; --card: #FFFFFF; --list-card: #FFFFFF; --line: #D5D5CF; --fg: #161616; --sub: #5C5C57; --sel: #E4E4DF;
+  --on: #161616; --on-ink: #FFFFFF; --off: #C9C9C3; --sheet-btn: #F4F4F1; --mark: #FFE58A; --select: #C9D8EE; --table-head: #F0F0EC;
+  color-scheme: light;
+}
+:root[data-theme=white], [data-swatch=white], [data-swatch=auto-light] { --bg: #FFFFFF; }
+:root[data-theme=dark], [data-swatch=black], [data-swatch=auto-dark] {
+  --bg: #0B0B0B; --card: #242424; --list-card: #181818; --line: #3A3A3A; --fg: #F2F2EF; --sub: #B5B5AF; --sel: #3A3A3A;
+  --on: #F2F2EF; --on-ink: #0B0B0B; --off: #4A4A4A; --sheet-btn: #0F0F0F; --mark: #5C4A00; --select: #44536B; --table-head: #242424;
+  color-scheme: dark;
+}
+:root[data-theme=paper], [data-swatch=paper] {
+  --bg: #F3E7CF; --card: #FBF3E2; --list-card: #FBF3E2; --line: #D9C7A3; --fg: #3A2E1C; --sub: #6A5A40; --sel: #EBDCBC;
+  --on: #3A2E1C; --on-ink: #FBF3E2; --off: #CDB88F; --sheet-btn: #F3E7CF; --mark: #F0C95C; --select: #C9D8EE; --table-head: #FBF3E2;
+  color-scheme: light;
+}
+/* 테마와 상관없는 색: 원본 종이, 원본 위의 표시, 뒤를 어둡게 하는 막 */
+:root { --paper: #FFFFFF; --ink-red: #D32F2F; --ink-note: #B28704; --hl-original: #FFDE21; --hit-original: #FF9800; --memo: #FFC400; --memo-line: #7A5C00; --dim: rgb(0 0 0 / .55); }
+/* 종이 질감은 본문 배경에만 쓴다. 본문과 함께 스크롤되고, 그림을 못 불러와도 배경색은 남는다. */
+:root[data-theme=paper] #content:not(.pages) { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
+::selection { background: var(--select); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* 앱 화면은 시스템 글꼴로 고정한다. 고른 글꼴, 크기, 줄 간격은 읽는 본문(리플로우, EPUB, 크게 보는 표)에만 적용한다. */
@@ -54,7 +71,7 @@ body { margin: 0; font: 17px/1.7 system-ui, sans-serif; color: var(--fg); backgr
 button, .file { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 #bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 15px; }
-#bar button { min-width: 44px; height: 44px; padding: 0 8px; border: 0; color: var(--ac); font-weight: 600; }
+#bar button { min-width: 44px; height: 44px; padding: 0 8px; border: 0; color: var(--on); font-weight: 600; }
 #bar #find-open { display: grid; place-items: center; }
 #bar #back { font-size: 26px; color: var(--fg); }
 #bar #toggle { margin-right: 2px; padding: 0 14px; height: 36px; border: 1px solid var(--line); border-radius: 18px; white-space: nowrap; }
@@ -62,7 +79,7 @@ button:disabled { opacity: .45; cursor: default; }
 #home { max-width: 40rem; margin: 0 auto; padding: 18px 20px; }
 .head { display: flex; justify-content: space-between; align-items: center; }
 .head h1 { margin: 0; font-size: 26px; }
-.file { padding: 6px 22px; border: 0; border-radius: 20px; background: var(--ac); color: var(--bg); font-size: 15px; }
+.file { padding: 6px 22px; border: 0; border-radius: 20px; background: var(--on); color: var(--on-ink); font-size: 15px; }
 .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .file:focus-within { outline: 2px solid var(--fg); }
 #files { list-style: none; margin: 14px 0 0; padding: 0; }
@@ -82,20 +99,20 @@ section[data-page] { display: flow-root; }
 /* EPUB: 책의 꾸밈은 버리고 앱의 설정을 따른다. */
 main img { max-width: 100%; height: auto; }
 main pre { white-space: pre-wrap; }
-[data-go] { color: var(--ac); text-decoration: underline; cursor: pointer; }
+[data-go] { color: var(--on); text-decoration: underline; cursor: pointer; }
 .book-table td, .book-table th { border: 1px solid var(--line); padding: 4px 8px; }
 .book-table table { border-collapse: collapse; }
 html { overflow-anchor: none; } /* 높이 보정은 reader.js가 한다. */
 main { max-width: 40rem; margin: 0 auto; padding: 0 20px 64px; overflow-wrap: break-word; word-break: keep-all; }
 #pageno { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; padding: 6px 0 calc(8px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: var(--bg); color: var(--sub); font-size: 12px; line-height: 1.4; }
-.sheet-bottom { width: 100%; max-width: 40rem; max-height: 85dvh; margin: auto auto 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 22px 22px 0 0; background: var(--bg); color: var(--fg); font-size: 15px; box-shadow: 0 -2px 16px #0003; }
-.sheet-bottom::backdrop { background: #0006; }
+.sheet-bottom { width: 100%; max-width: 40rem; max-height: 85dvh; margin: auto auto 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 22px 22px 0 0; background: var(--bg); color: var(--fg); font-size: 15px; border-top: 1px solid var(--line); }
+.sheet-bottom::backdrop { background: var(--dim); }
 #settings .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 54px; }
 .step { display: flex; align-items: center; gap: 12px; }
 #size { min-width: 2em; text-align: center; }
-.seg { display: flex; padding: 3px; border-radius: 10px; background: var(--soft); }
+.seg { display: flex; padding: 3px; border-radius: 10px; background: var(--sel); }
 .seg button { border: 0; background: transparent; padding: 5px 14px; font-size: 14px; }
-.seg button[aria-pressed=true] { background: var(--bg); color: var(--ac); font-weight: 700; box-shadow: 0 1px 3px #0003; }
+.seg button[aria-pressed=true] { background: var(--bg); color: var(--on); font-weight: 700; }
 .themes { padding: 8px 0; }
 .themes[data-key=font] > div { grid-template-columns: repeat(2, 1fr); }
 .themes[data-key=font] button { padding: 4px 6px; }
@@ -104,7 +121,7 @@ main { max-width: 40rem; margin: 0 auto; padding: 0 20px 64px; overflow-wrap: br
 .themes[hidden] { display: none; }
 .themes > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
 .themes button { border-width: 2px; font-size: 14px; }
-.themes button[aria-pressed=true] { border-color: var(--ac); font-weight: 700; }
+.themes button[aria-pressed=true] { border-color: var(--on); font-weight: 700; }
 h2, h3, h4 { line-height: 1.35; margin: 1.4em 0 .5em; font-weight: var(--wh); }
 #content:not(.pages), .sheet table { font-weight: var(--w); }
 h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4 { font-size: 1.05em; }
@@ -116,13 +133,13 @@ p.bullet { padding-left: 1em; text-indent: -1em; }
 sup, sub { font-size: .68em; line-height: 0; }
 .page-mark { margin: 2em 0 1em; border-top: 1px dashed var(--line); font-size: 12px; color: var(--sub); }
 figure { margin: 1.2em 0; }
-figure button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 0; background: #fff; cursor: zoom-in; }
+figure button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 0; background: var(--paper); cursor: zoom-in; }
 figure img, .original canvas { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .table-box { margin: 1.2em 0; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; font-size: .8em; line-height: 1.4; }
 td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
-.folded .table-scroll { max-height: 45vh; overflow-y: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
+.folded .table-scroll { max-height: 45vh; overflow-y: hidden; border-bottom: 1px dashed var(--line); }
 .table-more { display: block; width: 100%; margin-top: 6px; font-size: 14px; }
 .table-more[hidden] { display: none; }
 .table-original { display: block; width: 100%; margin-top: 6px; font-size: 14px; }
@@ -130,7 +147,7 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .footnotes p { margin: 0 0 .3em; }
 .original { margin: 1.2em 0; }
 /* 원본 보기는 뷰어답게 쪽을 화면 폭에 꽉 채운다. */
-#content.pages { padding: 0 0 40px; background: var(--soft); }
+#content.pages { padding: 0 0 40px; background: var(--sel); }
 .pages section[data-page] { margin-bottom: 8px; }
 .pages .original { margin: 0; }
 .pages .original canvas { border: 0; }
@@ -142,7 +159,7 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .textLayer span, .textLayer br { position: absolute; white-space: pre; color: transparent; cursor: text; transform-origin: 0 0; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer ::selection { background: #2456d655; }
+.textLayer ::selection { background: color-mix(in srgb, var(--select) 60%, transparent); }
 .textLayer br::selection { background: transparent; }
 .textLayer span, .textLayer br { z-index: 1; }
 .textLayer > .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; transform: none; cursor: default; user-select: none; -webkit-user-select: none; }
@@ -152,73 +169,72 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
 .marks { position: absolute; inset: 0; pointer-events: none; }
 .mark { position: absolute; }
-.mark.highlight { background: #ffde21; opacity: .5; mix-blend-mode: multiply; }
-.mark.underline { border-bottom: 1px solid #d32f2f; }
-.mark.strike { background: linear-gradient(transparent calc(42% - .5px), #d32f2f calc(42% - .5px), #d32f2f calc(42% + .5px), transparent calc(42% + .5px)); }
-.mark.noted { outline: 1px dashed #b28704; }
-.mark.memo { background: #ffc400; border: 1px solid #7a5c00; border-radius: 3px 3px 3px 0; box-shadow: 0 1px 3px #0005; }
+.mark.highlight { background: var(--hl-original); opacity: .5; mix-blend-mode: multiply; }
+.mark.underline { border-bottom: 1px solid var(--ink-red); }
+.mark.strike::after { content: ''; position: absolute; left: 0; right: 0; top: 42%; height: 1px; background: var(--ink-red); }
+.mark.noted { outline: 1px dashed var(--ink-note); }
+.mark.memo { background: var(--memo); border: 1px solid var(--memo-line); border-radius: 3px 3px 3px 0; }
 section[data-page] { position: relative; }
-.hit { position: absolute; background: #ff9800; opacity: .35; pointer-events: none; }
-.hit.current { opacity: .6; outline: 2px solid #e65100; }
+.hit { position: absolute; background: var(--hit-original); opacity: .35; pointer-events: none; }
+.hit.current { opacity: .6; outline: 2px solid var(--memo-line); }
 .original canvas { width: 100%; border: 1px solid var(--line); cursor: zoom-in; }
 .note { font-size: 13px; color: var(--sub); }
-#zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111; }
+#zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); }
 #zoom-close { position: fixed; top: 10px; right: 10px; z-index: 1; }
-/* 어두운 테마: 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js). */
-:root[data-theme=dark] [data-tone=light] { filter: invert(.89) hue-rotate(180deg); }
-:root[data-theme=black] [data-tone=light] { filter: invert(1) hue-rotate(180deg); }
-:root[data-theme=dark] [data-tone=photo], :root[data-theme=black] [data-tone=photo] { filter: brightness(.7); }
-:root[data-theme=dark] figure button, :root[data-theme=black] figure button { background: var(--bg); }
-:root[data-theme=dark] .original canvas[data-tone=light], :root[data-theme=black] .original canvas[data-tone=light] { border-color: #ccc; }
+/* 어두운 본문(리플로우, EPUB): 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js).
+   PDF 원본의 종이는 항상 흰색이고, 더보기의 야간 반전을 켠 때만 뒤집는다. */
+:root[data-theme=dark] #content:not(.pages) [data-tone=light], :root[data-theme=dark] #zoom [data-tone=light], #content.pages.invert canvas[data-tone=light] { filter: invert(.955) hue-rotate(180deg); }
+:root[data-theme=dark] #content:not(.pages) [data-tone=photo], :root[data-theme=dark] #zoom [data-tone=photo], #content.pages.invert canvas[data-tone=photo] { filter: brightness(.7); }
+:root[data-theme=dark] figure button { background: var(--bg); }
 /* 뒤집은 쪽에서는 곱하기로 칠한 형광펜이 보이지 않는다. */
-:root[data-theme=dark] canvas[data-tone=light] ~ .marks .mark.highlight, :root[data-theme=black] canvas[data-tone=light] ~ .marks .mark.highlight { mix-blend-mode: screen; opacity: .35; }
+#content.pages.invert canvas[data-tone=light] ~ .marks .mark.highlight, :root[data-theme=dark] #content:not(.pages) canvas[data-tone=light] ~ .marks .mark.highlight { mix-blend-mode: screen; opacity: .35; }
 :root[data-theme] #zoom.true-color [data-tone] { filter: none; }
 #zoom-color { display: none; position: fixed; top: 10px; left: 10px; z-index: 1; }
-#zoom-color[aria-pressed=true] { border-color: var(--ac); color: var(--ac); }
-:root[data-theme=dark] #zoom:has([data-tone]) #zoom-color, :root[data-theme=black] #zoom:has([data-tone]) #zoom-color { display: block; }
+#zoom-color[aria-pressed=true] { border-color: var(--on); color: var(--on); }
+:root[data-theme=dark] #zoom:has([data-tone]) #zoom-color { display: block; }
 #zoom-body { width: 100%; height: 100%; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
-#zoom-body img { display: block; width: 100%; background: #fff; }
+#zoom-body img { display: block; width: 100%; background: var(--paper); }
 #zoom-body img.big { width: 250%; }
 #zoom.sheet { background: var(--bg); color: var(--fg); }
 .sheet #zoom-body { height: calc(100% - 56px); margin-top: 56px; word-break: keep-all; }
 /* 고정한 칸의 테두리가 함께 움직이도록 테두리를 따로 그린다. */
 .sheet table { border-collapse: separate; border-spacing: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
 .sheet td { border-width: 0 1px 1px 0; background: var(--bg); }
-.sheet td.r0 { position: sticky; top: 0; z-index: 2; background: var(--soft); }
-.sheet td.c0 { position: sticky; left: 0; z-index: 1; max-width: 9em; min-width: 0 !important; background: var(--soft); }
+.sheet td.r0 { position: sticky; top: 0; z-index: 2; background: var(--sel); }
+.sheet td.c0 { position: sticky; left: 0; z-index: 1; max-width: 9em; min-width: 0 !important; background: var(--sel); }
 .sheet td.r0.c0 { z-index: 3; }
-.sheet td.c1 { position: sticky; z-index: 1; min-width: 0 !important; background: var(--soft); }
+.sheet td.c1 { position: sticky; z-index: 1; min-width: 0 !important; background: var(--sel); }
 .sheet td.r0.c1 { z-index: 3; }
 
-#selbar, #placing { position: fixed; left: 8px; right: 8px; bottom: calc(36px + env(safe-area-inset-bottom)); z-index: 3; display: flex; justify-content: space-around; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: 0 3px 14px #0004; font-size: 14px; }
+#selbar, #placing { position: fixed; left: 8px; right: 8px; bottom: calc(36px + env(safe-area-inset-bottom)); z-index: 3; display: flex; justify-content: space-around; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); font-size: 14px; }
 #selbar button, #placing button { border: 0; padding: 8px 6px; white-space: nowrap; }
-.menu button, .menu a { display: block; width: 100%; margin-top: 6px; padding: 12px; border: 0; border-radius: 10px; background: var(--soft); color: var(--fg); text-align: center; text-decoration: none; }
+.menu button, .menu a { display: block; width: 100%; margin-top: 6px; padding: 12px; border: 0; border-radius: 10px; background: var(--sel); color: var(--fg); text-align: center; text-decoration: none; }
 #goto form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 #goto input { flex: 1; min-width: 5em; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
 #note-kind { margin: 6px 0; font-weight: 600; }
-#note-quote { max-height: 5.5em; overflow: auto; margin: 0 0 10px; padding-left: 10px; border-left: 3px solid #ffde21; color: var(--sub); }
+#note-quote { max-height: 5.5em; overflow: auto; margin: 0 0 10px; padding-left: 10px; border-left: 3px solid var(--mark); color: var(--sub); }
 #note-text { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 #export-name { margin: 6px 0; overflow-wrap: anywhere; font-weight: 600; }
 .full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); font-size: 15px; }
 .full-head { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .full-head h2, .full-head form { flex: 1; min-width: 0; margin: 0; font-size: 17px; }
-.full-head input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--fg); font: inherit; }
+.full-head input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--sel); color: var(--fg); font: inherit; }
 .full ul { list-style: none; margin: 0; padding: 0 0 24px; }
 .full li button { display: block; width: 100%; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; line-height: 1.45; overflow-wrap: anywhere; }
 .full small { display: block; color: var(--sub); font-size: 12px; }
-.full mark { background: #ffde2188; color: inherit; }
+.full mark { background: var(--mark); color: inherit; }
 .full p.hint { padding: 0 16px; }
 
 /* 글자 인식 중 알림 */
-#busy { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 10px; background: #222e; color: #fff; font-size: 13px; text-align: center; pointer-events: none; }
+#busy { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--on); color: var(--on-ink); font-size: 13px; text-align: center; pointer-events: none; }
 #busy:empty { display: none; }
 
 #list-items li.bookmark { display: flex; align-items: stretch; }
 #list-items li.bookmark > button:first-child { flex: 1; min-width: 0; }
 #list-items li.bookmark > button.remove { width: 48px; flex: none; padding: 0; text-align: center; color: var(--sub); }
-#list-items li.add button { color: var(--ac); font-weight: 700; }
-::highlight(book-highlight) { background-color: rgb(255 214 0 / .42); }
-::highlight(book-underline) { text-decoration: underline 2px #d32f2f; }
-::highlight(book-strike) { text-decoration: line-through 1.5px #d32f2f; }
-::highlight(book-noted) { text-decoration: underline dashed 1.5px #b28704; }
+#list-items li.add button { color: var(--on); font-weight: 700; }
+::highlight(book-highlight) { background-color: var(--mark); }
+::highlight(book-underline) { text-decoration: underline 2px var(--ink-red); }
+::highlight(book-strike) { text-decoration: line-through 1.5px var(--ink-red); }
+::highlight(book-noted) { text-decoration: underline dashed 1.5px var(--ink-note); }

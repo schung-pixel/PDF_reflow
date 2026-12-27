@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '9d3ee608faf9';
+export const VERSION = '1958e7f567ba';
 export const FILES = [
 "./",
 "index.html",
@@ -8,6 +8,7 @@ export const FILES = [
 "js/app.js",
 "js/awake.js",
 "js/booknotes.js",
+"js/boot.js",
 "js/epub/read.js",
 "js/epub/write.js",
 "js/epub/zip.js",
@@ -31,12 +32,14 @@ export const FILES = [
 "js/reflow/pin.js",
 "js/reflow/spacing.js",
 "js/render.js",
+"js/settings.js",
 "js/split.js",
 "js/store.js",
 "js/tone.js",
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",
+"icons/paper_texture.png",
 "vendor/chosun-centennial/ChosunCentennial.ttf",
 "vendor/ibm-plex-sans/IBMPlexSans.ttf",
 "vendor/ibm-plex-sans-kr/IBMPlexSansKR-Bold.woff2",

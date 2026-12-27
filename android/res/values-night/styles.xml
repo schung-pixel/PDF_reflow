@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 다크로 앱을 열 때 흰 화면이 번쩍이지 않게 한다. -->
+  <color name="app_back">#0B0B0B</color>
+</resources>

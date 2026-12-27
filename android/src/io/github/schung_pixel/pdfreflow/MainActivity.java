@@ -5,6 +5,7 @@ import android.view.WindowManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -59,7 +60,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -69,6 +69,10 @@ public class MainActivity extends Activity {
         // 시험용 빌드에서만 Mac의 개발자 도구를 붙일 수 있다.
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this);
+        // 지난번에 본 화면 색으로 시작해, 웹앱이 그려지기 전에 흰 화면이 번쩍이지 않게 한다.
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int back = getPreferences(MODE_PRIVATE).getInt("back", night ? 0xFF0B0B0B : 0xFFF4F4F1);
+        web.setBackgroundColor(back);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -81,7 +85,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Chooser());
         root.addView(web);
         setContentView(root);
-        paint(Color.WHITE, false);
+        paint(back, dark(back));
         boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         if (saved == null && !fromHistory) take(getIntent());
         web.loadUrl("https://" + HOST + "/index.html");
@@ -148,6 +152,10 @@ public class MainActivity extends Activity {
 
     private void toast(String text) {
         runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show());
+    }
+
+    private static boolean dark(int color) {
+        return Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114 < 128000;
     }
 
     private void paint(int color, boolean dark) {
@@ -285,8 +293,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void theme(int r, int g, int b) {
-            boolean dark = r * 299 + g * 587 + b * 114 < 128000;
-            runOnUiThread(() -> paint(Color.rgb(r, g, b), dark));
+            int color = Color.rgb(r, g, b);
+            getPreferences(MODE_PRIVATE).edit().putInt("back", color).apply();
+            runOnUiThread(() -> paint(color, dark(color)));
         }
 
         // ── 내보내기: 웹앱이 만든 PDF를 조각으로 받아 저장하거나 공유한다 ──

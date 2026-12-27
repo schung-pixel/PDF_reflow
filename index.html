@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- 앱 밖으로는 어떤 요청도 보낼 수 없게 막는다. -->
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#F4F4F1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <title>PDF 리플로우</title>
+<script src="js/boot.js"></script>
 <link rel="stylesheet" href="vendor/noto-serif-kr/wght.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -89,12 +90,10 @@
   <div class="themes" data-key="theme">
     <span>테마</span>
     <div>
-      <button type="button" data-value="light">밝게</button>
-      <button type="button" data-value="paper">종이</button>
-      <button type="button" data-value="green">연두</button>
-      <button type="button" data-value="gray">회색</button>
-      <button type="button" data-value="dark">어둡게</button>
-      <button type="button" data-value="black">검정</button>
+      <button type="button" data-value="auto" data-swatch="auto-light">자동</button>
+      <button type="button" data-value="white" data-swatch="white">흰색</button>
+      <button type="button" data-value="paper" data-swatch="paper">종이</button>
+      <button type="button" data-value="black" data-swatch="black">검은색</button>
     </div>
   </div>
 </dialog>

@@ -11,6 +11,7 @@ import * as ocr from './ocr/index.js';
 import { makeEpub } from './epub/write.js';
 import { openBook } from './epub/read.js';
 import { initAwake, poke } from './awake.js';
+import { viewOf, setView, paintTheme, onSystemTheme } from './settings.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
@@ -32,7 +33,7 @@ const el = (tag, cls, text) => {
 };
 const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-function view(on) {
+function screen(on) {
   $('home').hidden = on;
   for (const id of ['bar', 'content', 'pageno']) $(id).hidden = !on;
 }
@@ -145,7 +146,7 @@ async function openFile(id) {
 async function showReader(pos, original) {
   const current = open, mine = ++shows;
   const stale = () => mine !== shows || open !== current;
-  view(true);
+  screen(true);
   $('title').textContent = baseName(current.file);
   const book = current.book;
   if (book) original = false;
@@ -177,6 +178,7 @@ async function showReader(pos, original) {
   $('toggle').textContent = original ? '리플로우' : '원본';
   $('content').classList.toggle('pages', original);
   for (const row of document.querySelectorAll('.reflow-only')) row.hidden = original;
+  applySettings();
   // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
   old?.destroy();
   await document.fonts.ready;
@@ -210,7 +212,8 @@ async function addFile(blob, name, stored) {
 function fail(e) {
   console.error(e);
   closeFile();
-  view(false);
+  screen(false);
+  applySettings();
   poke();
   renderList();
   status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
@@ -239,7 +242,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveP
 function showList() {
   notes.useFile(open?.file ?? null, saveNotes);
   savePosition();
-  view(false);
+  screen(false);
+  applySettings();
   window.scrollTo(0, 0);
   renderList();
   poke();
@@ -276,39 +280,37 @@ document.addEventListener('copy', (e) => {
 });
 
 // ── 보기 설정 ──
-// 이 기기에 남긴다. 테마를 고른 적이 없으면 기기의 밝기 설정을 따른다.
 const root = document.documentElement;
-const settings = {
-  size: Number(localStorage.getItem('size')) || 17,
-  line: localStorage.getItem('line') || 'normal',
-  align: localStorage.getItem('align') || 'left',
-  font: localStorage.getItem('font') || 'sans',
-  weight: localStorage.getItem('weight') || 'normal',
-  theme: localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
-};
+const kindOf = () => (open?.book ? 'epub' : 'reflow');
+const view = () => viewOf(kindOf(), open?.file);
+const LINES = { tight: 1.5, normal: 1.75, wide: 2 };
 
+// 지금 화면의 색과 읽는 본문의 모양을 맞춘다. PDF 원본과 서재는 앱 테마를 따른다.
 function applySettings() {
-  root.style.setProperty('--size', `${settings.size}px`);
-  for (const key of ['line', 'align', 'font', 'weight', 'theme']) {
-    root.dataset[key] = settings[key];
-    for (const b of document.querySelectorAll(`[data-key="${key}"] button`)) {
-      b.setAttribute('aria-pressed', String(b.dataset.value === settings[key]));
-    }
+  const v = view();
+  const readingBody = reading() && !$('content').classList.contains('pages');
+  paintTheme(readingBody ? v : null);
+  root.style.setProperty('--size', `${v.size}px`);
+  root.style.setProperty('--line-height', v.line);
+  Object.assign(root.dataset, { align: v.align, font: v.font, weight: v.weight });
+  const line = Object.keys(LINES).find((k) => LINES[k] === v.line);
+  const shown = { line, align: v.align, font: v.font, weight: v.weight, theme: v.theme };
+  for (const [key, value] of Object.entries(shown)) {
+    for (const b of document.querySelectorAll(`[data-key="${key}"] button`)) b.setAttribute('aria-pressed', String(b.dataset.value === value));
   }
   // 양쪽 정렬에서는 긴 영어 단어를 하이픈으로 나눈다. 브라우저의 영어 사전은 lang=en일 때만 쓰인다.
-  for (const node of [$('content'), $('zoom')]) node.lang = settings.align === 'justify' ? 'en' : 'ko';
-  $('size').textContent = settings.size;
-  $('smaller').disabled = settings.size <= 14;
-  $('larger').disabled = settings.size >= 24;
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+  for (const node of [$('content'), $('zoom')]) node.lang = v.align === 'justify' ? 'en' : 'ko';
+  $('size').textContent = v.size;
+  $('smaller').disabled = v.size <= 14;
+  $('larger').disabled = v.size >= 24;
 }
 
 // 설정을 바꿔도 읽던 곳이 그대로 보이게 한다.
 async function change(key, value) {
   const pos = open?.reader?.anchor();
   if (key !== 'theme') find.clear();
-  settings[key] = value;
-  localStorage.setItem(key, value);
+  setView(kindOf(), open?.file, { [key]: key === 'line' ? LINES[value] : value });
+  if (open?.file.view) savePosition();
   applySettings();
   if (key === 'theme' || !pos) return; // 색만 바뀌면 위치를 옮기지 않는다.
   void $('content').offsetHeight;
@@ -318,8 +320,9 @@ async function change(key, value) {
 }
 
 applySettings();
-$('smaller').addEventListener('click', () => change('size', Math.max(14, settings.size - 1)));
-$('larger').addEventListener('click', () => change('size', Math.min(24, settings.size + 1)));
+onSystemTheme(applySettings);
+$('smaller').addEventListener('click', () => change('size', Math.max(14, view().size - 1)));
+$('larger').addEventListener('click', () => change('size', Math.min(24, view().size + 1)));
 for (const group of document.querySelectorAll('[data-key]')) {
   group.addEventListener('click', (e) => {
     const value = e.target.dataset.value;
