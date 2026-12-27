@@ -1,6 +1,6 @@
 // 쪽 넘김. 본문은 스크롤 방식과 똑같이 두고, 한 화면씩 줄에 맞춰 옮긴 뒤 위아래 남는 곳을 가린다.
 // 그래서 읽던 위치, 검색, 표시는 스크롤 방식과 같이 동작한다. 지금 보는 화면만 계산하므로 긴 문서도 늦지 않는다.
-import { $ } from './ui.js';
+import { $, onPage } from './ui.js';
 import { openViewer } from './render.js';
 
 const BOTTOM = 24; // 화면 아래에 비워 두는 높이
@@ -89,8 +89,8 @@ function mask() {
     node.hidden = !on || h <= 0;
     node.style.top = `${y}px`;
     node.style.height = `${Math.max(0, h)}px`;
-    // 종이 질감은 본문과 이어지게 놓는다.
-    node.style.backgroundPosition = `0 ${(($('content').getBoundingClientRect().top - y) % 256).toFixed(1)}px`;
+    // 종이 질감은 바탕(문서의 처음부터 깔린다)과 이어지게 놓는다.
+    node.style.backgroundPosition = `0 ${((-window.scrollY - y) % 256).toFixed(1)}px`;
   }
   root.style.setProperty('--page', `${height()}px`);
 }
@@ -156,10 +156,10 @@ export function init(actions) {
 
   $('content').addEventListener('click', enlarge);
   let from = null;
-  $('content').addEventListener('pointerdown', (e) => {
-    from = e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
+  document.addEventListener('pointerdown', (e) => {
+    from = on && onPage(e.target) && e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
   });
-  $('content').addEventListener('pointerup', (e) => {
+  document.addEventListener('pointerup', (e) => {
     const start = from;
     from = null;
     if (!start || !window.getSelection().isCollapsed) return;

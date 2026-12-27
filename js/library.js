@@ -35,7 +35,9 @@ function card(f, title) {
 }
 
 // 마지막에 연 문서는 크게 보인다.
+let resumed = null;
 function resume(f) {
+  resumed = f;
   const box = $('continue');
   box.hidden = !f;
   if (!f) return;
@@ -159,6 +161,7 @@ function paintSettings() {
 export function init(actions) {
   act = actions;
   sheet($('lib-settings'));
+  longPress($('continue'), () => resumed && fileMenu(resumed));
   $('left-hand').addEventListener('click', () => {
     setApp({ leftHand: !isOn($('left-hand')) });
     paintSettings();

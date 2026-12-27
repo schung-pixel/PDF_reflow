@@ -572,6 +572,12 @@ $('fit-mode').addEventListener('click', (e) => {
   if (pos) relayout(pos);
 });
 
+// 표시를 누르는 처리는 chrome보다 먼저 등록한다. 눌렀으면 쪽을 넘기지 않는다.
+notes.initNotes(() => open?.doc?.pdf, (state) => {
+  if (state) chrome.setFace(state);
+  else if (search.active()) search.restore(); // 검색 결과를 보던 중이면 그 막대로 돌아간다.
+  else chrome.setFace('base');
+});
 paging.init({ top, jumped: chrome.jumped, turned: () => { chrome.setBars(false); showPageNumber(); } });
 chrome.init({
   toc: () => toc.show().catch(console.error),
@@ -637,7 +643,6 @@ toc.init({
 });
 applySettings();
 onSystemTheme(applySettings);
-notes.initNotes(() => open?.doc?.pdf, (state) => chrome.setFace(state ?? 'base'));
 initAwake(() => reading() && !(open?.book && !app.awake));
 
 // ── 파일 받기: 고르기, 끌어다 놓기, 공유 ──

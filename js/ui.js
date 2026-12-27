@@ -20,6 +20,9 @@ export function icon(name) {
   return svg;
 }
 
+// 읽는 본문이나 그 좌우 여백(가로 화면)을 누른 것인지
+export const onPage = (target) => target === document.body || target === document.documentElement || $('content').contains(target);
+
 // 길게 누르면 fn. 그때는 뒤따라오는 누르기를 버린다. end는 손을 떼거나 벗어나면 불린다.
 export function longPress(node, fn, end) {
   let timer = 0, fired = false, x = 0, y = 0;

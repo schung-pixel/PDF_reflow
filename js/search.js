@@ -70,6 +70,8 @@ async function go(n) {
   ctx.position();
 }
 export const step = (d) => go((index + d + results.length) % results.length);
+export const active = () => index >= 0;
+export const restore = () => chrome.setFace('results', { query, count: results.length, index });
 
 // 검색을 끝낸다. 결과는 남아 있어 다시 열면 보인다.
 export function end() {

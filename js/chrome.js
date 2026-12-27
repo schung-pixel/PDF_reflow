@@ -1,5 +1,5 @@
 // 읽는 화면의 막대: 위(뒤로, 제목)와 아래(막대, 진행 슬라이더, 이전 위치로). 읽는 동안에는 숨긴다.
-import { $, el, dock } from './ui.js';
+import { $, el, dock, onPage } from './ui.js';
 
 let act = {}; // app.js가 주는 동작
 const state = { mode: 'pdf', face: 'base', bookmarked: false, ready: false, info: null };
@@ -48,7 +48,7 @@ function draw() {
   drawn = key;
   const face = faces();
   dock(face);
-  $('seek').hidden = state.face === 'results';
+  $('seek').hidden = state.face === 'results' || state.face === 'select';
   if (face.ready === false && state.mode !== 'epub') $('dock').querySelector('.round').disabled = true;
 }
 
@@ -126,8 +126,10 @@ export function init(actions) {
 
   // 화면 가운데를 누르면 막대를 보이거나 숨긴다.
   let had = false;
-  $('content').addEventListener('pointerdown', () => { had = !window.getSelection().isCollapsed; });
-  $('content').addEventListener('click', (e) => {
+  document.addEventListener('pointerdown', () => { had = !window.getSelection().isCollapsed; });
+  // 문서에 걸어, 본문의 누르기 처리(표시 열기, 표 크게 보기)가 먼저 일어나게 한다.
+  document.addEventListener('click', (e) => {
+    if (!state.on || !onPage(e.target)) return;
     if (had || !window.getSelection().isCollapsed || state.face !== 'base' || e.defaultPrevented) return;
     if (e.target.closest('button, a, input, [data-go], figure') || document.querySelector('dialog[open]')) return;
     // 쪽 넘김에서는 왼쪽과 오른쪽을 눌러 넘긴다.

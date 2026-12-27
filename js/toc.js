@@ -164,6 +164,7 @@ async function render() {
   if (asked !== tab || ctx.open() !== current) return;
   $('toc-body').replaceChildren(body);
   $('toc-body').scrollTop = 0;
+  if ($('toc').open) reveal();
 }
 
 // 현재 위치가 보이게 연다.

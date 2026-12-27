@@ -1,6 +1,6 @@
 // 보기 설정 시트(리플로우, EPUB)와 그 설정을 화면에 반영하는 일.
 import { $, el, sheet, setSwitch, isOn } from './ui.js';
-import { viewOf, setView, localize, paintTheme } from './settings.js';
+import { viewOf, setView, localize, paintTheme, appDark } from './settings.js';
 
 const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
@@ -41,6 +41,7 @@ function paint(v) {
     less.disabled = v[key] <= min;
     more.disabled = v[key] >= max;
   }
+  document.querySelector('#settings [data-value=auto]').dataset.swatch = appDark() ? 'auto-dark' : 'auto-light';
   setSwitch($('own'), !!ctx.open()?.file.view);
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
