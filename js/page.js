@@ -1,4 +1,5 @@
 // 원본 한 쪽: 그림(캔버스) 위에 선택할 수 있는 투명 글자층과 주석 표시를 얹는다.
+import { extractPage, textKey } from './reflow/extract.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as ocr from './ocr/index.js';
 import { tone } from './tone.js';
@@ -30,13 +31,31 @@ const resize = new ResizeObserver((entries) => {
 });
 
 // 글자층을 채운다. 인식해 둔 스캔 쪽은 인식한 글자를 쓴다.
-async function fillText(pdf, num, paper) {
+// 쪽마다 안 보이는 글 조각. 그리기 명령을 다 읽어야 해서 한 번 구하면 기억해 둔다.
+const unseenByDoc = new WeakMap();
+function unseenText(pdf, page) {
+  if (!unseenByDoc.has(pdf)) unseenByDoc.set(pdf, new Map());
+  const pages = unseenByDoc.get(pdf);
+  if (!pages.has(page.pageNumber)) pages.set(page.pageNumber, extractPage(page, pdfjs).then((d) => d.unseen));
+  return pages.get(page.pageNumber);
+}
+
+async function fillText(pdf, num, paper, visibleOnly) {
   const text = paper.querySelector('.textLayer');
   try {
     const page = await pdf.getPage(num);
     let read = await ocr.cached(pdf, num);
     if (read && !await ocr.isScan(pdf, pdfjs, num)) read = null;
-    const source = read ? ocr.asTextContent(read, page, pdfjs.Util) : page.streamTextContent();
+    let source = read ? ocr.asTextContent(read, page, pdfjs.Util) : null;
+    if (visibleOnly && !source) {
+      const unseen = await unseenText(pdf, page);
+      if (unseen.size) {
+        source = await page.getTextContent();
+        source.items = source.items.map((it) => (it.transform && unseen.has(textKey(it)) ? { ...it, str: '' } : it));
+      }
+    }
+    // 만들어 놓고 읽지 않은 글 흐름이 남으면 문서가 닫히지 않으므로, 쓸 때만 만든다.
+    source ??= page.streamTextContent();
     text.replaceChildren();
     await new pdfjs.TextLayer({ textContentSource: source, container: text, viewport: paper.viewport }).render();
     const end = document.createElement('div');
@@ -51,6 +70,24 @@ ocr.onResult((pdf, num) => {
     if (paper.pdf === pdf) paper.textReady = fillText(pdf, num, paper);
   }
 });
+
+// 화면 밖에 두는 원본 쪽의 글자층. 리플로우에서 고른 글자의 원본 위치를 재는 데 쓴다.
+export async function probe(pdf, num) {
+  const page = await pdf.getPage(num);
+  const box = document.createElement('div');
+  box.className = 'probe';
+  box.dataset.page = num;
+  box.viewport = page.getViewport({ scale: 1 });
+  box.style.width = `${box.viewport.width}px`;
+  box.style.height = `${box.viewport.height}px`;
+  const text = document.createElement('div');
+  text.className = 'textLayer';
+  box.append(text);
+  document.body.append(box);
+  // 화면에 안 보이는 글은 주석 자리를 찾을 때도 뺀다.
+  await fillText(pdf, num, box, true);
+  return box;
+}
 
 export async function createPaper(pdf, num) {
   const page = await pdf.getPage(num);

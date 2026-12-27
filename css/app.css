@@ -137,6 +137,7 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .original canvas { cursor: text; }
 /* 원본 위의 투명 글자층 (pdf.js 글자 배치 규칙) */
 .paper { position: relative; --scale-round-x: 1px; --scale-round-y: 1px; }
+.probe { position: fixed; left: -20000px; top: 0; visibility: hidden; --scale-round-x: 1px; --scale-round-y: 1px; --total-scale-factor: 1; }
 .textLayer { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; transform-origin: 0 0; forced-color-adjust: none; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .textLayer span, .textLayer br { position: absolute; white-space: pre; color: transparent; cursor: text; transform-origin: 0 0; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }

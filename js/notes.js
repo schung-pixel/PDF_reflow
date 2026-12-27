@@ -1,9 +1,10 @@
 // 주석: 형광펜, 밑줄, 취소선, 메모. 원본 쪽 위에 표시하고 파일 기록에 저장한다.
-// 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
+// 리플로우에서 남긴 것도 원본 좌표를 찾아 저장한다(js/locate.js). 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
 import { unmark } from './split.js';
 import { onDraw } from './page.js';
-import { textRects, mergeLines } from './marks.js';
+import { textRects, mergeLines, letters } from './marks.js';
 import * as book from './booknotes.js';
+import * as reflow from './locate.js';
 
 export const KINDS = { highlight: '형광펜', underline: '밑줄', strike: '취소선', memo: '메모' };
 const $ = (id) => document.getElementById(id);
@@ -11,6 +12,7 @@ let file = null;
 let persist = () => {};
 let pending = null; // 지금 선택한 글자
 let placing = false;
+let pdfOf = () => null;
 
 export function useFile(next, save) {
   file = next;
@@ -23,11 +25,23 @@ export function useFile(next, save) {
 }
 
 const isBook = () => file?.kind === 'epub';
-export const repaint = () => book.paint(isBook() ? list() : []);
-export const rangeOf = book.rangeOf;
+const isReflow = () => !!file && !isBook() && !$('content').classList.contains('pages');
+export const repaint = () => (isReflow() ? book.paint(reflow.inReflow(list()), reflow.SKIP) : book.paint(isBook() ? list() : []));
+export const rangeOf = (note) => {
+  if (isBook()) return book.rangeOf(note);
+  const [found] = reflow.inReflow([note]);
+  if (!found) return null;
+  const section = document.querySelector(`#content section[data-page="${found.page}"]`);
+  const { at } = letters(section, reflow.SKIP);
+  const range = document.createRange();
+  range.setStart(...at[found.start]);
+  range.setEnd(at[found.end - 1][0], at[found.end - 1][1] + 1);
+  return range;
+};
 
 const list = () => (file?.notes ?? []);
-export const notes = () => list().slice().sort((a, b) => a.page - b.page || (a.start != null ? a.start - b.start : b.rects[0][3] - a.rects[0][3]));
+// 한 번에 남긴 주석이 두 쪽에 걸치면 group이 같다. 목록에는 하나만 보인다.
+export const notes = () => list().filter((n, i, all) => !n.group || all.findIndex((m) => m.group === n.group) === i).sort((a, b) => a.page - b.page || (a.start != null ? a.start - b.start : b.rects[0][3] - a.rects[0][3]));
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -98,20 +112,56 @@ function readSelection() {
     const { top, bottom, height } = node.parentElement.getBoundingClientRect();
     byPage.get(paper).push({ left: rect.left, right: rect.right, top, bottom, height });
   }
-  if (!byPage.size) return hideBar();
-  pending = {
-    text: unmark(sel.toString()).replace(/\s+/g, ' ').trim(),
-    pages: [...byPage].map(([paper, rects]) => ({ page: Number(paper.dataset.page), rotate: paper.viewport.rotation, rects: mergeLines(rects).map((r) => toPdf(paper, r)) })),
-  };
+  const text = unmark(sel.toString()).replace(/\s+/g, ' ').trim();
+  if (byPage.size) pending = { text, pages: [...byPage].map(([paper, rects]) => ({ page: Number(paper.dataset.page), rotate: paper.viewport.rotation, rects: mergeLines(rects).map((r) => toPdf(paper, r)) })) };
+  else {
+    const found = isReflow() ? reflow.selected(sel.getRangeAt(0)) : [];
+    if (!found.length) return hideBar();
+    pending = { text, reflow: found };
+  }
   $('selbar').hidden = false;
 }
 
-function mark(kind) {
+// 리플로우에서 고른 글자를 원본 쪽의 좌표로. 못 찾으면 빈 목록.
+async function originalPlaces(pdf, sel) {
+  const { parts, done } = await reflow.inOriginal(pdf, sel);
+  try {
+    const byPage = new Map();
+    for (const { box, range } of parts) {
+      const rects = textRects(range).map(({ node, rect }) => {
+        const { top, bottom, height } = node.parentElement.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top, bottom, height };
+      });
+      if (!byPage.has(box)) byPage.set(box, []);
+      byPage.get(box).push(...mergeLines(rects).map((r) => toPdf(box, r)));
+    }
+    return [...byPage].filter(([, rects]) => rects.length).map(([box, rects]) => ({ page: Number(box.dataset.page), rotate: box.viewport.rotation, rects }));
+  } finally {
+    done();
+  }
+}
+
+async function mark(kind) {
   if (!pending) return null;
-  const made = pending.pages.map((where) => ({ id: newId(), kind, ...where, text: pending.text, comment: '' }));
-  change((all) => [...all, ...made]);
+  const chosen = pending, target = file, group = newId();
   window.getSelection().removeAllRanges();
   hideBar();
+  let made = [];
+  if (chosen.pages) made = chosen.pages.map((where) => ({ id: newId(), kind, ...where, text: chosen.text, comment: '' }));
+  else {
+    for (const sel of chosen.reflow) {
+      const { page, start, end, key } = sel;
+      const where = await originalPlaces(pdfOf(), sel).catch((e) => { console.error(e); return []; });
+      made.push(...where.map((w) => ({ id: newId(), kind, ...w, text: chosen.reflow.length > 1 ? key : chosen.text, comment: '', at: { page, start, end, key } })));
+    }
+    if (file !== target) return null;
+    if (!made.length) {
+      $('pageno').textContent = '원본에서 위치를 찾지 못했습니다. 원본 화면에서 표시해 주세요.';
+      return null;
+    }
+    if (made.length > 1) made = made.map((n) => ({ ...n, group }));
+  }
+  change((all) => [...all, ...made]);
   return made[0];
 }
 
@@ -122,13 +172,15 @@ export function edit(note, fresh = false) {
   $('note-quote').hidden = !note.text;
   $('note-text').value = note.comment ?? '';
   const target = file;
+  const same = (n) => n.id === note.id || (!!note.group && n.group === note.group);
   let removed = false;
   // 뒤로 가기나 바깥을 눌러 닫아도 쓴 글을 잃지 않는다.
   $('note').addEventListener('close', () => {
     const comment = $('note-text').value.trim();
     if (file !== target) return;
-    if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => n.id !== note.id));
-    else if (fresh || comment !== (note.comment ?? '')) change((all) => [...all.filter((n) => n.id !== note.id), { ...note, comment }]);
+    if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => !same(n)));
+    else if (fresh) change((all) => [...all.filter((n) => !same(n)), { ...note, comment }]);
+    else if (comment !== (note.comment ?? '')) change((all) => all.map((n) => (same(n) ? { ...n, comment } : n)));
   }, { once: true });
   $('note-save').onclick = () => $('note').close();
   $('note-delete').hidden = fresh;
@@ -153,7 +205,13 @@ function tap(e) {
     return;
   }
   const paper = e.target.closest?.('.paper');
-  if (!paper || !window.getSelection().isCollapsed) return;
+  if (!window.getSelection().isCollapsed) return;
+  if (!paper) {
+    if (!isReflow() || e.target.closest?.('button')) return;
+    const hit = book.at(reflow.inReflow(list()), e.clientX, e.clientY, reflow.SKIP);
+    if (hit) edit(hit.of);
+    return;
+  }
   const r = paper.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   const page = Number(paper.dataset.page);
@@ -171,7 +229,8 @@ function tap(e) {
   if (hit) edit(hit);
 }
 
-export function initNotes() {
+export function initNotes(getPdf) {
+  pdfOf = getPdf;
   let timer = 0;
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
@@ -188,7 +247,7 @@ export function initNotes() {
       return hideBar();
     }
     // 선택한 글에 다는 메모는 형광펜에 글을 붙인 것이다.
-    const note = mark(action === 'memo' ? 'highlight' : action);
+    const note = await mark(action === 'memo' ? 'highlight' : action);
     if (action === 'memo' && note) edit(note);
   });
   $('placing-cancel').addEventListener('click', () => setPlacing(false));

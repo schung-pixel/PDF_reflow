@@ -2,6 +2,9 @@
 // DOM에 의존하지 않으므로 Node에서도 시험할 수 있다.
 import { inside, union } from './graphics.js';
 
+// pdf.js가 준 글 조각 하나를 가리키는 값
+export const textKey = (it) => `${it.transform[4]},${it.transform[5]},${it.str}`;
+
 export async function extractPage(page, pdfjs) {
   const { OPS, Util } = pdfjs;
   const viewport = page.getViewport({ scale: 1 });
@@ -29,7 +32,7 @@ export async function extractPage(page, pdfjs) {
     if (!str || !size) continue;
     // 세로쓰기 워터마크처럼 기울어진 글자는 리플로우에서 뺀다.
     if (Math.abs(Math.atan2(t[1], t[0])) > 0.1) continue;
-    items.push({ str, x: t[4], y: t[5], w: it.width, size, bold: isBold(it.fontName) });
+    items.push({ str, x: t[4], y: t[5], w: it.width, size, bold: isBold(it.fontName), key: textKey(it) });
   }
 
   const images = [];
@@ -192,9 +195,20 @@ export async function extractPage(page, pdfjs) {
     }
   }
 
-  if (anyHidden) items = items.filter((it) => !isClippedOut(it, glyphsAt));
+  // 안 보이는 글 조각의 key. 원본 글자층에서 주석 자리를 찾을 때도 빼는 데 쓴다.
+  const unseen = new Set();
+  if (anyHidden) {
+    const kept = [];
+    for (const it of items) {
+      if (isClippedOut(it, glyphsAt)) unseen.add(it.key);
+      else kept.push(it);
+    }
+    // 같은 자리에 겹쳐 그린 조각은 key가 같다. 하나라도 보이면 지우지 않는다.
+    for (const it of kept) unseen.delete(it.key);
+    items = kept;
+  }
 
-  return { num: page.pageNumber, width: viewport.width, height: viewport.height, items, images, paths, spaces };
+  return { num: page.pageNumber, width: viewport.width, height: viewport.height, items, images, paths, spaces, unseen };
 }
 
 // 글 조각의 시작 자리에서 그려진 글자들이 모두 잘려 나갔으면 참. 같은 자리의 글자를 찾지 못하면 남긴다.
