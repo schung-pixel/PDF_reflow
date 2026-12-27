@@ -4,3 +4,6 @@
 node_modules/
 .claude/
 __pycache__/
+*.apk
+*.keystore
+android/out/

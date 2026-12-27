@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '8dd47c68dabb';
+export const VERSION = '86ee5f2a65ec';
 export const FILES = [
 "./",
 "index.html",
@@ -8,6 +8,7 @@ export const FILES = [
 "js/app.js",
 "js/find.js",
 "js/marks.js",
+"js/native.js",
 "js/notes.js",
 "js/ocr/index.js",
 "js/ocr/merge.js",

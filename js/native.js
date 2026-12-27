@@ -1,0 +1,56 @@
+// APK 안에서만 쓰는 연결. 브라우저에서는 window.Android가 없어 아무것도 하지 않는다.
+export const android = window.Android ?? null;
+
+// 다른 앱에서 누르거나 공유한 PDF를 하나씩 가져온다. add(blob, name, onStored)
+export function onIncoming(add) {
+  if (!android) return;
+  let chain = Promise.resolve();
+  const taken = new Set();
+  window.pdfIncoming = () => {
+    chain = chain.then(async () => {
+      for (const { id, name } of JSON.parse(android.incoming())) {
+        if (taken.has(id)) continue;
+        taken.add(id);
+        const res = await fetch(`incoming/${id}`);
+        if (res.ok) await add(await res.blob(), name, () => android.done(id));
+      }
+    }).catch(console.error);
+    return chain;
+  };
+  return window.pdfIncoming();
+}
+
+export async function exportFile(file, share) {
+  android.exportBegin(file.name);
+  const step = 3 << 18; // 3의 배수라 조각마다 base64를 따로 풀 수 있다.
+  for (let i = 0; i < file.size; i += step) {
+    const bytes = new Uint8Array(await file.slice(i, i + step).arrayBuffer());
+    let text = '';
+    for (let j = 0; j < bytes.length; j += 0x8000) text += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
+    android.exportChunk(btoa(text));
+  }
+  android.exportEnd(share);
+}
+
+if (android) {
+  // 상태 표시줄 색을 테마에 맞춘다.
+  const paint = () => {
+    const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
+    android.theme(r, g, b);
+  };
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true });
+  paint();
+  // 뒤로 가기: 열린 창을 먼저 닫고, 읽는 중이면 목록으로. 처리했으면 true.
+  window.pdfBack = () => {
+    const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+      return true;
+    }
+    if (history.state?.reading) {
+      history.back();
+      return true;
+    }
+    return false;
+  };
+}

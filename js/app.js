@@ -1,4 +1,5 @@
 // 화면: 파일 목록, 읽기, 보기 설정.
+import { android, onIncoming, exportFile } from './native.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import { ReflowDocument } from './reflow/document.js';
 import { createReader } from './reader.js';
@@ -384,8 +385,10 @@ async function exportNotes() {
     $('export-save').download = name;
     $('export-name').textContent = name;
     $('export-save').hidden = false;
-    $('export-share').hidden = !navigator.canShare?.({ files: [made] });
-    $('export-share').onclick = () => navigator.share({ files: [made] }).catch((e) => { if (e.name !== 'AbortError') console.error(e); });
+    $('export-share').hidden = !(android || navigator.canShare?.({ files: [made] }));
+    $('export-share').onclick = () => (android ? exportFile(made, true) : navigator.share({ files: [made] })).catch((e) => { if (e.name !== 'AbortError') console.error(e); });
+    // APK의 WebView는 링크 내려받기를 지원하지 않아 저장 창을 직접 연다.
+    $('export-save').onclick = android ? (e) => { e.preventDefault(); exportFile(made, false).catch(console.error); } : null;
   } catch (e) {
     console.error(e);
     $('export-name').textContent = `내보낼 수 없습니다: ${e.message}`;
@@ -448,7 +451,7 @@ fromMenu('m-ocr', () => {
   });
 });
 ocr.onProgress((state) => {
-  $('busy').textContent = state ? `${state.page}쪽 글자를 읽는 중… (처음에는 인식 파일 약 50MB를 받습니다)` : '';
+  $('busy').textContent = state ? `${state.page}쪽 글자를 읽는 중…${android ? '' : ' (처음에는 인식 파일 약 50MB를 받습니다)'}` : '';
 });
 fromMenu('m-toc', () => openToc().catch(console.error));
 fromMenu('m-goto', openGoto);
@@ -487,6 +490,7 @@ async function start() {
   history.replaceState(null, '', location.pathname);
   await renderList();
   for (const s of await store.inbox()) await addFile(s.blob, s.name, () => store.removeInbox(s.key));
+  await onIncoming(addFile);
   if (params.get('shared') === 'fail') status('공유받은 파일을 저장하지 못했습니다.');
   // 시험용: 개발 서버에서만 ?src=경로 로 파일을 바로 연다.
   const src = local && params.get('src');
@@ -495,6 +499,6 @@ async function start() {
 start().catch(fail);
 
 // 개발 중에는 예전 파일이 남지 않게 ?sw 를 붙였을 때만 켠다.
-if ('serviceWorker' in navigator && (!local || params.has('sw'))) {
+if ('serviceWorker' in navigator && !android && (!local || params.has('sw'))) {
   navigator.serviceWorker.register('sw.js', { type: 'module' }).catch(console.error);
 }

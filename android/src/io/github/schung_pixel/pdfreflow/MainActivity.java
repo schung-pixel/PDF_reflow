@@ -1,0 +1,311 @@
+package io.github.schung_pixel.pdfreflow;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.util.Log;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** 웹앱(assets/web)을 그대로 보여주고, 파일을 주고받는 일만 안드로이드가 맡는다. */
+public class MainActivity extends Activity {
+    private static final String TAG = "pdfreflow";
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final int PICK = 1, SAVE = 2;
+
+    private FrameLayout root;
+    private WebView web;
+    private ValueCallback<Uri[]> picking;
+    private OutputStream writing;
+    private File exportFile;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.WHITE);
+        // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        // 시험용 빌드에서만 Mac의 개발자 도구를 붙일 수 있다.
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setTextZoom(100); // 글자 크기는 앱의 보기 설정으로 정한다.
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chooser());
+        root.addView(web);
+        setContentView(root);
+        paint(Color.WHITE, false);
+        boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (saved == null && !fromHistory) take(getIntent());
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        take(intent);
+    }
+
+    // ── 다른 앱에서 받은 PDF: 캐시에 복사해 두면 웹앱이 가져가 저장한다 ──
+    private File incoming() {
+        File dir = new File(getCacheDir(), "incoming");
+        dir.mkdirs();
+        return dir;
+    }
+
+    private void take(Intent intent) {
+        List<Uri> uris = new ArrayList<>();
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) uris.add(intent.getData());
+        else if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ClipData clip = intent.getClipData();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) {
+                if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
+            }
+        }
+        if (uris.isEmpty()) return;
+        new Thread(() -> {
+            for (Uri uri : uris) copyIn(uri);
+            runOnUiThread(() -> web.evaluateJavascript("window.pdfIncoming?.()", null));
+        }).start();
+    }
+
+    private void copyIn(Uri uri) {
+        // content 주소만 받는다. file 주소는 이 앱의 내부 파일을 가리킬 수 있다.
+        if (!"content".equals(uri.getScheme()) || uri.getAuthority().startsWith(getPackageName())) return;
+        String id = String.valueOf(System.nanoTime());
+        File part = new File(incoming(), id + ".part");
+        try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(part)) {
+            copy(in, out);
+            String name = "문서.pdf";
+            try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+            }
+            Files.write(new File(incoming(), id + ".name").toPath(), name.getBytes(StandardCharsets.UTF_8));
+            part.renameTo(new File(incoming(), id));
+        } catch (IOException | RuntimeException e) {
+            Log.e(TAG, "받기 실패", e);
+            part.delete();
+            toast("PDF를 받지 못했습니다.");
+        }
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[1 << 16];
+        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+    }
+
+    private void toast(String text) {
+        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show());
+    }
+
+    private void paint(int color, boolean dark) {
+        root.setBackgroundColor(color);
+        WindowInsetsController c = getWindow().getInsetsController();
+        int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // 열린 창 닫기, 목록으로 돌아가기는 웹앱이 판단한다. 할 일이 없으면 앱을 뒤로 보낸다.
+        web.evaluateJavascript("window.pdfBack ? window.pdfBack() : false", done -> {
+            if (!"true".equals(done)) moveTaskToBack(true);
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == PICK && picking != null) {
+            picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            picking = null;
+        } else if (request == SAVE && uri != null && exportFile != null) {
+            File from = exportFile;
+            new Thread(() -> {
+                try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    copy(in, out);
+                    toast("저장했습니다.");
+                } catch (IOException | RuntimeException e) {
+                    Log.e(TAG, "저장 실패", e);
+                    toast("저장하지 못했습니다.");
+                }
+            }).start();
+        }
+    }
+
+    private class Chooser extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (picking != null) picking.onReceiveValue(null);
+            picking = callback;
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf");
+            startActivityForResult(i, PICK);
+            return true;
+        }
+    }
+
+    private class Client extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            if ("blob".equals(url.getScheme()) || "data".equals(url.getScheme())) return null;
+            String path = url.getPath();
+            if (!HOST.equals(url.getHost()) || path == null || path.contains("..")) return missing();
+            try {
+                InputStream in = path.startsWith("/incoming/")
+                        ? new FileInputStream(new File(incoming(), path.substring("/incoming/".length())))
+                        : getAssets().open("web" + path);
+                return new WebResourceResponse(type(path), null, in);
+            } catch (IOException e) {
+                return missing();
+            }
+        }
+
+        private WebResourceResponse missing() {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+        }
+
+        private String type(String path) {
+            String ext = path.substring(path.lastIndexOf('.') + 1);
+            switch (ext) {
+                case "html": return "text/html";
+                case "js": case "mjs": return "text/javascript";
+                case "css": return "text/css";
+                case "json": case "webmanifest": return "application/json";
+                case "wasm": return "application/wasm";
+                case "png": return "image/png";
+                case "svg": return "image/svg+xml";
+                case "woff": return "font/woff";
+                case "woff2": return "font/woff2";
+                default: return "application/octet-stream";
+            }
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            return !HOST.equals(request.getUrl().getHost()); // 앱 밖 주소로는 옮겨 가지 않는다.
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // 메모리가 모자라 화면이 죽으면 앱을 끄지 않고 다시 연다.
+            toast("메모리가 부족해 화면을 다시 열었습니다.");
+            root.removeView(web);
+            web.destroy();
+            recreate();
+            return true;
+        }
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public String incoming() {
+            JSONArray list = new JSONArray();
+            File[] files = MainActivity.this.incoming().listFiles((d, n) -> n.matches("\\d+"));
+            if (files == null) return "[]";
+            Arrays.sort(files);
+            for (File f : files) {
+                try {
+                    String name = new String(Files.readAllBytes(new File(f.getPath() + ".name").toPath()), StandardCharsets.UTF_8);
+                    list.put(new JSONObject().put("id", f.getName()).put("name", name));
+                } catch (Exception e) {
+                    Log.e(TAG, "목록 실패", e);
+                }
+            }
+            return list.toString();
+        }
+
+        @JavascriptInterface
+        public void done(String id) {
+            if (!id.matches("\\d+")) return;
+            new File(MainActivity.this.incoming(), id).delete();
+            new File(MainActivity.this.incoming(), id + ".name").delete();
+        }
+
+        @JavascriptInterface
+        public void theme(int r, int g, int b) {
+            boolean dark = r * 299 + g * 587 + b * 114 < 128000;
+            runOnUiThread(() -> paint(Color.rgb(r, g, b), dark));
+        }
+
+        // ── 내보내기: 웹앱이 만든 PDF를 조각으로 받아 저장하거나 공유한다 ──
+        @JavascriptInterface
+        public void exportBegin(String name) throws IOException {
+            File dir = new File(getCacheDir(), "export");
+            dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            exportFile = new File(dir, name.replaceAll("[/\\\\:\\x00-\\x1f]", "_"));
+            writing = new FileOutputStream(exportFile);
+        }
+
+        @JavascriptInterface
+        public void exportChunk(String base64) throws IOException {
+            writing.write(Base64.decode(base64, Base64.DEFAULT));
+        }
+
+        @JavascriptInterface
+        public void exportEnd(boolean share) throws IOException {
+            writing.close();
+            runOnUiThread(() -> {
+                if (share) {
+                    Uri uri = new Uri.Builder().scheme("content").authority(getPackageName() + ".export").appendPath(exportFile.getName()).build();
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("application/pdf")
+                            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(ClipData.newRawUri(null, uri));
+                    startActivity(Intent.createChooser(send, null));
+                } else {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE, exportFile.getName()), SAVE);
+                }
+            });
+        }
+    }
+}
