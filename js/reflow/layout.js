@@ -264,13 +264,22 @@ export function fallbackReason(page) {
 }
 
 export function layoutPage(page, ctx) {
-  const reason = fallbackReason(page);
+  // 글자 인식을 거친 쪽은 선과 그림 대신 인식할 때 찾은 자리를 쓴다.
+  const reason = page.scanned ? (page.bad ? '글자를 인식하지 못한 쪽' : null) : fallbackReason(page);
   if (reason) return [{ type: 'original', reason, page: page.num, y: 0 }];
 
   let items = page.items.filter((it) => !ctx.isRepeated(page, it));
-  const tables = findTables(page);
-  const figures = findFigures(page, tables);
+  const tables = page.scanned ? [] : findTables(page);
+  const figures = page.scanned ? [] : findFigures(page, tables);
   const blocksFromGraphics = [];
+  for (const { kind, rows, ...box } of page.regions ?? []) {
+    items = items.filter((it) => !inside(box, itemCenter(it), 2));
+    if (rows) {
+      const cells = rows.map((row) => row.map(({ text, ...cell }) => ({ ...cell, runs: [{ text, sup: false, sub: false }] })));
+      // 인식한 표는 원본 그림도 함께 볼 수 있게 한다.
+      blocksFromGraphics.push({ type: 'table', rows: cells, scanned: true, ...box });
+    } else blocksFromGraphics.push({ type: 'figure', kind, ...box });
+  }
 
   for (const t of tables) {
     const mine = items.filter((it) => inside(t, itemCenter(it), 2));
@@ -397,7 +406,8 @@ function paragraphs(list, page, ctx, notes) {
     if (!fresh) {
       const gap = e.y - prev.y;
       const sizeChange = Math.abs(e.size - prev.size) > prev.size * 0.1;
-      const bullet = BULLET.test(text);
+      // 낱말 중간에서 꽉 차게 넘어온 줄의 '다. '는 글머리가 아니라 앞 문장의 끝이다.
+      const bullet = BULLET.test(text) && !(/^[가-하]\.\s/.test(text) && /[가-힣]$/.test(mainText(prev)) && right - prev.x1 < prev.size * 1.5);
       const indented = e.x0 - left > e.size * 0.8 && Math.abs(prev.x0 - left) < e.size * 0.5 && !para.bulletStart;
       const shortEnd = right - prev.x1 > prev.size * 3 && SENTENCE_END.test(mainText(prev));
       const outdented = para.bulletStart && e.x0 < para.bulletX - e.size * 0.6;

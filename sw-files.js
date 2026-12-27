@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '1e46c170cfda';
+export const VERSION = '8dd47c68dabb';
 export const FILES = [
 "./",
 "index.html",
@@ -9,6 +9,11 @@ export const FILES = [
 "js/find.js",
 "js/marks.js",
 "js/notes.js",
+"js/ocr/index.js",
+"js/ocr/merge.js",
+"js/ocr/paddle-worker.js",
+"js/ocr/regions.js",
+"js/ocr/table.js",
 "js/page.js",
 "js/reader.js",
 "js/reflow/document.js",
@@ -22,6 +27,12 @@ export const FILES = [
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",
+"vendor/maru-buri/MaruBuri-Bold.woff2",
+"vendor/maru-buri/MaruBuri-ExtraLight.woff2",
+"vendor/maru-buri/MaruBuri-Light.woff2",
+"vendor/maru-buri/MaruBuri-Regular.woff2",
+"vendor/maru-buri/MaruBuri-SemiBold.woff2",
+"vendor/nanum-square-neo/NanumSquareNeo-Variable.woff",
 "vendor/noto-serif-kr/files/noto-serif-kr-cyrillic-wght-normal.woff2",
 "vendor/noto-serif-kr/files/noto-serif-kr-extra-wght-normal.woff2",
 "vendor/noto-serif-kr/files/noto-serif-kr-korean-wght-normal-1.woff2",

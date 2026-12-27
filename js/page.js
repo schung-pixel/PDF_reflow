@@ -1,5 +1,6 @@
 // 원본 한 쪽: 그림(캔버스) 위에 선택할 수 있는 투명 글자층과 주석 표시를 얹는다.
-import { TextLayer } from '../vendor/pdfjs/pdf.min.mjs';
+import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
+import * as ocr from './ocr/index.js';
 
 const hooks = { draw: () => {} };
 export const onDraw = (fn) => { hooks.draw = fn; };
@@ -26,6 +27,29 @@ const resize = new ResizeObserver((entries) => {
   }
 });
 
+// 글자층을 채운다. 인식해 둔 스캔 쪽은 인식한 글자를 쓴다.
+async function fillText(pdf, num, paper) {
+  const text = paper.querySelector('.textLayer');
+  try {
+    const page = await pdf.getPage(num);
+    let read = await ocr.cached(pdf, num);
+    if (read && !await ocr.isScan(pdf, pdfjs, num)) read = null;
+    const source = read ? ocr.asTextContent(read, page, pdfjs.Util) : page.streamTextContent();
+    text.replaceChildren();
+    await new pdfjs.TextLayer({ textContentSource: source, container: text, viewport: paper.viewport }).render();
+    const end = document.createElement('div');
+    end.className = 'endOfContent';
+    text.append(end);
+  } catch (e) {
+    console.error(e);
+  }
+}
+ocr.onResult((pdf, num) => {
+  for (const paper of document.querySelectorAll(`.paper[data-page="${num}"]`)) {
+    if (paper.pdf === pdf) paper.textReady = fillText(pdf, num, paper);
+  }
+});
+
 export async function createPaper(pdf, num) {
   const page = await pdf.getPage(num);
   const paper = document.createElement('div');
@@ -42,12 +66,8 @@ export async function createPaper(pdf, num) {
   marks.className = 'marks';
   paper.append(canvas, text, marks);
   resize.observe(paper);
-  paper.textReady = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport: paper.viewport })
-    .render().then(() => {
-      const end = document.createElement('div');
-      end.className = 'endOfContent';
-      text.append(end);
-    }).catch((e) => console.error(e));
+  paper.pdf = pdf;
+  paper.textReady = fillText(pdf, num, paper);
   paper.sharpen = async (scale) => {
     const width = Math.min(2600, paper.clientWidth * window.devicePixelRatio * scale);
     if (width > canvas.width * 1.15) await paint(await pdf.getPage(num), canvas, width);

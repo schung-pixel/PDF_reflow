@@ -1,0 +1,8 @@
+글자 인식(OCR)에 쓰는 외부 파일. 스캔한 PDF를 열 때만 내려받고, 인식은 기기 안에서 한다.
+
+ort/        ONNX Runtime Web 1.31.1, Copyright (c) Microsoft Corporation, MIT License
+paddle/     PaddleOCR PP-OCRv5 mobile det, korean_PP-OCRv5 mobile rec (PaddlePaddle 공식 ONNX), Apache License 2.0
+table/      PaddlePaddle SLANet_plus (공식 ONNX), Apache License 2.0
+tesseract/  tesseract.js 7.0.0, tesseract.js-core, tessdata_fast(kor, eng), Apache License 2.0
+
+Apache License 2.0 전문은 tesseract/LICENSE 참고.

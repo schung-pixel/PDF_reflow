@@ -2,6 +2,20 @@
 @font-face { font-family: 'Pretendard Variable'; src: url(../vendor/pretendard/PretendardVariable.woff2) format('woff2-variations'); font-weight: 45 920; font-display: swap; }
 :root { --font: 'Pretendard Variable', system-ui, sans-serif; --size: 17px; --line-height: 1.7; }
 :root[data-font=serif] { --font: 'Noto Serif KR Variable', serif; }
+:root[data-font=square] { --font: 'NanumSquare Neo', sans-serif; }
+:root[data-font=maru] { --font: 'MaruBuri', serif; }
+@font-face { font-family: 'NanumSquare Neo'; src: url(../vendor/nanum-square-neo/NanumSquareNeo-Variable.woff) format('woff'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'MaruBuri'; src: url(../vendor/maru-buri/MaruBuri-ExtraLight.woff2) format('woff2'); font-weight: 200; font-display: swap; }
+@font-face { font-family: 'MaruBuri'; src: url(../vendor/maru-buri/MaruBuri-Light.woff2) format('woff2'); font-weight: 300; font-display: swap; }
+@font-face { font-family: 'MaruBuri'; src: url(../vendor/maru-buri/MaruBuri-Regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'MaruBuri'; src: url(../vendor/maru-buri/MaruBuri-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'MaruBuri'; src: url(../vendor/maru-buri/MaruBuri-Bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+/* 글자 두께: 고른 단계에 따라 본문(--w)과 제목(--wh)을 함께 바꾼다. 글꼴마다 같은 굵기의 숫자가 다르다. */
+:root { --wl: 300; --wn: 400; --wb: 500; --hl: 600; --hn: 700; --hb: 800; --w: var(--wn); --wh: var(--hn); }
+:root[data-font=square] { --wl: 100; --wn: 300; --wb: 400; --hl: 500; --hn: 600; --hb: 700; }
+:root[data-font=maru] { --wb: 600; --hb: 700; }
+:root[data-weight=light] { --w: var(--wl); --wh: var(--hl); }
+:root[data-weight=bold] { --w: var(--wb); --wh: var(--hb); }
 :root[data-line=tight] { --line-height: 1.5; }
 :root[data-line=wide] { --line-height: 2; }
 :root, [data-value=light] { --bg: #ffffff; --fg: #191919; --sub: #6b6b72; --line: #dcdce1; --soft: #f4f4f6; --ac: #2456d6; color-scheme: light; }
@@ -53,10 +67,13 @@ main { max-width: 40rem; margin: 0 auto; padding: 0 20px 64px; overflow-wrap: br
 .seg button { border: 0; background: transparent; padding: 5px 14px; font-size: 14px; }
 .seg button[aria-pressed=true] { background: var(--bg); color: var(--ac); font-weight: 700; box-shadow: 0 1px 3px #0003; }
 .themes { padding: 8px 0; }
+.themes[data-key=font] > div { grid-template-columns: repeat(2, 1fr); }
+.themes[hidden] { display: none; }
 .themes > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
 .themes button { border-width: 2px; font-size: 14px; }
 .themes button[aria-pressed=true] { border-color: var(--ac); font-weight: 700; }
-h2, h3, h4 { line-height: 1.35; margin: 1.4em 0 .5em; }
+h2, h3, h4 { line-height: 1.35; margin: 1.4em 0 .5em; font-weight: var(--wh); }
+#content:not(.pages), .sheet table { font-weight: var(--w); }
 h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4 { font-size: 1.05em; }
 p { margin: 0 0 .85em; }
 p.small { font-size: .85em; color: var(--sub); }
@@ -73,6 +90,7 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .folded .table-scroll { max-height: 45vh; overflow-y: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
 .table-more { display: block; width: 100%; margin-top: 6px; font-size: 14px; }
 .table-more[hidden] { display: none; }
+.table-original { display: block; width: 100%; margin-top: 6px; font-size: 14px; }
 .footnotes { font-size: .8em; color: var(--sub); border-top: 1px solid var(--line); padding-top: .5em; margin: 1em 0; }
 .footnotes p { margin: 0 0 .3em; }
 .original { margin: 1.2em 0; }
@@ -143,3 +161,7 @@ section[data-page] { position: relative; }
 .full small { display: block; color: var(--sub); font-size: 12px; }
 .full mark { background: #ffde2188; color: inherit; }
 .full p.hint { padding: 0 16px; }
+
+/* 글자 인식 중 알림 */
+#busy { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 10px; background: #222e; color: #fff; font-size: 13px; text-align: center; pointer-events: none; }
+#busy:empty { display: none; }

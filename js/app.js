@@ -5,6 +5,7 @@ import { createReader } from './reader.js';
 import * as store from './store.js';
 import * as notes from './notes.js';
 import * as find from './find.js';
+import * as ocr from './ocr/index.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
@@ -69,6 +70,7 @@ function fileMenu(file) {
     status('');
     if (open?.file.id === file.id) await closeFile();
     await store.remove(file.id);
+    if (file.fingerprint) await ocr.forget(file.fingerprint);
     await renderList();
   };
   $('menu').showModal();
@@ -83,6 +85,7 @@ async function closeFile() {
   $('find-items').replaceChildren();
   $('find-status').textContent = '';
   if (!old) return;
+  ocr.cancel(old.doc.pdf);
   await old.reader?.destroy();
   await old.doc.pdf.loadingTask.destroy();
 }
@@ -105,6 +108,7 @@ async function openFile(id) {
         return 'superseded';
       }
       file.pages = pdf.numPages;
+      file.fingerprint = pdf.fingerprints[0];
       open = { file, doc };
       notes.useFile(file, saveNotes);
     }
@@ -145,23 +149,26 @@ async function showReader(pos, original) {
     }
     if (stale()) return;
   }
-  pos ??= current.reader?.anchor(); // 준비하는 동안 움직였을 수 있어 여기서 잰다.
+  // 준비하는 동안 움직였을 수 있어 여기서 잰다. 아직 자리를 못 잡은 화면은 재지 않는다.
+  pos ??= moving ? current.file.pos : current.reader?.anchor();
   const old = current.reader;
   current.reader = null;
   moving = true;
   $('toggle').textContent = original ? '리플로우' : '원본';
   $('content').classList.toggle('pages', original);
   for (const row of document.querySelectorAll('.reflow-only')) row.hidden = original;
-  await old?.destroy();
+  // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
+  old?.destroy();
   await document.fonts.ready;
   if (stale()) return;
   const reader = await createReader({ root: $('content'), doc: current.doc, original, top, stale });
   if (!reader) return;
   current.reader = reader;
+  // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
+  $('toggle').disabled = false;
   await reader.goTo(pos);
   if (stale()) return;
   moving = false;
-  $('toggle').disabled = false;
   showPageNumber();
 }
 
@@ -240,12 +247,13 @@ const settings = {
   size: Number(localStorage.getItem('size')) || 17,
   line: localStorage.getItem('line') || 'normal',
   font: localStorage.getItem('font') || 'sans',
+  weight: localStorage.getItem('weight') || 'normal',
   theme: localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
 };
 
 function applySettings() {
   root.style.setProperty('--size', `${settings.size}px`);
-  for (const key of ['line', 'font', 'theme']) {
+  for (const key of ['line', 'font', 'weight', 'theme']) {
     root.dataset[key] = settings[key];
     for (const b of document.querySelectorAll(`[data-key="${key}"] button`)) {
       b.setAttribute('aria-pressed', String(b.dataset.value === settings[key]));
@@ -386,7 +394,9 @@ async function exportNotes() {
   }
 }
 
-let searching = 0;
+let searching = 0, searchRunning = false;
+// 찾는 중에 닫으면 남은 쪽의 인식은 그만둔다.
+const stopSearch = () => { if (searchRunning) { searching++; searchRunning = false; } };
 async function runSearch() {
   const current = open, mine = ++searching, query = $('find-text').value.trim();
   let count = 0;
@@ -395,9 +405,10 @@ async function runSearch() {
   find.clear();
   if (!query) return;
   $('find-text').blur();
+  searchRunning = true;
   const cancelled = () => mine !== searching || open !== current;
   try {
-    await find.search(current.doc.pdf, query, (page, found) => {
+    const failed = await find.search(current.doc.pdf, pdfjs, query, (page, found) => {
       for (const f of found) {
         if (++count > 300) break;
         $('find-items').append(item([f.before, el('mark', null, f.hit), f.after], `${f.page}쪽`, 0, async () => {
@@ -409,14 +420,36 @@ async function runSearch() {
       }
       $('find-status').textContent = `${page} / ${current.file.pages}쪽 찾는 중… ${count}건`;
     }, () => cancelled() || count > 300);
-    if (mine === searching) $('find-status').textContent = count > 300 ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.' : `${count}건`;
+    if (mine === searching) {
+      $('find-status').textContent = count > 300 ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.'
+        : `${count}건${failed ? `, ${failed}쪽은 글자를 읽지 못했습니다` : ''}`;
+    }
   } catch (e) {
     if (!cancelled()) { console.error(e); $('find-status').textContent = '검색하지 못했습니다.'; }
   }
+  if (mine === searching) searchRunning = false;
 }
 
 const fromMenu = (id, action) => $(id).addEventListener('click', () => { $('more').close(); if (open) action(); });
-$('more-open').addEventListener('click', () => $('more').showModal());
+$('more-open').addEventListener('click', async () => {
+  $('m-ocr').hidden = true;
+  $('more').showModal();
+  const current = open, num = current?.reader?.anchor().page;
+  if (!current?.reader?.original) return;
+  const scan = await ocr.isScan(current.doc.pdf, pdfjs, num).catch(() => false);
+  if (scan && open === current) $('m-ocr').hidden = Boolean(await ocr.cached(current.doc.pdf, num));
+});
+// 원본 화면에서 스캔한 쪽의 글자를 고를 수 있게 인식한다.
+fromMenu('m-ocr', () => {
+  const current = open;
+  ocr.read(current.doc.pdf, current.reader.anchor().page).catch((e) => {
+    console.error(e);
+    if (open === current) $('pageno').textContent = '글자를 인식하지 못했습니다. 인터넷 연결을 확인하세요.';
+  });
+});
+ocr.onProgress((state) => {
+  $('busy').textContent = state ? `${state.page}쪽 글자를 읽는 중… (처음에는 인식 파일 약 50MB를 받습니다)` : '';
+});
 fromMenu('m-toc', () => openToc().catch(console.error));
 fromMenu('m-goto', openGoto);
 fromMenu('m-memo', async () => { await toOriginal(); notes.setPlacing(true); });
@@ -428,7 +461,8 @@ $('goto-form').addEventListener('submit', () => jump(Number($('goto-page').value
 $('list-close').addEventListener('click', () => $('list').close());
 $('export-close').addEventListener('click', () => $('export').close());
 $('find-open').addEventListener('click', () => { $('find').showModal(); $('find-text').select(); });
-$('find-close').addEventListener('click', () => $('find').close());
+$('find-close').addEventListener('click', () => { stopSearch(); $('find').close(); });
+$('find').addEventListener('cancel', stopSearch); // 뒤로 가기, Esc
 $('find-form').addEventListener('submit', (e) => { e.preventDefault(); if (open) runSearch(); });
 notes.initNotes();
 

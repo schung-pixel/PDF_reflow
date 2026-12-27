@@ -1,23 +1,35 @@
 // 문서 전체에서 낱말 찾기.
 import { compact, ranges } from './marks.js';
+import * as ocr from './ocr/index.js';
 
 const cache = new WeakMap(); // pdf → 쪽별 글
 
-async function pageText(pdf, num) {
+// 스캔한 쪽은 글자를 인식해서 찾는다.
+async function pageText(pdf, pdfjs, num) {
   if (!cache.has(pdf)) cache.set(pdf, new Map());
   const pages = cache.get(pdf);
   if (!pages.has(num)) {
-    const content = await (await pdf.getPage(num)).getTextContent();
+    const page = await pdf.getPage(num);
+    let content = await page.getTextContent();
+    if (content.items.reduce((n, i) => n + i.str.trim().length, 0) < 40 && await ocr.isScan(pdf, pdfjs, num)) {
+      // 글자 PDF에 섞인 그림 쪽은 인식해 둔 것만 찾는다.
+      const read = await ocr.cached(pdf, num) ?? (await ocr.isScanDoc(pdf, pdfjs) ? await ocr.read(pdf, num, 0) : null);
+      if (read) content = ocr.asTextContent(read, page, pdfjs.Util);
+      else return content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('');
+    }
     pages.set(num, content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join(''));
   }
   return pages.get(num);
 }
 
 // 앞 쪽부터 찾으며 쪽마다 결과를 알린다. cancelled()가 참이면 멈춘다.
-export async function search(pdf, query, onPage, cancelled) {
+export async function search(pdf, pdfjs, query, onPage, cancelled) {
   const want = compact(query);
+  let failed = 0;
   for (let num = 1; num <= pdf.numPages && want; num++) {
-    const text = await pageText(pdf, num);
+    let text = '';
+    // 한 쪽을 인식하지 못해도 나머지는 계속 찾는다.
+    try { text = await pageText(pdf, pdfjs, num); } catch (e) { failed++; if (!cancelled()) console.error(e); }
     if (cancelled()) return;
     let flat = '';
     const at = [];
@@ -33,6 +45,7 @@ export async function search(pdf, query, onPage, cancelled) {
     }
     onPage(num, found);
   }
+  return failed;
 }
 
 export const clear = () => document.querySelectorAll('.hit').forEach((h) => h.remove());

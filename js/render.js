@@ -126,10 +126,20 @@ export async function renderOriginal(pdf, num, urls, reason) {
   return box;
 }
 
+// 그려 둔 쪽에서 블록 자리만 잘라낸다.
+function cropOf({ canvas, scale }, b) {
+  const x = Math.max(0, b.x0 * scale), y = Math.max(0, b.y0 * scale);
+  const crop = document.createElement('canvas');
+  crop.width = Math.max(1, Math.min(canvas.width - x, (b.x1 - b.x0) * scale));
+  crop.height = Math.max(1, Math.min(canvas.height - y, (b.y1 - b.y0) * scale));
+  crop.getContext('2d').drawImage(canvas, x, y, crop.width, crop.height, 0, 0, crop.width, crop.height);
+  return crop;
+}
+
 // 한 쪽의 블록을 화면 요소 목록으로 만든다.
 export async function renderBlocks(doc, num, urls) {
   const blocks = await doc.page(num);
-  const page = await doc.raw(num);
+  const page = await doc.raw(num, false); // 쪽 크기만 쓴다
   const mark = el('div', 'page-mark', `${num}쪽`);
   mark.dataset.at = 0;
   const nodes = [mark];
@@ -141,17 +151,22 @@ export async function renderBlocks(doc, num, urls) {
     else if (b.type === 'p') node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs);
     else if (b.type === 'table') {
       node = renderTable(b.rows, num);
+      if (b.scanned) {
+        rendered ??= await renderPage(doc.pdf, num, 1800);
+        const img = el('img');
+        img.src = await toUrl(cropOf(rendered, b), urls);
+        img.alt = `${num}쪽의 원본 표`;
+        const button = el('button', 'table-original', '원본 표 보기');
+        button.type = 'button';
+        button.addEventListener('click', () => zoomable(img));
+        node.append(button);
+      }
     } else if (b.type === 'footnotes') {
       node = el('aside', 'footnotes');
       for (const n of b.notes) node.append(fillRuns(el('p'), n.runs));
     } else if (b.type === 'figure') {
       rendered ??= await renderPage(doc.pdf, num, 1800);
-      const { canvas, scale } = rendered;
-      const x = Math.max(0, b.x0 * scale), y = Math.max(0, b.y0 * scale);
-      const crop = document.createElement('canvas');
-      crop.width = Math.max(1, Math.min(canvas.width - x, (b.x1 - b.x0) * scale));
-      crop.height = Math.max(1, Math.min(canvas.height - y, (b.y1 - b.y0) * scale));
-      crop.getContext('2d').drawImage(canvas, x, y, crop.width, crop.height, 0, 0, crop.width, crop.height);
+      const crop = cropOf(rendered, b);
       node = el('figure');
       const img = el('img');
       img.src = await toUrl(crop, urls);

@@ -1,7 +1,8 @@
 import { findTables, inside } from './graphics.js';
 // 문서 전체를 보고 정해야 하는 것: 본문 글자 크기, 반복되는 머리말과 꼬리말, 낱말 목록.
 import { extractPage } from './extract.js';
-import { layoutPage, stitch } from './layout.js';
+import { layoutPage, stitch, fallbackReason } from './layout.js';
+import * as ocr from '../ocr/index.js';
 import { Spacing } from './spacing.js';
 
 const PAGE_NUMBER = /^[-–—\s|]*(?:page\s*)?(?:\d{1,4}|[ivxl]{1,6})(?:\s*(?:\/|of)\s*\d{1,4})?[-–—\s|]*(?:쪽|페이지)?$/i;
@@ -66,24 +67,46 @@ export class ReflowDocument {
     this.spacing = new Spacing();
   }
 
-  async raw(num) {
+  // 스캔한 쪽은 recognize가 참일 때만 글자를 인식해 채운다.
+  async raw(num, recognize = true) {
     if (!this.cache.has(num)) {
       const page = await this.pdf.getPage(num);
       const data = await extractPage(page, this.pdfjs);
+      data.scan = fallbackReason(data) === '스캔한 쪽';
       this.cache.set(num, data);
       this.#learn(data);
       // 오래된 것부터 버려 수백 쪽 문서에서도 메모리를 일정하게 둔다.
       if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value);
     }
-    return this.cache.get(num);
+    const data = this.cache.get(num);
+    if (!recognize || !data.scan || data.scanned) return data;
+    // 글자 PDF에 섞인 그림 쪽은 직접 인식해 둔 것이 있을 때만 쓴다.
+    if (!await ocr.cached(this.pdf, num) && !await ocr.isScanDoc(this.pdf, this.pdfjs)) return data;
+    let result;
+    try {
+      result = await ocr.read(this.pdf, num);
+    } catch (e) {
+      // 다음에 다시 해볼 수 있게 저장하지 않는다.
+      return { ...data, failed: true };
+    }
+    const size = this.bodySize ?? 10;
+    const read = {
+      num, width: data.width, height: data.height, scan: true, scanned: true, bad: result.bad, regions: result.regions,
+      items: result.items.map((it) => ({ str: it.str, x: it.x, y: it.y, w: it.w, size: size * it.rel, bold: false })),
+      images: [], paths: [], spaces: [],
+    };
+    this.cache.set(num, read);
+    this.#learn(read);
+    return read;
   }
 
   #learn(page) {
+    // 인식한 글에는 줄 끝 빈칸이 없으므로 그 습관을 세지 않는다.
     for (const { text, right, last } of textRows(page)) {
       this.spacing.learnRow(text);
       const spaced = /\s$/.test(text) || page.spaces.some((s) => Math.abs(s.y - last.y) < last.size * 0.35 &&
         s.x > right - last.size * 0.25 && s.x < right + last.size * 1.2);
-      this.spacing.ends[spaced ? 1 : 0]++;
+      if (!page.scanned) this.spacing.ends[spaced ? 1 : 0]++;
     }
   }
 
@@ -93,8 +116,14 @@ export class ReflowDocument {
     const sample = [];
     const picks = new Set();
     for (let i = 1; i <= Math.min(n, 5); i++) picks.add(i);
-    for (let k = 0; k < 16; k++) picks.add(1 + Math.floor((k + 0.5) * n / 16));
-    for (const i of [...picks].sort((a, b) => a - b)) sample.push(await this.raw(i));
+    let scans = 0;
+    for (const i of picks) scans += (await this.raw(i, false)).scan;
+    // 모두 스캔한 문서라면 더 볼 것이 없다.
+    if (scans < picks.size) for (let k = 0; k < 16; k++) picks.add(1 + Math.floor((k + 0.5) * n / 16));
+    for (const i of [...picks].sort((a, b) => a - b)) {
+      const page = await this.raw(i, false);
+      if (!page.scan) sample.push(page);
+    }
 
     // 본문 크기는 긴 줄에서만 센다. 표와 각주의 잔글씨가 많아도 흔들리지 않는다.
     // 본문 크기는 표 바깥의 긴 줄에서 센다. 표, 각주, 참고문헌의 잔글씨에 흔들리지 않게,
@@ -129,7 +158,7 @@ export class ReflowDocument {
     const seen = new Map();
     for (const d of [-4, -2, -1, 1, 2, 4]) {
       if (num + d < 1 || num + d > this.pdf.numPages) continue;
-      for (const key of new Set(marginRows(await this.raw(num + d)).map((r) => normalize(r.text)))) {
+      for (const key of new Set(marginRows(await this.raw(num + d, false)).map((r) => normalize(r.text)))) {
         seen.set(key, (seen.get(key) || 0) + 1);
       }
     }
@@ -147,6 +176,7 @@ export class ReflowDocument {
 
   async blocks(num) {
     const page = await this.raw(num);
+    if (page.failed) return [{ type: 'original', reason: '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
     const hidden = this.#hidden(page, await this.#nearby(num));
     return layoutPage(page, {
       bodySize: this.bodySize,
@@ -159,12 +189,17 @@ export class ReflowDocument {
   // 뒤로 두 쪽까지 보아 세 쪽에 걸친 문단도 끊기지 않는다.
   async page(num) {
     const all = [];
+    // 스캔한 쪽은 인식에 시간이 걸려 그 쪽만 처리하고, 앞뒤 쪽과 잇지 않는다.
+    const alone = (await this.raw(num, false)).scan;
     for (let i = Math.max(1, num - 1); i <= Math.min(this.pdf.numPages, num + 2); i++) {
-      if (!this.done.has(i)) {
-        this.done.set(i, await this.blocks(i));
+      if (i !== num && (alone || (await this.raw(i, false)).scan)) continue;
+      let blocks = this.done.get(i);
+      if (!blocks) {
+        blocks = await this.blocks(i);
+        if (!blocks[0]?.retry) this.done.set(i, blocks);
         if (this.done.size > 40) this.done.delete(this.done.keys().next().value);
       }
-      all.push(...this.done.get(i));
+      all.push(...blocks);
     }
     return stitch(all, this.spacing).filter((b) => b.page === num);
   }
