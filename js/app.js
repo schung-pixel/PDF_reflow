@@ -12,11 +12,13 @@ import { makeEpub } from './epub/write.js';
 import { openBook } from './epub/read.js';
 import { initAwake, poke } from './awake.js';
 import { viewOf, setView, paintTheme, onSystemTheme } from './settings.js';
+import { $, el, toast, sheet } from './ui.js';
+import * as library from './library.js';
+import { baseName } from './library.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
 
-const $ = (id) => document.getElementById(id);
 let open = null; // { file, doc 또는 book, reader }
 let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
 let shows = 0;
@@ -24,63 +26,12 @@ let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장�
 
 const top = () => $('bar').offsetHeight;
 const reading = () => !$('content').hidden;
-const status = (text) => { $('status').textContent = text; };
-const el = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-};
-const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+const status = (text) => toast(text, 0);
 
 function screen(on) {
   $('home').hidden = on;
   for (const id of ['bar', 'content', 'pageno']) $(id).hidden = !on;
-}
-
-// ── 파일 목록 ──
-async function renderList() {
-  const files = await store.list();
-  $('files').replaceChildren(...files.map((f) => {
-    const li = el('li');
-    const main = el('button', 'item');
-    main.type = 'button';
-    const where = f.kind === 'epub' ? `EPUB ${f.pos?.percent ?? 0}%, ` : f.pages ? `${f.pos?.page ?? 1} / ${f.pages}쪽, ` : '';
-    main.append(el('span', 'name', baseName(f)), el('span', 'meta', where + bytes(f.size)));
-    main.addEventListener('click', () => openFile(f.id));
-    const more = el('button', 'more', '⋮');
-    more.type = 'button';
-    more.setAttribute('aria-label', `${f.name} 메뉴`);
-    more.addEventListener('click', () => fileMenu(f));
-    li.append(main, more);
-    return li;
-  }));
-  $('empty').hidden = files.length > 0;
-  const quota = (await navigator.storage?.estimate?.())?.quota;
-  $('usage').textContent = files.length
-    ? `저장 공간 ${bytes(files.reduce((n, f) => n + f.size, 0))} 사용${quota ? ` / 쓸 수 있는 공간 ${bytes(quota)}` : ''}` : '';
-}
-
-function fileMenu(file) {
-  $('menu-name').textContent = file.name;
-  $('delete').textContent = '삭제';
-  const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
-  let sure = !kept;
-  $('delete').onclick = async () => {
-    if (!sure) {
-      sure = true;
-      $('delete').textContent = `${kept}도 함께 지워집니다. 삭제`;
-      return;
-    }
-    $('menu').close();
-    turn++; // 여는 중이던 것은 그만둔다.
-    status('');
-    if (open?.file.id === file.id) await closeFile();
-    await store.remove(file.id);
-    if (file.fingerprint) await ocr.forget(file.fingerprint);
-    await renderList();
-  };
-  $('menu').showModal();
+  if (on) $('lib-search').hidden = $('dock').hidden = true;
 }
 
 // ── 열기 ──
@@ -206,7 +157,7 @@ async function addFile(blob, name, stored) {
   navigator.storage?.persist?.();
   const result = await openFile(added.id);
   // 열지 못한 새 파일은 남기지 않는다.
-  if (added.fresh && result === 'failed') await store.remove(added.id).then(renderList);
+  if (added.fresh && result === 'failed') await store.remove(added.id).then(() => library.render());
 }
 
 function fail(e) {
@@ -215,8 +166,8 @@ function fail(e) {
   screen(false);
   applySettings();
   poke();
-  renderList();
-  status(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
+  library.show();
+  toast(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
 }
 
 // ── 읽던 위치 ──
@@ -245,13 +196,14 @@ function showList() {
   screen(false);
   applySettings();
   window.scrollTo(0, 0);
-  renderList();
+  library.show();
   poke();
 }
 $('back').addEventListener('click', () => history.back());
 window.addEventListener('popstate', () => {
   if (history.state?.reading && open) showReader(open.file.pos, open.file.pos?.original ?? true).catch(fail);
-  else showList();
+  else if (reading()) showList();
+  else library.leaveSearch();
 });
 
 $('toggle').addEventListener('click', () => {
@@ -329,13 +281,7 @@ for (const group of document.querySelectorAll('[data-key]')) {
     if (value) change(group.dataset.key, value);
   });
 }
-// 창 바깥(어두운 곳)을 누르면 닫는다.
-for (const id of ['settings', 'menu', 'more', 'goto', 'note', 'export']) {
-  $(id).addEventListener('click', (e) => {
-    if (e.target === $(id) && e.clientY < $(id).getBoundingClientRect().top) $(id).close();
-  });
-}
-$('menu-cancel').addEventListener('click', () => $('menu').close());
+for (const id of ['settings', 'more', 'goto', 'note', 'export']) sheet($(id));
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
 
@@ -527,8 +473,6 @@ async function offer(name, make) {
   }
 }
 
-const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '');
-
 function exportNotes() {
   const current = open;
   if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
@@ -655,9 +599,21 @@ document.addEventListener('drop', (e) => {
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const params = new URLSearchParams(location.search);
 
+library.init({
+  open: openFile,
+  changed: applySettings,
+  async remove(file) {
+    turn++; // 여는 중이던 것은 그만둔다.
+    status('');
+    if (open?.file.id === file.id) await closeFile();
+    await store.remove(file.id);
+    if (file.fingerprint) await ocr.forget(file.fingerprint);
+  },
+});
+
 async function start() {
   history.replaceState(null, '', location.pathname);
-  await renderList();
+  await library.show('all');
   for (const s of await store.inbox()) await addFile(s.blob, s.name, () => store.removeInbox(s.key));
   await onIncoming(addFile);
   if (params.get('shared') === 'fail') status('공유받은 파일을 저장하지 못했습니다.');

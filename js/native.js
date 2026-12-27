@@ -47,7 +47,7 @@ if (android) {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
       return true;
     }
-    if (history.state?.reading) {
+    if (history.state) {
       history.back();
       return true;
     }
