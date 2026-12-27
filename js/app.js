@@ -34,7 +34,10 @@ const reading = () => !$('content').hidden;
 const status = (text) => toast(text, 0);
 
 function screen(on) {
-  if (!on) paging.set(false);
+  if (!on) {
+    paging.set(false);
+    lockLandscape(false);
+  }
   $('home').hidden = on;
   for (const id of ['bar', 'content']) $(id).hidden = !on;
   if (on) $('lib-search').hidden = true;
@@ -139,6 +142,8 @@ async function showReader(pos, original) {
   applySettings();
   const view = original ? { trim: app.trim } : viewsheet.current();
   $('content').classList.toggle('book', !!book);
+  $('content').classList.toggle('book-style', !!book && view.bookStyle);
+  lockLandscape(original && app.landscape);
   paging.set((original ? app.flip : view.flip) === 'page');
   if (!original) current.doc?.setShowMargins(!view.hideMargins);
   // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
@@ -514,8 +519,26 @@ $('awake').addEventListener('click', () => {
 });
 
 // ── 화면 맞춤 (PDF 원본) ──
+// 가로 고정. 할 수 없는 곳(설치하지 않은 브라우저 등)에서는 false를 돌려준다.
+async function lockLandscape(on) {
+  if (android) {
+    android.landscape?.(on);
+    return true;
+  }
+  if (!on) {
+    window.screen.orientation?.unlock?.();
+    return true;
+  }
+  try {
+    await window.screen.orientation.lock('landscape');
+    return true;
+  } catch {
+    return false;
+  }
+}
 function paintFit() {
   setSwitch($('trim'), app.trim);
+  setSwitch($('landscape'), app.landscape);
   for (const b of $('flip-original').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.flip));
   for (const b of $('fit-mode').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.fit));
 }
@@ -524,6 +547,13 @@ $('trim').addEventListener('click', () => {
   setApp({ trim: !isOn($('trim')) });
   paintFit();
   if (pos) rebuild(pos);
+});
+$('landscape').addEventListener('click', async () => {
+  const on = !isOn($('landscape'));
+  const done = await lockLandscape(on);
+  setApp({ landscape: on && done });
+  paintFit();
+  if (!done) toast('여기서는 가로 고정을 할 수 없습니다.');
 });
 $('flip-original').addEventListener('click', (e) => {
   const value = e.target.dataset.value;

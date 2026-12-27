@@ -5,7 +5,7 @@ const stored = (key) => {
 };
 const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
-const APP = { theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, invert: false };
+const APP = { theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false };
 const VIEW = {
   flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', weight: 'normal', line: 1.75, para: 14, side: 24,
   align: 'left', tables: 'flow', figures: 'normal', hideMargins: true, bookStyle: false,

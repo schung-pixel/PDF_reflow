@@ -44,6 +44,7 @@ function paint(v) {
   setSwitch($('own'), !!ctx.open()?.file.view);
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
+  setSwitch($('book-style'), v.bookStyle);
   $('brightness').value = v.brightness;
   $('brightness').style.setProperty('--fill', `${((v.brightness - 30) / 70) * 100}%`);
   const font = document.querySelector(`#settings [data-key=font] [data-value="${v.font}"]`);
@@ -96,6 +97,7 @@ export function init(actions) {
   }
   $('justify').addEventListener('click', () => change('align', isOn($('justify')) ? 'left' : 'justify'));
   $('hide-margins').addEventListener('click', () => change('hideMargins', !isOn($('hide-margins'))));
+  $('book-style').addEventListener('click', () => change('bookStyle', !isOn($('book-style'))));
   $('brightness').addEventListener('input', () => {
     dim(Number($('brightness').value));
     $('brightness').style.setProperty('--fill', `${(($('brightness').value - 30) / 70) * 100}%`);

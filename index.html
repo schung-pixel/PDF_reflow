@@ -83,6 +83,7 @@
   </div>
   <div data-panel="detail" hidden>
     <div class="sheet-head"><h2>보기 설정 자세히</h2><button type="button" class="link" data-open="main">이전</button></div>
+    <div class="row epub-only"><span id="book-style-name">원본 서식 사용</span><button id="book-style" type="button" role="switch" class="switch" aria-labelledby="book-style-name"></button></div>
     <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
     <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
     <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
@@ -137,6 +138,7 @@
 <dialog id="fit" class="sheet-bottom" aria-labelledby="fit-title">
   <h2 id="fit-title">화면 맞춤</h2>
   <div class="row"><span id="trim-name">여백 자르기<small>쪽 둘레의 빈 곳을 잘라 글자를 키움</small></span><button id="trim" type="button" role="switch" class="switch" aria-labelledby="trim-name"></button></div>
+  <div class="row"><span id="landscape-name">가로 고정<small>화면을 돌리지 않아도 가로로 표시</small></span><button id="landscape" type="button" role="switch" class="switch" aria-labelledby="landscape-name"></button></div>
   <div class="row"><span id="flip-original-name">넘김 방식</span><span class="seg" id="flip-original" role="group" aria-labelledby="flip-original-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
   <div class="row"><span id="fit-name">맞춤</span><span class="seg" id="fit-mode" role="group" aria-labelledby="fit-name"><button type="button" data-value="width">폭 맞춤</button><button type="button" data-value="page">쪽 맞춤</button></span></div>
 </dialog>

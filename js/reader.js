@@ -34,7 +34,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     const section = sections[n - 1], urls = [];
     let nodes;
     try {
-      nodes = book ? await book.render(n, urls) : original ? [await renderOriginal(doc.pdf, n, urls, null, view.trim)] : await renderBlocks(doc, n, urls, view);
+      nodes = book ? await book.render(n, urls, view.bookStyle) : original ? [await renderOriginal(doc.pdf, n, urls, null, view.trim)] : await renderBlocks(doc, n, urls, view);
     } catch (e) {
       if (dead) return;
       console.error(e);
