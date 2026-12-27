@@ -216,6 +216,12 @@ export async function openBook(blob) {
     label: (n) => toc.filter((e) => e.chapter <= n).at(-1)?.title ?? `${n}장`,
     // 책 전체에서의 위치(0~100). f는 그 장 안에서의 비율.
     percent: (n, f) => Math.round((sizes.slice(0, n - 1).reduce((a, b) => a + b, 0) + sizes[n - 1] * f) / total * 100),
+    // percent의 거꾸로: 그 위치의 장과 장 안에서의 비율.
+    at(percent) {
+      let rest = (percent / 100) * total, n = 1;
+      while (n < chapters.length && rest >= sizes[n - 1]) rest -= sizes[n++ - 1];
+      return { chapter: n, fraction: Math.min(1, rest / sizes[n - 1]) };
+    },
     async render(n, urls) {
       const { nodes, images } = await build(n);
       // 같은 그림은 한 번만 풀고, 하나씩 차례로 처리한다.

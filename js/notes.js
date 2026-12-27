@@ -5,6 +5,7 @@ import { onDraw } from './page.js';
 import { textRects, mergeLines, letters } from './marks.js';
 import * as book from './booknotes.js';
 import * as reflow from './locate.js';
+import { toast } from './ui.js';
 
 export const KINDS = { highlight: '형광펜', underline: '밑줄', strike: '취소선', memo: '메모' };
 const $ = (id) => document.getElementById(id);
@@ -13,18 +14,19 @@ let persist = () => {};
 let pending = null; // 지금 선택한 글자
 let placing = false;
 let pdfOf = () => null;
+let onState = () => {}; // 'select' | 'place' | null
 
 export function useFile(next, save) {
   file = next;
   persist = save;
   setPlacing(false);
   hideBar();
-  // 강조를 그리지 못하는 오래된 브라우저에서는 EPUB에 표시 버튼을 내놓지 않는다.
-  for (const b of $('selbar').querySelectorAll('button')) b.hidden = isBook() && !globalThis.CSS?.highlights && b.dataset.do !== 'copy';
   repaint();
 }
 
 const isBook = () => file?.kind === 'epub';
+// 강조를 그리지 못하는 오래된 브라우저에서는 EPUB에 표시 버튼을 내놓지 않는다.
+export const canMark = () => !(isBook() && !globalThis.CSS?.highlights);
 const isReflow = () => !!file && !isBook() && !$('content').classList.contains('pages');
 export const repaint = () => (isReflow() ? book.paint(reflow.inReflow(list()), reflow.SKIP) : book.paint(isBook() ? list() : []));
 export const rangeOf = (note) => {
@@ -87,10 +89,25 @@ function change(mutate) {
   redraw();
 }
 
-// ── 글자를 선택하면 아래에 도구 막대 ──
+// ── 글자를 선택하면 아래 막대가 바뀐다 ──
 function hideBar() {
+  if (pending) onState(null);
   pending = null;
-  $('selbar').hidden = true;
+}
+export const selectedText = () => pending?.text ?? '';
+export function unselect() {
+  window.getSelection().removeAllRanges();
+  hideBar();
+}
+export async function copy() {
+  await navigator.clipboard.writeText(unmark(window.getSelection().toString())).catch(console.error);
+  unselect();
+}
+// 형광펜을 남긴다. 메모는 형광펜에 글을 붙인 것이다.
+export async function highlight(withMemo) {
+  if (!pending) return;
+  const note = await mark('highlight');
+  if (withMemo && note) edit(note);
 }
 
 function readSelection() {
@@ -100,7 +117,7 @@ function readSelection() {
     const found = book.selected(sel.getRangeAt(0));
     if (!found.length) return hideBar();
     pending = { text: unmark(sel.toString()).replace(/\s+/g, ' ').trim(), pages: found };
-    $('selbar').hidden = false;
+    onState('select');
     return;
   }
   const byPage = new Map();
@@ -119,7 +136,7 @@ function readSelection() {
     if (!found.length) return hideBar();
     pending = { text, reflow: found };
   }
-  $('selbar').hidden = false;
+  onState('select');
 }
 
 // 리플로우에서 고른 글자를 원본 쪽의 좌표로. 못 찾으면 빈 목록.
@@ -156,7 +173,7 @@ async function mark(kind) {
     }
     if (file !== target) return null;
     if (!made.length) {
-      $('pageno').textContent = '원본에서 위치를 찾지 못했습니다. 원본 화면에서 표시해 주세요.';
+      toast('원본에서 위치를 찾지 못했습니다. 원본 화면에서 표시해 주세요.');
       return null;
     }
     if (made.length > 1) made = made.map((n) => ({ ...n, group }));
@@ -171,6 +188,18 @@ export function edit(note, fresh = false) {
   $('note-quote').textContent = note.text ?? '';
   $('note-quote').hidden = !note.text;
   $('note-text').value = note.comment ?? '';
+  // 형광펜, 밑줄, 취소선은 여기서 바꾼다.
+  let style = note.kind;
+  $('note-style').hidden = note.kind === 'memo';
+  const paintStyle = () => { for (const b of $('note-style').children) b.setAttribute('aria-pressed', String(b.dataset.value === style)); };
+  $('note-style').onclick = (e) => {
+    const value = e.target.dataset.value;
+    if (!value) return;
+    style = value;
+    $('note-kind').textContent = note.start != null ? KINDS[style] : `${note.page}쪽 ${KINDS[style]}`;
+    paintStyle();
+  };
+  paintStyle();
   const target = file;
   const same = (n) => n.id === note.id || (!!note.group && n.group === note.group);
   let removed = false;
@@ -180,7 +209,7 @@ export function edit(note, fresh = false) {
     if (file !== target) return;
     if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => !same(n)));
     else if (fresh) change((all) => [...all.filter((n) => !same(n)), { ...note, comment }]);
-    else if (comment !== (note.comment ?? '')) change((all) => all.map((n) => (same(n) ? { ...n, comment } : n)));
+    else if (comment !== (note.comment ?? '') || style !== note.kind) change((all) => all.map((n) => (same(n) ? { ...n, comment, kind: style } : n)));
   }, { once: true });
   $('note-save').onclick = () => $('note').close();
   $('note-delete').hidden = fresh;
@@ -192,8 +221,9 @@ export function edit(note, fresh = false) {
 }
 
 export function setPlacing(on) {
+  const changed = placing !== on;
   placing = on;
-  $('placing').hidden = !on;
+  if (changed) onState(on ? 'place' : null);
 }
 
 // 쪽을 누르면: 메모 놓기, 또는 누른 곳의 주석 열기.
@@ -201,7 +231,7 @@ function tap(e) {
   if (isBook()) {
     if (!window.getSelection().isCollapsed || e.target.closest?.('[data-go], button')) return;
     const hit = book.at(list(), e.clientX, e.clientY);
-    if (hit) edit(hit);
+    if (hit) { e.preventDefault(); edit(hit); }
     return;
   }
   const paper = e.target.closest?.('.paper');
@@ -209,13 +239,14 @@ function tap(e) {
   if (!paper) {
     if (!isReflow() || e.target.closest?.('button')) return;
     const hit = book.at(reflow.inReflow(list()), e.clientX, e.clientY, reflow.SKIP);
-    if (hit) edit(hit.of);
+    if (hit) { e.preventDefault(); edit(hit.of); }
     return;
   }
   const r = paper.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   const page = Number(paper.dataset.page);
   if (placing) {
+    e.preventDefault();
     setPlacing(false);
     const half = 9 * r.width / paper.viewport.width; // 쪽에서 18pt 크기
     const rect = toPdf(paper, { left: e.clientX - half, right: e.clientX + half, top: e.clientY - half, bottom: e.clientY + half });
@@ -226,31 +257,17 @@ function tap(e) {
     const p = place(paper, rect);
     return x >= p.left - slack && x <= p.left + p.width + slack && y >= p.top - slack && y <= p.top + p.height + slack;
   }));
-  if (hit) edit(hit);
+  if (hit) { e.preventDefault(); edit(hit); }
 }
 
-export function initNotes(getPdf) {
+export function initNotes(getPdf, state) {
   pdfOf = getPdf;
+  onState = state;
   let timer = 0;
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
     timer = setTimeout(readSelection, 250);
   });
-  // 막대를 눌러도 선택이 풀리지 않게 한다.
-  $('selbar').addEventListener('pointerdown', (e) => e.preventDefault());
-  $('selbar').addEventListener('click', async (e) => {
-    const action = e.target.dataset.do;
-    if (!action || !pending) return;
-    if (action === 'copy') {
-      await navigator.clipboard.writeText(unmark(window.getSelection().toString())).catch(console.error);
-      window.getSelection().removeAllRanges();
-      return hideBar();
-    }
-    // 선택한 글에 다는 메모는 형광펜에 글을 붙인 것이다.
-    const note = await mark(action === 'memo' ? 'highlight' : action);
-    if (action === 'memo' && note) edit(note);
-  });
-  $('placing-cancel').addEventListener('click', () => setPlacing(false));
   $('content').addEventListener('click', tap);
 }
 

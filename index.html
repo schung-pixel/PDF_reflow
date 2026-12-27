@@ -15,11 +15,8 @@
 </head>
 <body>
 <header id="bar" hidden>
-  <button id="back" type="button" aria-label="목록으로">‹</button>
+  <button id="back" type="button" class="round" aria-label="목록으로"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
   <span id="title"></span>
-  <button id="toggle" type="button" disabled>리플로우</button>
-  <button id="find-open" type="button" aria-label="검색"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <button id="more-open" type="button" aria-label="메뉴">⋯</button>
 </header>
 <svg hidden>
   <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 4.500l4.500 15.500M3.500 20h9"/></symbol>
@@ -60,15 +57,10 @@
 <p id="toast" role="status"></p>
 <p id="busy" role="status"></p>
 <main id="content" hidden></main>
-<button id="pageno" type="button" aria-label="쪽 이동" hidden></button>
-<div id="selbar" hidden>
-  <button type="button" data-do="highlight">형광펜</button>
-  <button type="button" data-do="underline">밑줄</button>
-  <button type="button" data-do="strike">취소선</button>
-  <button type="button" data-do="memo">메모</button>
-  <button type="button" data-do="copy">복사</button>
+<div id="above" hidden>
+  <button id="return" type="button" class="chip" hidden>이전 위치로</button>
+  <div id="seek" class="field"><button id="seek-from" type="button" aria-label="쪽 이동"></button><input id="seek-range" type="range" aria-label="읽는 위치"><span id="seek-to"></span></div>
 </div>
-<div id="placing" hidden><span>메모할 곳을 누르세요</span><button id="placing-cancel" type="button">취소</button></div>
 <dialog id="settings" class="sheet-bottom" aria-label="보기 설정">
   <div class="row reflow-only">
     <span>글자 크기</span>
@@ -155,6 +147,7 @@
 </dialog>
 <dialog id="note" class="sheet-bottom" aria-label="주석">
   <p id="note-kind"></p>
+  <span class="seg wide" id="note-style" role="group" aria-label="표시 종류"><button type="button" data-value="highlight">형광펜</button><button type="button" data-value="underline">밑줄</button><button type="button" data-value="strike">취소선</button></span>
   <blockquote id="note-quote"></blockquote>
   <textarea id="note-text" rows="3" placeholder="메모"></textarea>
   <div class="actions"><button id="note-delete" type="button">삭제</button><button id="note-save" type="button">저장</button></div>
