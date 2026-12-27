@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'f8f38322cdab';
+export const VERSION = 'ddf92d7c0d9a';
 export const FILES = [
 "./",
 "index.html",
@@ -30,6 +30,7 @@ export const FILES = [
 "js/reflow/spacing.js",
 "js/render.js",
 "js/store.js",
+"js/tone.js",
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",

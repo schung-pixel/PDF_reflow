@@ -1,4 +1,5 @@
 // EPUB 읽기. 책 안의 HTML은 믿지 않는다: 스크립트와 꾸밈은 버리고, 허용한 요소만 새로 만든다.
+import { tone } from '../tone.js';
 import { reader as unzip } from './zip.js';
 
 const KEEP = new Set(('p h1 h2 h3 h4 h5 h6 div span a em strong b i u s sup sub br hr ul ol li dl dt dd blockquote pre code kbd table thead tbody tfoot tr td th ' +
@@ -230,6 +231,7 @@ export async function openBook(blob) {
           }
           img.src = made.get(path);
           await img.decode();
+          tone(img);
         } catch (e) { console.error(e); }
       }
       return nodes;

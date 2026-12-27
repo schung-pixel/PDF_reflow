@@ -1,6 +1,7 @@
 // 원본 한 쪽: 그림(캔버스) 위에 선택할 수 있는 투명 글자층과 주석 표시를 얹는다.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as ocr from './ocr/index.js';
+import { tone } from './tone.js';
 
 const hooks = { draw: () => {} };
 export const onDraw = (fn) => { hooks.draw = fn; };
@@ -16,6 +17,7 @@ async function paint(page, canvas, targetWidth) {
   canvas.width = next.width;
   canvas.height = next.height;
   canvas.getContext('2d').drawImage(next, 0, 0);
+  tone(canvas);
   next.width = next.height = 0;
 }
 

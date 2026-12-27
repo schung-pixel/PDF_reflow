@@ -322,6 +322,7 @@ for (const id of ['settings', 'menu', 'more', 'goto', 'note', 'export']) {
 }
 $('menu-cancel').addEventListener('click', () => $('menu').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
+$('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
 
 // ── 메뉴: 쪽 이동, 차례, 검색, 주석 ──
 const jump = async (page) => {

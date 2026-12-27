@@ -160,6 +160,18 @@ section[data-page] { position: relative; }
 .note { font-size: 13px; color: var(--sub); }
 #zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111; }
 #zoom-close { position: fixed; top: 10px; right: 10px; z-index: 1; }
+/* 어두운 테마: 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js). */
+:root[data-theme=dark] [data-tone=light] { filter: invert(.89) hue-rotate(180deg); }
+:root[data-theme=black] [data-tone=light] { filter: invert(1) hue-rotate(180deg); }
+:root[data-theme=dark] [data-tone=photo], :root[data-theme=black] [data-tone=photo] { filter: brightness(.7); }
+:root[data-theme=dark] figure button, :root[data-theme=black] figure button { background: var(--bg); }
+:root[data-theme=dark] .original canvas[data-tone=light], :root[data-theme=black] .original canvas[data-tone=light] { border-color: #ccc; }
+/* 뒤집은 쪽에서는 곱하기로 칠한 형광펜이 보이지 않는다. */
+:root[data-theme=dark] canvas[data-tone=light] ~ .marks .mark.highlight, :root[data-theme=black] canvas[data-tone=light] ~ .marks .mark.highlight { mix-blend-mode: screen; opacity: .35; }
+:root[data-theme] #zoom.true-color [data-tone] { filter: none; }
+#zoom-color { display: none; position: fixed; top: 10px; left: 10px; z-index: 1; }
+#zoom-color[aria-pressed=true] { border-color: var(--ac); color: var(--ac); }
+:root[data-theme=dark] #zoom:has([data-tone]) #zoom-color, :root[data-theme=black] #zoom:has([data-tone]) #zoom-color { display: block; }
 #zoom-body { width: 100%; height: 100%; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
 #zoom-body img { display: block; width: 100%; background: #fff; }
 #zoom-body img.big { width: 250%; }

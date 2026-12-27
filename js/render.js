@@ -1,6 +1,7 @@
 // 블록 목록을 화면 요소로 바꾼다. PDF에서 온 글은 textContent로만 넣는다.
 import { placeCells, pinsSecondColumn } from './reflow/pin.js';
 import { createPaper } from './page.js';
+import { tone } from './tone.js';
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -43,6 +44,7 @@ function zoomable(img) {
   const big = el('img');
   big.src = img.src;
   big.alt = img.alt;
+  if (img.dataset.tone) big.dataset.tone = img.dataset.tone;
   big.addEventListener('click', () => big.classList.toggle('big'));
   openViewer(big);
 }
@@ -52,6 +54,8 @@ function openViewer(node, sheet = false) {
   const dialog = document.getElementById('zoom');
   const body = document.getElementById('zoom-body');
   dialog.classList.toggle('sheet', sheet);
+  dialog.classList.remove('true-color');
+  document.getElementById('zoom-color').setAttribute('aria-pressed', 'false');
   body.replaceChildren(node);
   dialog.showModal();
   body.scrollTo(0, 0);
@@ -154,7 +158,9 @@ export async function renderBlocks(doc, num, urls) {
       if (b.scanned) {
         rendered ??= await renderPage(doc.pdf, num, 1800);
         const img = el('img');
-        img.src = await toUrl(cropOf(rendered, b), urls);
+        const part = cropOf(rendered, b);
+        tone(part, img);
+        img.src = await toUrl(part, urls);
         img.alt = `${num}쪽의 원본 표`;
         const button = el('button', 'table-original', '원본 표 보기');
         button.type = 'button';
@@ -169,6 +175,7 @@ export async function renderBlocks(doc, num, urls) {
       const crop = cropOf(rendered, b);
       node = el('figure');
       const img = el('img');
+      tone(crop, img);
       img.src = await toUrl(crop, urls);
       img.alt = `${num}쪽의 ${b.kind === 'table' ? '표' : '그림'}`;
       img.style.width = `${Math.min(100, ((b.x1 - b.x0) / page.width) * 130)}%`;
