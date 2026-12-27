@@ -272,8 +272,9 @@ main { max-width: 40rem; margin: 0 auto; padding: 0 var(--side, 24px) calc(152px
 h2, h3, h4 { line-height: 1.35; margin: 1.4em 0 .5em; font-weight: var(--wh); }
 #content:not(.pages), .sheet table { font-weight: var(--w); }
 h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4 { font-size: 1.05em; }
-/* 본문의 제목과 소제목은 테마의 제목 색. 제목에 걸린 링크도 같은 색이고 밑줄은 남는다. */
-#content:not(.pages) :is(h2, h3, h4), #content:not(.pages) :is(h2, h3, h4) [data-go] { color: var(--heading); }
+/* 본문(크게 보는 표 포함)의 제목과 소제목은 테마의 제목 색. 제목에 걸린 링크도 같은 색이고 밑줄은 남는다. */
+:is(#content:not(.pages), #zoom.sheet) :is(h2, h3, h4), :is(#content:not(.pages), #zoom.sheet) :is(h2, h3, h4) [data-go] { color: var(--heading); }
+#content:not(.pages) [data-go]:has(> :is(h2, h3, h4)) { text-decoration-color: var(--heading); }
 p { margin: 0 0 .85em; }
 #content:not(.pages) p { margin-bottom: var(--para, 14px); }
 #content .footnotes p { margin-bottom: .3em; }
