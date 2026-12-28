@@ -128,7 +128,7 @@ const BUILD = {
   },
 };
 function entry(f, layout) {
-  const b = opener(f, layout === 'shelf' ? 'book' : 'entry');
+  const b = opener(f, layout === 'shelf' ? 'on-shelf' : 'entry');
   b.append(...BUILD[layout](f));
   if (layout === 'shelf') b.setAttribute('aria-label', `${nameOf(f)}, ${short(f)}`); // 표지만 보인다.
   return b;

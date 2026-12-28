@@ -176,7 +176,8 @@ body:has(> #home:not([hidden]) > #shelves:not([hidden]))::before { content: ''; 
 .board::after { content: ''; position: absolute; left: -6px; right: -6px; bottom: 0; height: 20px; border-top: 3px solid var(--shelf-top); border-bottom: 1px solid var(--shelf-line); background: linear-gradient(var(--shelf-1), var(--shelf-2)); box-shadow: 0 6px 10px color-mix(in srgb, var(--shade) 22%, transparent); }
 .books { position: relative; z-index: 1; display: flex; gap: 20px; padding: 10px 10px 0; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 10px; scrollbar-width: none; }
 .books::-webkit-scrollbar { display: none; }
-.book { display: flex; flex: 0 0 calc((100% - 40px) / 3); flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; scroll-snap-align: start; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* 본문의 #content.book(EPUB)과 겹치지 않는 이름을 쓴다. */
+.on-shelf { display: flex; flex: 0 0 calc((100% - 40px) / 3); flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; scroll-snap-align: start; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stand { display: flex; align-items: flex-end; justify-content: center; width: 100%; aspect-ratio: 2 / 3; }
 /* 왼쪽 아래로 그림자, 책등 쪽에 얇은 음영. */
 .stand .pic { flex: none; border: 0; border-radius: 2px 3px 0 0; box-shadow: -4px 3px 6px color-mix(in srgb, var(--shade) 32%, transparent); }
