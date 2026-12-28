@@ -22,18 +22,19 @@ function progress(f) {
   if (isEpub(f)) return f.pos.percent ?? 0;
   return f.pages ? Math.round((f.pos.page / f.pages) * 100) : null;
 }
-// new(안 읽음) | reading | done. 파일을 열면 첫 자리가 저장되므로, 첫 쪽이나 0%는 안 읽음으로 본다.
+// new(안 읽음) | reading | done. 끝까지 봤으면(pos.end) 다 읽음이다.
+// 파일을 열면 첫 자리가 저장되므로, 끝이 아니면서 첫 쪽이나 0%면 안 읽음으로 본다.
 function state(f) {
-  const percent = progress(f);
-  if (percent == null) return 'new';
-  if (isEpub(f)) return percent <= 0 ? 'new' : percent >= 99 ? 'done' : 'reading';
-  if (f.pos.page >= f.pages) return 'done';
-  return f.pos.page <= 1 ? 'new' : 'reading';
+  if (!f.pos) return 'new';
+  if (f.pos.end || (isEpub(f) ? progress(f) >= 99 : f.pages > 1 && f.pos.page >= f.pages)) return 'done';
+  return (isEpub(f) ? progress(f) <= 0 : f.pos.page <= 1) ? 'new' : 'reading';
 }
-const short = (f) => ({ new: '안 읽음', done: '다 읽음' })[state(f)] ?? `${progress(f)}%`;
+// 화면에 보이는 비율. 모든 곳이 state와 같게 말한다: 읽는 중은 1~99%.
+const percent = (f) => ({ new: 0, done: 100 })[state(f)] ?? Math.min(99, Math.max(1, progress(f) ?? 1));
+const short = (f) => ({ new: '안 읽음', done: '다 읽음' })[state(f)] ?? `${percent(f)}%`;
 function detail(f) {
   const s = state(f);
-  if (isEpub(f) || !f.pages) return s === 'reading' ? `${progress(f)}% 읽음` : short(f);
+  if (isEpub(f) || !f.pages) return s === 'reading' ? `${percent(f)}% 읽음` : short(f);
   return s === 'reading' ? `${f.pages}쪽 중 ${f.pos.page}쪽` : `${f.pages}쪽, ${short(f)}`;
 }
 
@@ -71,6 +72,7 @@ function picture(f, shape) {
   } else if (isEpub(f)) {
     const made = el('span', 'nocover');
     made.append(el('b', null, nameOf(f)), el('small', null, cover.author ?? ''));
+    made.setAttribute('aria-hidden', 'true'); // 이름은 옆의 글이나 단추 이름이 알려준다.
     box.append(made);
   }
   return box;
@@ -121,7 +123,7 @@ const BUILD = {
     cover.style.width = `${Math.min(1, 1.5 / ratio) * 100}%`;
     cover.style.aspectRatio = String(1 / ratio);
     stand.append(cover);
-    if (state(f) === 'reading') front.append(bar(progress(f)));
+    if (state(f) === 'reading') front.append(bar(percent(f)));
     return [stand, front];
   },
 };
@@ -135,6 +137,7 @@ function entry(f, layout) {
 // ── 책장 ──
 const SHELVES = [['reading', '읽는 중'], ['new', '안 읽음'], ['done', '다 읽음']];
 const opened = new Set(); // '전체 보기'로 펼친 선반
+const scrolls = new Map(); // 선반마다 옆으로 넘긴 자리
 function shelf(key, label, books) {
   const section = el('section', 'shelf');
   const head = el('div', 'shelf-head');
@@ -144,18 +147,23 @@ function shelf(key, label, books) {
     const more = el('button', 'link', all ? '접기' : '전체 보기');
     more.type = 'button';
     more.setAttribute('aria-expanded', String(all));
-    more.addEventListener('click', () => {
+    more.setAttribute('aria-label', `${label} ${more.textContent}`);
+    more.addEventListener('click', async () => {
       opened[all ? 'delete' : 'add'](key);
-      render();
+      await render();
+      $('shelves').querySelector(`[data-shelf="${key}"] .link`)?.focus({ preventScroll: true });
     });
     head.append(more);
   }
+  section.dataset.shelf = key;
   section.append(head);
   // 펼치면 세 권마다 선반을 하나 더 놓는다.
   const step = all ? 3 : books.length;
   for (let i = 0; i < books.length; i += step) {
     const board = el('div', 'board'), row = el('div', 'books');
     row.append(...books.slice(i, i + step).map((f) => place(f, (f) => entry(f, 'shelf'))));
+    row.dataset.row = `${key}-${i}`;
+    row.addEventListener('scroll', () => scrolls.set(row.dataset.row, row.scrollLeft), { passive: true });
     board.append(row);
     section.append(board);
   }
@@ -165,8 +173,8 @@ function shelf(key, label, books) {
 // 검색 결과
 function card(f, title) {
   const b = opener(f, 'card');
-  const percent = progress(f);
-  b.append(text(title, el('span', 'meta', `${isEpub(f) ? 'EPUB' : 'PDF'}, ${percent == null ? '아직 안 읽음' : `${percent}% 읽음`}`)));
+  const read = { new: '아직 안 읽음', done: '다 읽음' }[state(f)] ?? `${percent(f)}% 읽음`;
+  b.append(text(title, el('span', 'meta', `${isEpub(f) ? 'EPUB' : 'PDF'}, ${read}`)));
   return b;
 }
 const item = (node) => {
@@ -182,8 +190,13 @@ function resume(f) {
   const box = $('continue');
   box.hidden = !f;
   if (!f) return;
-  const percent = progress(f) ?? 0;
-  box.replaceChildren(picture(f), text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar(percent), el('span', 'meta', `${percent}% 읽음`)));
+  const read = percent(f), pic = picture(f);
+  // 아주 긴 쪽이 카드를 화면만큼 키우지 않게 위에서부터 보인다. 표지는 자르지 않고 줄여 넣는다.
+  if (pictures.get(f.id)?.ratio > 1.6) {
+    pic.style.aspectRatio = String(1 / 1.6);
+    if (isEpub(f)) pic.classList.add('whole');
+  }
+  box.replaceChildren(pic, text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar(read), el('span', 'meta', `${read}% 읽음`)));
   box.onclick = () => act.open(f.id);
 }
 
@@ -233,6 +246,7 @@ export async function render() {
   press('lib-filter', app.libFilter);
   press('pdf-view', app.pdfView);
   $('sort-name').textContent = SORTS[app.libSort][0];
+  $('sort').setAttribute('aria-label', `정렬: ${SORTS[app.libSort][0]}`);
   const shown = files.filter((f) => app.libFilter === 'all' || isEpub(f) === (app.libFilter === 'epub'));
   const layout = app.libFilter !== 'epub' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'covers';
   // 책장에서는 '읽는 중' 선반이 이어 읽기를 대신한다.
@@ -244,6 +258,7 @@ export async function render() {
   $('shelves').hidden = layout !== 'shelf' || !shown.length;
   $('shelves').replaceChildren(...(layout !== 'shelf' ? [] : SHELVES.map(([key, label]) => [key, label, listed.filter((f) => state(f) === key)])
     .filter(([, , books]) => books.length).map((s) => shelf(...s))));
+  for (const row of $('shelves').querySelectorAll('.books')) row.scrollLeft = scrolls.get(row.dataset.row) ?? 0;
   document.documentElement.dataset.shelf = view.theme === 'paper' ? 'paper' : '';
   $('none').hidden = !files.length || shown.length > 0;
   $('none').textContent = `${app.libFilter === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;

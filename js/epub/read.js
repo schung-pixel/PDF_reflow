@@ -108,8 +108,9 @@ export async function openBook(blob) {
     }
   }
 
-  async function parse(n) {
-    const text = await textOf(chapters[n - 1].path) ?? '';
+  const parse = (n) => parseFile(chapters[n - 1].path);
+  async function parseFile(path) {
+    const text = await textOf(path) ?? '';
     let doc = new DOMParser().parseFromString(text, 'application/xhtml+xml');
     // XML로 읽히지 않는 책은 HTML로 읽는다.
     if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(text, 'text/html');
@@ -306,23 +307,32 @@ export async function openBook(blob) {
     return { nodes, images: context.images };
   }
 
-  // 서재에 보이는 표지 그림. 책이 정해 둔 것이 없으면 첫 장의 그림 하나, 그것도 없으면 null.
+  // 서재에 보이는 표지 그림. 책이 정해 둔 것, 이름이 표지인 것, 첫 장의 그림 하나 순서로 찾고 없으면 null.
   async function cover() {
-    const usable = (i) => (i && i.type.startsWith('image/') && zip.has(i.path) ? i : null);
-    const meta = all(opf, 'meta').find((m) => m.getAttribute('name') === 'cover')?.getAttribute('content');
-    let found = usable([...items.values()].find((i) => i.props.includes('cover-image'))) ?? usable(items.get(meta))
-      ?? [...items].find(([id, i]) => /cover/i.test(`${id} ${i.path.split('/').pop()}`) && usable(i))?.[1];
-    if (!found) {
-      const body = await parse(1);
+    const usable = (path) => (path && zip.has(path) && types.get(path)?.startsWith('image/') ? path : null);
+    // 그 화면에 그린 그림들과 글의 길이
+    const drawnIn = async (path) => {
+      const body = await parseFile(path);
       const drawn = [...all(body, 'img'), ...all(body, 'image')];
-      if (drawn.length === 1 && body.textContent.trim().length < 100) {
-        const href = drawn[0].getAttribute('src') ?? drawn[0].getAttribute('href') ?? drawn[0].getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        const to = resolve(chapters[0].path, href);
-        if (to) found = usable({ path: to.path, type: types.get(to.path) ?? '' });
-      }
+      const href = drawn[0] && (drawn[0].getAttribute('src') ?? drawn[0].getAttribute('href') ?? drawn[0].getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+      return { first: usable(resolve(path, href)?.path), count: drawn.length, length: body.textContent.trim().length };
+    };
+    const meta = all(opf, 'meta').find((m) => m.getAttribute('name') === 'cover')?.getAttribute('content');
+    let path = usable([...items.values()].find((i) => i.props.includes('cover-image'))?.path) ?? usable(items.get(meta)?.path);
+    if (!path) { // EPUB 2의 guide는 표지 그림이나 표지 화면을 가리킨다.
+      const href = all(opf, 'reference').find((r) => r.getAttribute('type') === 'cover')?.getAttribute('href');
+      const to = resolve(rootPath, href)?.path;
+      if (to) path = usable(to) ?? (zip.has(to) ? (await drawnIn(to)).first : null);
     }
-    if (!found || zip.size(found.path) > MAX_IMAGE_BYTES / 4) return null;
-    return new Blob([await zip.bytes(found.path)], { type: found.type });
+    // 낱말 cover가 든 이름. discovery나 뒤표지는 아니다.
+    path ??= [...items].map(([id, i]) => [`${id} ${i.path.split('/').pop()}`, i.path])
+      .find(([name, at]) => /(^|[^a-z])(front|book)?cover(image|img|page|art)?(?![a-z])/i.test(name) && !/back|rear/i.test(name) && usable(at))?.[1];
+    if (!path) {
+      const first = await drawnIn(chapters[0].path);
+      if (first.count === 1 && first.length < 100) path = first.first;
+    }
+    if (!path || zip.size(path) > MAX_IMAGE_BYTES / 4) return null;
+    return new Blob([await zip.bytes(path)], { type: types.get(path) });
   }
 
   const texts = new Map();

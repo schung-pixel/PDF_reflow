@@ -188,6 +188,12 @@ function fail(e) {
 
 // ── 읽던 위치 ──
 let timer = 0;
+// 마지막 쪽(장)의 끝이 화면에 들어왔으면 다 읽은 것이다. 긴 마지막 쪽이나 화면보다 짧은 문서는 쪽 번호로는 알 수 없다.
+function atEnd() {
+  const last = open?.reader && reading() ? open.reader.section(open.file.pages) : null;
+  // 아직 그리지 않은 쪽은 자리만 잡혀 있어 재지 않는다.
+  return !!last?.childElementCount && !last.style.minHeight && last.getBoundingClientRect().bottom <= window.innerHeight + 1;
+}
 function showPageNumber() {
   if (!open?.reader || !reading()) return;
   const pos = open.reader.anchor();
@@ -195,10 +201,15 @@ function showPageNumber() {
     const r = open.reader.section(pos.page).getBoundingClientRect();
     pos.percent = open.book.percent(pos.page, Math.min(1, Math.max(0, (top() - r.top) / Math.max(1, r.height - window.innerHeight + top()))));
   }
+  if (atEnd()) {
+    pos.end = true;
+    if (open.book) pos.percent = 100;
+  }
   open.file.pos = pos;
   paintPosition();
   clearTimeout(timer);
-  timer = setTimeout(savePosition, 400);
+  // 마지막 쪽이 늦게 그려질 수 있어 저장할 때 한 번 더 본다.
+  timer = setTimeout(() => (!moving && !open?.file.pos?.end && atEnd() ? showPageNumber() : savePosition()), 400);
 }
 const pageLabel = (n) => (open.book ? `${n}%` : `${open.reader?.original ? '' : '원본 '}${n}쪽`);
 function paintPosition() {

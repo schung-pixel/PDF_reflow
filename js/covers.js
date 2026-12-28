@@ -51,11 +51,14 @@ async function fromPdf(blob) {
   try {
     const page = await (await task.promise).getPage(1);
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(WIDTH / base.width, MAX_HEIGHT / base.height) });
-    const canvas = canvasOf(viewport.width, viewport.height);
+    const viewport = page.getViewport({ scale: WIDTH / base.width });
+    // 아주 긴 쪽은 너비를 줄이지 않고 위쪽만 그린다.
+    const canvas = canvasOf(viewport.width, Math.min(viewport.height, MAX_HEIGHT));
     await page.render({ canvas, viewport, intent: 'print' }).promise;
-    const band = titleBand((await page.getTextContent()).items, base);
-    return { image: await jpeg(canvas), ratio: base.height / base.width, band };
+    const drawn = canvas.height / viewport.height; // 쪽에서 그린 만큼
+    const found = titleBand((await page.getTextContent()).items, base);
+    const band = found && found.bottom <= drawn ? { top: found.top / drawn, bottom: found.bottom / drawn } : null;
+    return { image: await jpeg(canvas), ratio: canvas.height / canvas.width, band };
   } finally {
     await task.destroy();
   }
@@ -72,7 +75,7 @@ async function picture(source) {
     const width = Math.min(WIDTH, img.naturalWidth, MAX_HEIGHT / ratio);
     const canvas = canvasOf(width, width * ratio);
     const g = canvas.getContext('2d');
-    g.fillStyle = '#FFFFFF'; // 투명한 표지
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--paper'); // 투명한 표지
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
     return { image: await jpeg(canvas), ratio };
