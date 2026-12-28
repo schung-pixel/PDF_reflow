@@ -31,6 +31,19 @@ const resize = new ResizeObserver((entries) => {
   }
 });
 
+// 글자층 만들기는 화면을 오래 붙잡는다. 리플로우를 준비하는 동안에는 미루고, 버린 쪽에는 만들지 않는다.
+let gate = null, openGate = null;
+export function holdText(on) {
+  if (on) gate ??= new Promise((resolve) => { openGate = resolve; });
+  else {
+    openGate?.();
+    gate = openGate = null;
+  }
+}
+export function dropPapers(nodes) {
+  for (const node of nodes) for (const paper of node.matches?.('.paper') ? [node] : node.querySelectorAll?.('.paper') ?? []) paper.dropped = true;
+}
+
 // 글자층을 채운다. 인식해 둔 스캔 쪽은 인식한 글자를 쓴다.
 // 쪽마다 안 보이는 글 조각. 그리기 명령을 다 읽어야 해서 한 번 구하면 기억해 둔다.
 const unseenByDoc = new WeakMap();
@@ -56,6 +69,8 @@ async function fillText(pdf, num, paper, visibleOnly) {
       }
     }
     source ??= await page.getTextContent();
+    if (!visibleOnly) await gate; // visibleOnly는 리플로우가 자리를 재려고 부르는 것이라 미루지 않는다.
+    if (paper.dropped) return;
     text.replaceChildren();
     // 고른 글을 복사할 때 빈칸이 빠지지 않게 바꿔 놓는다.
     await new pdfjs.TextLayer({ textContentSource: readableContent(source), container: text, viewport: paper.viewport }).render();

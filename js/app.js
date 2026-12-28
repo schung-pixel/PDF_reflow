@@ -156,6 +156,7 @@ async function openFile(id) {
 async function showReader(pos, original) {
   const current = open, mine = ++shows;
   const stale = () => mine !== shows || open !== current;
+  current.reader?.hold(false);
   screen(true);
   const book = current.book;
   $('title-name').textContent = titleOf(current);
@@ -167,6 +168,7 @@ async function showReader(pos, original) {
   // 리플로우는 문서 분석이 필요하다. 원본은 분석 없이 바로 보여준다.
   if (!original && !book) {
     if (!current.prepared) toast('리플로우를 준비하는 중…', 0);
+    current.reader?.hold(true); // 곧 버릴 원본을 더 그리지 않는다. 폰에서는 글자층만으로도 몇 초가 걸린다.
     try {
       await (current.ready ??= current.doc.prepare());
       current.prepared = true;
@@ -174,6 +176,7 @@ async function showReader(pos, original) {
     } catch (e) {
       current.ready = null;
       if (stale()) return;
+      current.reader?.hold(false);
       // 원본은 볼 수 있으므로 파일을 닫지 않는다.
       console.error(e);
       if (!current.reader) await showReader(pos, true);

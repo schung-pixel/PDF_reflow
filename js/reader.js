@@ -1,6 +1,7 @@
 // 읽기 화면. 보고 있는 쪽 주변만 처리하고, 멀어진 쪽은 높이만 남기고 비운다.
 import { renderBlocks, renderOriginal, foldTables } from './render.js';
 import { balance } from './justify.js';
+import { holdText, dropPapers } from './page.js';
 
 const KEEP = 12; // 화면에 채워 두는 쪽 수
 const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
@@ -14,7 +15,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
   const filled = new Map(); // 쪽 번호 → 그림 주소
   const wanted = new Set();
   const sections = [];
-  let dead = false, chain = Promise.resolve(), pumping = false, current = 1;
+  let dead = false, held = false, chain = Promise.resolve(), pumping = false, current = 1;
 
   const height = original ? root.clientWidth * (first.height / first.width) : window.innerHeight * 1.2;
   root.replaceChildren();
@@ -43,7 +44,10 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       note.textContent = `${n}${book ? '장' : '쪽'}을 처리하지 못했습니다.`;
       nodes = [note];
     }
-    if (dead) return urls.forEach((u) => URL.revokeObjectURL(u));
+    if (dead) {
+      dropPapers(nodes);
+      return urls.forEach((u) => URL.revokeObjectURL(u));
+    }
     // 위쪽 쪽이 채워지며 높이가 바뀌어도 읽던 줄은 그 자리에 있게 한다.
     const before = section.getBoundingClientRect();
     const above = before.top < top() && before.bottom < top() + window.innerHeight * 0.5;
@@ -65,6 +69,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       const section = sections[n - 1];
       section.style.minHeight = `${section.offsetHeight}px`;
       section.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; });
+      dropPapers([section]);
       section.replaceChildren();
       filled.get(n).forEach((u) => URL.revokeObjectURL(u));
       filled.delete(n);
@@ -76,7 +81,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     pumping = true;
     for (;;) {
       const next = [...wanted].filter((n) => !filled.has(n)).sort((a, b) => Math.abs(a - current) - Math.abs(b - current))[0];
-      if (dead || !next) break;
+      if (dead || held || !next) break;
       await run(() => load(next));
     }
     pumping = false;
@@ -136,6 +141,13 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     // 그 쪽을 채우고 맨 위로 옮긴다.
     show: (n) => goTo({ page: n, i: 0, f: 0, at: 0, original }),
     goTo,
+    // 곧 다른 화면으로 바꿀 것이면 더 그리지 않는다. 그만두면 이어서 그린다.
+    hold(on) {
+      if (held === on) return;
+      held = on;
+      holdText(on);
+      if (!on) pump();
+    },
     // 채워 둔 한 쪽을 다시 만든다(뒤늦게 글자를 읽었을 때).
     redraw: (n) => {
       if (!filled.has(n)) return;
@@ -154,6 +166,9 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       dead = true;
       observer.disconnect();
       filled.forEach((urls) => urls.forEach((u) => URL.revokeObjectURL(u)));
+      dropPapers([root]);
+      if (held) holdText(false);
+      held = false;
       root.replaceChildren();
       return chain;
     },
