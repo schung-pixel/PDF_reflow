@@ -44,7 +44,11 @@ export async function searchText(count, textOf, query, onPage, cancelled) {
     const found = [];
     for (let i = flat.indexOf(want), nth = 0; i >= 0; i = flat.indexOf(want, i + want.length), nth++) {
       const from = at[i], to = at[i + want.length - 1] + 1;
-      found.push({ page: num, nth, before: text.slice(Math.max(0, from - 20), from), hit: text.slice(from, to), after: text.slice(to, to + 30) });
+      // 두 칸을 쓰는 글자(𝑥, 그림 문자)를 반으로 자르지 않는다.
+      let start = Math.max(0, from - 20), end = to + 30;
+      if (/[\udc00-\udfff]/.test(text.charAt(start))) start--;
+      if (/[\ud800-\udbff]/.test(text.charAt(end - 1))) end++;
+      found.push({ page: num, nth, before: text.slice(start, from), hit: text.slice(from, to), after: text.slice(to, end) });
     }
     onPage(num, found);
   }
@@ -92,8 +96,11 @@ function mend(result, flow) {
   for (let k = from; k > 0 && b.chars[best + k - from - 1] === a.chars[k - 1]; k--) look(k);
   for (let k = from + 1; k < a.chars.length && b.chars[best + k - from] === a.chars[k]; k++) look(k);
   let k = 0;
-  const cut = (text) => text.replace(/(\s*)(\S)/g, (all, space, c) => (joined.has(k++) ? c : space + c));
-  return { before: cut(result.before), hit: cut(result.hit), after: cut(result.after) };
+  // u: flat()처럼 글자 하나를 하나로 센다(𝑥나 그림 문자).
+  const cut = (text) => text.replace(/(\s*)(\S)/gu, (all, space, c) => (joined.has(k++) ? c : space + c));
+  const before = cut(result.before);
+  // 찾은 말 바로 앞의 빈칸은 before 끝에 있다.
+  return { before: joined.has(from) ? before.trimEnd() : before, hit: cut(result.hit), after: cut(result.after) };
 }
 export async function preview(doc, result) {
   // 앞 쪽에서 시작해 이 쪽으로 넘어온 문단은 앞 쪽의 글에 있다.

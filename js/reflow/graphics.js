@@ -194,7 +194,15 @@ export function findFigures(page, tables) {
     // 가로줄로 나뉜 낮은 칸 안에 머무는 선은 그 칸의 내용(작은 추세선)이다.
     const rules = [t.y0, t.y1, ...across.filter((s) => s.b - s.a > w * 0.5 && inside(t, [(s.a + s.b) / 2, s.p])).map((s) => s.p)].sort((a, b) => a - b);
     const boxedIn = (p) => rules.some((y, i) => i && p.y0 >= rules[i - 1] - 2 && p.y1 <= y + 2 && y - rules[i - 1] < h * 0.5);
-    if (big.every(boxedIn)) return false;
+    // 머리 칸과 이름 칸을 낀 한 칸 안의 선은 그 칸의 내용이다. 머리행과 값 한 행뿐인 표도 여기에 든다.
+    const has = (x0, x1, y0, y1) => page.items.some((it) => it.str.trim() && inside({ x0, x1, y0, y1 }, itemCenter(it)));
+    const inCell = (p) => {
+      if (!t.xs) return false;
+      const c = t.xs.findIndex((x, i) => i && p.x0 >= t.xs[i - 1] - 2 && p.x1 <= x + 2) - 1;
+      const r = t.ys.findIndex((y, i) => i && p.y0 >= t.ys[i - 1] - 2 && p.y1 <= y + 2) - 1;
+      return c > 0 && r > 0 && has(t.xs[0], t.xs[1], t.ys[r], t.ys[r + 1]) && has(t.xs[c], t.xs[c + 1], t.ys[0], t.ys[1]);
+    };
+    if (big.every((p) => boxedIn(p) || inCell(p))) return false;
     // 폭의 절반을 넘게 채운 글줄이 여럿이면 그래프가 아니라 본문을 감싼 선이다.
     const rows = new Map();
     for (const it of page.items) {
@@ -206,6 +214,20 @@ export function findFigures(page, tables) {
   };
   const diagrams = tables.filter((t) => plotted(t) || (curves(t) >= 12 && !readable(t)));
   for (const t of diagrams) tables.splice(tables.indexOf(t), 1);
+  // 가로줄 사이에 본문과 그래프가 함께 들면, 그래프 위의 본문(문장이 끝나는 줄까지)은 그림에서 뺀다.
+  for (const t of diagrams) {
+    if (!t.hRulesOnly) continue;
+    const top = Math.min(...traces.filter((p) => inside(t, [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2], 2)).map((p) => p.y0));
+    const rows = new Map();
+    for (const it of page.items.filter((i) => i.str.trim() && i.y < top && inside(t, itemCenter(i)))) {
+      const k = Math.round(it.y / 3);
+      rows.set(k, [...(rows.get(k) ?? []), it]);
+    }
+    const lines = [...rows.values()].map((r) => r.sort((a, b) => a.x - b.x));
+    if (!lines.some((r) => r.reduce((n, i) => n + i.w, 0) > (t.x1 - t.x0) * 0.5)) continue;
+    const ends = lines.filter((r) => /[.!?。]["'”’)]?\s*$/.test(r.map((i) => i.str).join(''))).map((r) => r[0].y);
+    if (ends.length) t.y0 = Math.max(...ends) + 3;
+  }
   boxes = cluster([...boxes, ...diagrams], 10).map((g) => g.box);
   // 그림과 맞닿은 표 모양 조각은 같은 도식의 일부다.
   for (const b of boxes) {

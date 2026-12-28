@@ -235,6 +235,9 @@ function findGutter(chunks, width) {
 function keepCaptions(sorted, boxes) {
   const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1;
   const narrow = sorted.filter((e) => e.type !== 'line' && !e.span);
+  const texts = sorted.filter((e) => e.type === 'line' && !e.span);
+  const column = Math.max(0, ...texts.map((l) => l.x1 - l.x0)); // 단의 글줄 너비
+  const lifted = [];
   for (const cap of sorted) {
     if (cap.type !== 'line' || !TITLED.test(plain(cap.runs))) continue;
     // 한 단의 그림이나 표에 바로 붙은 설명은 그쪽 것이다.
@@ -244,17 +247,32 @@ function keepCaptions(sorted, boxes) {
     const chain = [cap];
     for (const e of sorted) {
       const last = chain.at(-1);
-      if (e.type === 'line' && chain.length < 5 && e.y > last.y && e.y - last.y < cap.size * 1.6 && Math.abs(e.size - cap.size) < cap.size * 0.05 &&
-        Math.abs(e.x0 - cap.x0) < cap.size * 2 && !TITLED.test(plain(e.runs))) chain.push(e);
+      // 단을 거의 채운 줄만 다음 줄로 이어진다. 짧게 끝난 설명 아래의 줄은 본문이다.
+      if (e.type === 'line' && chain.length < 5 && last.x1 - last.x0 > column * 0.75 && e.y > last.y && e.y - last.y < cap.size * 1.6 &&
+        Math.abs(e.size - cap.size) < cap.size * 0.05 && Math.abs(e.x0 - cap.x0) < cap.size * 2 && !TITLED.test(plain(e.runs))) chain.push(e);
     }
+    // 다른 단의 글이 같은 높이에 있으면 여러 줄을 옮길 수 없다. 옮기면 두 단의 글이 한 줄씩 섞인다.
+    const others = texts.filter((o) => !chain.includes(o));
+    const beside = chain.some((e) => others.some((o) => Math.abs(o.y - e.y) < e.size * 0.9));
     for (const box of boxes) {
       if (!overlaps(box, cap)) continue;
       const fits = chain.filter((e) => e.y <= box.y0 + cap.size * 0.5);
       const above = fits.length && box.y0 - fits.at(-1).y < cap.size * 3 && box.y0 - cap.y > -cap.size * 0.5;
       const below = cap.y0 - box.y1;
-      if (above) for (const e of fits) e.span = true;
-      else if (below > -cap.size * 0.5 && below < cap.size * 2.5) for (const e of chain) e.span = true;
+      if (above) {
+        // 설명과 표 사이에 다른 단의 글이 있으면 그대로 둔다.
+        if (!others.some((o) => o.y > cap.y - cap.size * 0.9 && o.y0 < box.y0)) for (const e of fits) e.span = true;
+      } else if (below > -cap.size * 0.5 && below < cap.size * 2.5 && (chain.length === 1 || !beside)) {
+        for (const e of chain) e.span = true;
+        if (beside) lifted.push(cap);
+      }
     }
+  }
+  // 한 줄 설명은 같은 높이의 다른 단 첫 줄보다 먼저 읽는다.
+  for (const cap of lifted) {
+    sorted.splice(sorted.indexOf(cap), 1);
+    const at = sorted.findIndex((o) => o.type === 'line' && o.y > cap.y - cap.size * 0.9);
+    sorted.splice(at < 0 ? sorted.length : at, 0, cap);
   }
 }
 
@@ -478,7 +496,13 @@ function paragraphs(list, page, ctx, notes) {
       // 번호 목록의 굵은 말머리는 그대로 둔다: 본문보다 크거나, 아래 번호가 있거나, 위를 띄우고 들여쓰지 않은 것만 제목이다.
       const titled = () => para.size >= ctx.bodySize * 1.05 || SUBNUMBERED.test(text) || SUBNUMBERED.test(plain(para.runs).trim()) ||
         para.gap > pitch * 1.5 && e.x0 < para.x0 + e.size * 0.5;
-      fresh ||= para.allBold && para.lines <= 2 && right - prev.x1 > prev.size * 3 &&
+      // 다음 줄의 첫 낱말(긴 주소 등)이 남은 자리에 안 들어가 넘어온 것은 제목의 끝이 아니다.
+      const wrapped = () => {
+        const first = e.items.find((i) => i.str.trim());
+        const text = first.str.trim();
+        return first.w * text.split(/\s+/)[0].length / text.length > right - prev.x1 - prev.size * 0.3;
+      };
+      fresh ||= para.allBold && para.lines <= 2 && right - prev.x1 > prev.size * 3 && !wrapped() &&
         NUMBERED.test(plain(para.runs).trim()) && (!e.allBold || SUBNUMBERED.test(text)) && titled();
     }
     if (fresh) {
