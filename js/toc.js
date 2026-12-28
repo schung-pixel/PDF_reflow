@@ -1,6 +1,8 @@
 // 목차 시트: 목차, 쪽 미리보기, 책갈피(PDF) 또는 목차, 책갈피, 하이라이트(EPUB). 탭은 시트 맨 아래.
 import { $, el, sheet } from './ui.js';
 import { KINDS, notes as allNotes } from './notes.js';
+import { ReflowDocument } from './reflow/document.js';
+import { unmark } from './split.js';
 
 let ctx; // { open(), jump(page), chapter(chapter, anchor), bookmark(b), add(), remove(b), note(n) }
 let tab = 'toc';
@@ -53,6 +55,71 @@ async function outline(pdf) {
   return outlines.get(pdf);
 }
 
+// 목차가 없는 PDF는 본문의 제목으로 만든다. 읽던 화면에 영향이 없게 따로 분석한다.
+const made = new WeakMap(); // pdf → { items, page, done, paint }
+async function headings(pdf, pdfjs, job, stopped) {
+  const doc = new ReflowDocument(pdf, pdfjs);
+  await doc.prepare();
+  const found = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    if (stopped()) return false;
+    // 스캔한 쪽은 건너뛴다. 여기서 글자 인식을 시작하지 않는다.
+    if (!(await doc.raw(n, false)).scan) {
+      for (const b of await doc.page(n)) {
+        if (b.type !== 'heading') continue;
+        const title = unmark(b.runs.map((r) => r.text).join('')).replace(/\s+/g, ' ').trim();
+        if (title.length > 1 && !/^[\d\s.,()%/-]+$/.test(title)) found.push({ title, page: n, level: b.level });
+      }
+    }
+    const top = Math.min(...found.map((f) => f.level));
+    job.items = found.map((f) => ({ title: f.title, page: f.page, depth: f.level - top }));
+    job.page = n;
+    job.paint();
+  }
+  return true;
+}
+function generated(current, at) {
+  const pdf = current.doc.pdf;
+  const box = el('div'), status = el('p', 'hint'), holder = el('div');
+  status.setAttribute('role', 'status');
+  box.append(status, holder);
+  let job = made.get(pdf);
+  const fresh = !job;
+  if (fresh) made.set(pdf, job = { items: [], page: 0, done: false, paint() {} });
+  let shown = -1;
+  job.paint = () => {
+    status.textContent = !job.done ? `본문의 제목으로 목차를 만드는 중… (${job.page}/${pdf.numPages}쪽)`
+      : job.items.length ? '본문의 제목으로 만든 목차입니다.' : '이 PDF에는 목차가 없고, 본문에서 제목도 찾지 못했습니다.';
+    if (job.items.length === shown) return;
+    shown = job.items.length;
+    const here = job.items.findLastIndex((t) => t.page <= at);
+    holder.replaceChildren(...(shown ? [list('rows', job.items.map((t, i) => row(t.title, t.page, () => { $('toc').close(); ctx.jump(t.page); }, { depth: t.depth, current: i === here })))] : []));
+  };
+  job.paint();
+  if (fresh) {
+    const stopped = () => ctx.open() !== current;
+    headings(pdf, ctx.pdfjs, job, stopped).then((whole) => {
+      if (!whole) return made.delete(pdf);
+      job.done = true;
+      job.paint();
+      ctx.sections(current, job.items.map((t) => ({ title: t.title, at: t.page })));
+    }).catch((e) => {
+      made.delete(pdf);
+      if (stopped()) return;
+      console.error(e);
+      status.textContent = '목차를 만들지 못했습니다.';
+    });
+  }
+  return box;
+}
+
+// 읽는 화면에 장 이름을 보이는 데 쓴다. at은 쪽(PDF)이나 장(EPUB) 번호.
+export async function sections(current) {
+  if (current.book) return current.book.toc.map((t) => ({ title: t.title, at: t.chapter, anchor: t.anchor }));
+  const own = await outline(current.doc.pdf);
+  return (own.length ? own : made.get(current.doc.pdf)?.items ?? []).map((t) => ({ title: t.title, at: t.page }));
+}
+
 async function contents(current) {
   const at = current.file.pos?.page ?? 1;
   if (current.book) {
@@ -62,8 +129,9 @@ async function contents(current) {
       () => { $('toc').close(); ctx.chapter(t.chapter, t.anchor); }, { depth: t.depth, current: i === here })), '이 책에는 목차가 없습니다.');
   }
   const items = await outline(current.doc.pdf);
+  if (!items.length) return generated(current, at);
   const here = items.findLastIndex((t) => t.page <= at);
-  return list('rows', items.map((t, i) => row(t.title, t.page, () => { $('toc').close(); ctx.jump(t.page); }, { depth: t.depth, current: i === here })), '이 PDF에는 목차가 없습니다.');
+  return list('rows', items.map((t, i) => row(t.title, t.page, () => { $('toc').close(); ctx.jump(t.page); }, { depth: t.depth, current: i === here })));
 }
 
 // 쪽 미리보기: 보이는 쪽만 그리고, 멀어지면 비운다.
@@ -122,6 +190,15 @@ function bookmarks(current) {
     remove.setAttribute('aria-label', '책갈피 삭제');
     remove.addEventListener('click', () => { ctx.remove(b); render(); });
     li.append(remove);
+    // 원본 화면에서 남긴 책갈피는 그 쪽의 소제목이나 첫 줄을 찾아 보인다.
+    if (!b.text && !current.book) {
+      ctx.lead(b.page).then((text) => {
+        if (!text) return;
+        const button = li.firstChild;
+        button.querySelector('.label').textContent = text;
+        button.append(el('span', 'side', where(b)));
+      }).catch((e) => console.error(e));
+    }
     return li;
   });
   const box = el('div');
@@ -134,7 +211,9 @@ export function noteRow(n, where, onClick) {
   const li = el('li'), b = el('button');
   b.type = 'button';
   const quote = el('span', 'quote');
-  quote.append(el('mark', null, n.text || n.comment || '(내용 없음)'));
+  const mark = el('mark', null, n.text || n.comment || '(내용 없음)');
+  if (n.color) mark.dataset.color = n.color;
+  quote.append(mark);
   b.append(quote);
   if (n.comment && n.text) b.append(el('span', 'memo', `메모: ${n.comment}`));
   b.append(el('small', null, `${where} ${KINDS[n.kind]}`));

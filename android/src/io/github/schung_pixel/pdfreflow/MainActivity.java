@@ -13,8 +13,10 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -56,6 +58,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private OutputStream writing;
     private File exportFile;
+    private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 화면 밝기에 쓴다.
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -143,7 +146,8 @@ public class MainActivity extends Activity {
     }
 
     static String mime(String name) {
-        return name.toLowerCase().endsWith(".epub") ? "application/epub+zip" : "application/pdf";
+        String lower = name.toLowerCase();
+        return lower.endsWith(".txt") ? "text/plain" : lower.endsWith(".epub") ? "application/epub+zip" : "application/pdf";
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {
@@ -164,6 +168,19 @@ public class MainActivity extends Activity {
         WindowInsetsController c = getWindow().getInsetsController();
         int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
+    }
+
+    // 볼륨키로 밝기 조절: 웹앱이 켜 둔 동안에만 가로챈다. 길게 누르면 반복해서 온다.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (volumeKeys && (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                web.evaluateJavascript("window.pdfVolume?.(" + (key == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1) + ")", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
@@ -290,6 +307,27 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
+        }
+
+        // 이 앱 화면의 밝기(0~1). 음수면 폰 설정을 따른다. 폰의 설정값은 바꾸지 않아 권한이 필요 없다.
+        @JavascriptInterface
+        public void brightness(double value) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                p.screenBrightness = value < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : (float) Math.min(1, value);
+                getWindow().setAttributes(p);
+            });
+        }
+
+        // 지금 폰에 설정된 밝기(0~1). 앱에서 처음 조절할 때 출발점으로 쓴다.
+        @JavascriptInterface
+        public double systemBrightness() {
+            return Math.min(1, Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255.0);
+        }
+
+        @JavascriptInterface
+        public void volumeKeys(boolean on) {
+            volumeKeys = on;
         }
 
         @JavascriptInterface

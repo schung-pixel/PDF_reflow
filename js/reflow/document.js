@@ -95,7 +95,7 @@ export class ReflowDocument {
       result = await ocr.read(this.pdf, num);
     } catch (e) {
       // 다음에 다시 해볼 수 있게 저장하지 않는다.
-      return { ...data, failed: true };
+      return { ...data, failed: e.message === 'cancelled' ? 'declined' : true };
     }
     const size = this.bodySize ?? 10;
     const read = {
@@ -184,7 +184,7 @@ export class ReflowDocument {
 
   async blocks(num) {
     const page = await this.raw(num);
-    if (page.failed) return [{ type: 'original', reason: '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
+    if (page.failed) return [{ type: 'original', reason: page.failed === 'declined' ? '글자를 읽지 않은 쪽' : '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
     const hidden = this.showMargins ? new Set() : this.#hidden(page, await this.#nearby(num));
     return layoutPage(page, {
       bodySize: this.bodySize,

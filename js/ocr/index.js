@@ -11,6 +11,39 @@ const listeners = { progress: () => {}, result: [] };
 export const onProgress = (fn) => { listeners.progress = fn; };
 export const onResult = (fn) => { listeners.result.push(fn); };
 
+// ── 시작 전 확인 ──
+let ask = async () => true; // 앱이 정한다.
+export const onAsk = (fn) => { ask = fn; };
+const answers = new WeakMap(); // pdf → 약속(참/거짓)
+const YES = 'ocr-ok'; // 읽어도 된다고 한 문서. 다시 열 때는 묻지 않는다.
+const agreed = () => {
+  try { return JSON.parse(localStorage.getItem(YES)) ?? []; } catch (e) { console.error(e); return []; }
+};
+const note = (pdf, yes) => {
+  const id = pdf.fingerprints[0];
+  localStorage.setItem(YES, JSON.stringify([...(yes ? [id] : []), ...agreed().filter((x) => x !== id)].slice(0, 100)));
+};
+// 메뉴에서 직접 고른 것은 다시 묻지 않는다.
+export function permit(pdf) {
+  note(pdf, true);
+  answers.set(pdf, Promise.resolve(true));
+}
+function allowed(pdf) {
+  if (!answers.has(pdf)) {
+    answers.set(pdf, agreed().includes(pdf.fingerprints[0]) ? Promise.resolve(true) : ask().then((yes) => {
+      if (yes === null) answers.delete(pdf); // 묻지 못했다. 다음에 다시 묻는다.
+      else if (yes) note(pdf, true);
+      return !!yes;
+    }));
+  }
+  return answers.get(pdf);
+}
+
+// 읽지 않기로 한 문서라도 글이 꼭 필요한 일(EPUB 저장)을 시키면 다시 묻는다.
+export function reask(pdf) {
+  if (!agreed().includes(pdf.fingerprints[0])) answers.delete(pdf);
+}
+
 // ── 저장 ──
 let opening;
 const db = () => (opening ??= new Promise((resolve, reject) => {
@@ -98,6 +131,7 @@ function runPaddle(image, kind) {
   });
 }
 
+let reading = null; // 테서랙트가 읽고 있는 일
 async function runTesseract(canvas) {
   tess ??= (async () => {
     const { default: Tesseract } = await import('../../vendor/ocr/tesseract/tesseract.esm.min.js');
@@ -110,7 +144,9 @@ async function runTesseract(canvas) {
       }).then(resolve, reject);
     });
   })().catch((e) => { tess = null; throw e; });
-  const { data } = await (await tess).recognize(canvas, {}, { blocks: true, text: false });
+  const job = (await tess).recognize(canvas, {}, { blocks: true, text: false });
+  reading = job.catch(() => {});
+  const { data } = await job;
   return (data.blocks ?? []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines)
     .map((l) => ({ text: l.text, ...l.bbox }));
 }
@@ -120,7 +156,11 @@ function stop() {
   paddle?.terminate();
   paddle = null;
   waiting.clear();
-  tess?.then((w) => w.terminate()).catch(() => {});
+  // 읽는 도중에 내리면 라이브러리가 오류를 낸다. 그 쪽을 다 읽은 뒤에 내린다.
+  tess?.then(async (w) => {
+    await reading;
+    await w.terminate();
+  }).catch(() => {});
   tess = null;
 }
 
@@ -170,7 +210,7 @@ export function inOrder(items, width) {
   return out;
 }
 
-async function recognize(pdf, num) {
+async function recognize(pdf, num, alive) {
   const page = await pdf.getPage(num);
   const base = page.getViewport({ scale: 1 });
   const scale = 2300 / Math.max(base.width, base.height);
@@ -179,6 +219,7 @@ async function recognize(pdf, num) {
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
   await page.render({ canvas, viewport, intent: 'print' }).promise;
+  alive(); // 그만둔 뒤에 인식기를 다시 띄우지 않는다.
 
   const [boxes, lines] = await Promise.all([createImageBitmap(canvas).then(runPaddle), runTesseract(canvas)]);
 
@@ -201,6 +242,7 @@ async function recognize(pdf, num) {
   });
   // 표는 칸 구조를 알아낸다. 알아내지 못하면 그림으로 남는다.
   for (const region of regions.filter((r) => r.kind === 'table')) {
+    alive();
     try {
       const x = region.x0 * scale, y = region.y0 * scale;
       const found = await runPaddle(await createImageBitmap(canvas, x, y, (region.x1 - region.x0) * scale, (region.y1 - region.y0) * scale), 'table');
@@ -227,6 +269,7 @@ async function recognize(pdf, num) {
 const jobs = new Map(); // 열쇠 → 작업
 const closed = new WeakSet(); // 닫은 문서
 let working = false;
+let current = null; // 지금 읽는 작업
 
 async function pump() {
   if (working) return;
@@ -235,20 +278,25 @@ async function pump() {
   while (jobs.size) {
     const job = [...jobs.values()].sort((a, b) => b.priority - a.priority)[0];
     listeners.progress({ page: job.num });
+    current = job;
+    let halted = false;
+    const stopped = new Promise((_, reject) => { job.abort = () => { halted = true; reject(new Error('cancelled')); }; });
+    const alive = () => { if (halted) throw new Error('cancelled'); };
     try {
-      const result = await recognize(job.pdf, job.num);
+      const result = await Promise.race([recognize(job.pdf, job.num, alive), stopped]);
       // 그사이 닫았거나 지운 파일의 글은 남기지 않는다.
       if (!closed.has(job.pdf)) await store('readwrite', (s) => s.put(result, job.key)).catch(console.error);
       job.resolve(result);
       listeners.result.forEach((fn) => fn(job.pdf, job.num));
     } catch (e) {
-      if (!closed.has(job.pdf)) console.error(e);
+      if (!closed.has(job.pdf) && !halted) console.error(e);
       stop();
       job.reject(e);
     }
     // 같은 열쇠로 새 작업이 들어왔으면 남겨 둔다.
     if (jobs.get(job.key) === job) jobs.delete(job.key);
   }
+  current = null;
   listeners.progress(null);
   working = false;
   rest = setTimeout(stop, 60000);
@@ -257,7 +305,7 @@ async function pump() {
 export async function read(pdf, num, priority = 1) {
   const found = await cached(pdf, num);
   if (found) return found;
-  if (closed.has(pdf)) throw new Error('cancelled');
+  if (!await allowed(pdf) || closed.has(pdf)) throw new Error('cancelled');
   const key = keyOf(pdf, num);
   let job = jobs.get(key);
   if (!job || job.pdf !== pdf) {
@@ -268,6 +316,20 @@ export async function read(pdf, num, priority = 1) {
   job.priority = Math.max(job.priority, priority);
   pump();
   return job.promise;
+}
+
+// '그만두기': 읽던 문서의 일을 모두 그만둔다. 다시 열면 다시 묻는다.
+export function halt() {
+  if (!current) return;
+  const job = current, { pdf } = job;
+  answers.set(pdf, Promise.resolve(false));
+  note(pdf, false);
+  for (const [key, other] of jobs) {
+    if (other.pdf !== pdf || other === job) continue;
+    jobs.delete(key);
+    other.reject(new Error('cancelled'));
+  }
+  job.abort();
 }
 
 // 파일을 닫을 때: 기다리는 일을 모두 그만둔다.

@@ -3,21 +3,26 @@ import { $, el, icon, dock, longPress, sheet, setSwitch, isOn } from './ui.js';
 import { app, setApp, view } from './settings.js';
 import * as store from './store.js';
 import * as covers from './covers.js';
+import * as find from './find.js';
+import * as fulltext from './fulltext.js';
 
 let tab = 'all'; // all | search
 let files = [];
 let pictures = new Map(); // id → 저장해 둔 첫 쪽 그림이나 표지
 const urls = new Map(); // id → 그 그림의 주소
-let act = { open() {}, remove() {}, changed() {} };
+let act = { open() {}, remove() {}, changed() {}, edit() {} };
 
 export const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '').normalize('NFC');
 export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 const isEpub = (f) => (pictures.get(f.id)?.kind ?? f.kind) === 'epub';
-// EPUB은 책에 적힌 제목을, PDF는 파일 이름을 보인다.
-const nameOf = (f) => (isEpub(f) && pictures.get(f.id)?.title?.normalize('NFC')) || baseName(f);
+// 바꾼 이름이 있으면 그것을, 없으면 EPUB은 책에 적힌 제목을, PDF는 파일 이름을 보인다.
+const bookTitle = (f) => (isEpub(f) && pictures.get(f.id)?.title?.normalize('NFC')) || null;
+const nameOf = (f) => f.title || bookTitle(f) || baseName(f);
+const authorOf = (f) => pictures.get(f.id)?.author?.normalize('NFC') || '';
 // 읽은 만큼(0~100). 아직 읽지 않았으면 null.
 function progress(f) {
+  if (f.status === 'done') return 100;
   if (!f.pos) return null;
   if (isEpub(f)) return f.pos.percent ?? 0;
   return f.pages ? Math.round((f.pos.page / f.pages) * 100) : null;
@@ -25,6 +30,7 @@ function progress(f) {
 // new(안 읽음) | reading | done. 끝까지 봤으면(pos.end) 다 읽음이다.
 // 파일을 열면 첫 자리가 저장되므로, 끝이 아니면서 첫 쪽이나 0%면 안 읽음으로 본다.
 function state(f) {
+  if (f.status === 'done') return 'done'; // 손으로 표시한 것. 다시 읽어 옮기면 지워진다.
   if (!f.pos) return 'new';
   if (f.pos.end || (isEpub(f) ? progress(f) >= 99 : f.pages > 1 && f.pos.page >= f.pages)) return 'done';
   return (isEpub(f) ? progress(f) <= 0 : f.pos.page <= 1) ? 'new' : 'reading';
@@ -58,7 +64,7 @@ function bar(percent) {
 
 // shape는 그림 칸의 높이/너비. 없으면 자르지 않고 그림 비율대로 둔다.
 function picture(f, shape) {
-  const box = el('span', 'pic');
+  const box = el('span', isEpub(f) ? 'pic of-book' : 'pic');
   const cover = pictures.get(f.id);
   if (!cover) return box; // 만드는 중
   if (cover.image) {
@@ -88,6 +94,7 @@ function place(f, build) {
 }
 export function covered(cover) {
   pictures.set(cover.id, cover);
+  if (tab === 'search') return showResults(); // 지은이나 책 제목으로도 찾는다.
   for (const p of placed) {
     if (p.id !== cover.id) continue;
     const next = p.build(p.f);
@@ -163,6 +170,7 @@ function shelf(key, label, books) {
     const board = el('div', 'board'), row = el('div', 'books');
     row.append(...books.slice(i, i + step).map((f) => place(f, (f) => entry(f, 'shelf'))));
     row.dataset.row = `${key}-${i}`;
+    row.classList.toggle('more', !all && books.length > 3);
     row.addEventListener('scroll', () => scrolls.set(row.dataset.row, row.scrollLeft), { passive: true });
     board.append(row);
     section.append(board);
@@ -174,7 +182,7 @@ function shelf(key, label, books) {
 function card(f, title) {
   const b = opener(f, 'card');
   const read = { new: '아직 안 읽음', done: '다 읽음' }[state(f)] ?? `${percent(f)}% 읽음`;
-  b.append(text(title, el('span', 'meta', `${isEpub(f) ? 'EPUB' : 'PDF'}, ${read}`)));
+  b.append(text(title, el('span', 'meta', [isEpub(f) ? 'EPUB' : 'PDF', authorOf(f), read].filter(Boolean).join(', '))));
   return b;
 }
 const item = (node) => {
@@ -200,8 +208,55 @@ function resume(f) {
   box.onclick = () => act.open(f.id);
 }
 
+async function change(file, patch) {
+  await act.edit(file.id, patch);
+  await render();
+}
+// 문서 정보: 서재가 아는 것만 적는다.
+function showInfo(file) {
+  const epub = isEpub(file);
+  $('info-title').textContent = `${epub ? '책' : '문서'} 정보`;
+  const rows = [
+    ['이름', nameOf(file)],
+    ['지은이', authorOf(file)],
+    ['파일 이름', file.name.normalize('NFC')],
+    ['종류', epub ? 'EPUB' : 'PDF'],
+    ['크기', bytes(file.size)],
+    [epub ? '장 수' : '쪽 수', file.pages ? `${file.pages}${epub ? '장' : '쪽'}` : ''],
+    ['읽은 만큼', short(file)],
+    ['마지막으로 연 날', file.opened ? new Date(file.opened).toLocaleDateString('ko-KR') : ''],
+    ['주석', file.notes?.length ? `${file.notes.length}개` : ''],
+    ['책갈피', file.bookmarks?.length ? `${file.bookmarks.length}개` : ''],
+  ];
+  $('info-rows').replaceChildren(...rows.filter(([, value]) => value).map(([name, value]) => {
+    const row = el('div', 'row');
+    row.append(el('span', null, name), el('span', 'value', value));
+    return row;
+  }));
+  $('info').showModal();
+}
+function rename(file) {
+  $('rename-text').value = nameOf(file);
+  $('rename-form').onsubmit = () => {
+    const name = $('rename-text').value.trim().normalize('NFC');
+    // 원래 이름과 같거나 비었으면 바꾼 이름을 두지 않는다.
+    change(file, { title: !name || name === (bookTitle(file) || baseName(file)) ? undefined : name }).catch(console.error);
+  };
+  $('rename').showModal();
+  $('rename-text').select();
+}
+
 function fileMenu(file) {
   $('menu-name').textContent = nameOf(file);
+  $('menu-info').textContent = `${isEpub(file) ? '책' : '문서'} 정보`;
+  $('menu-done').hidden = state(file) === 'done';
+  $('menu-new').hidden = state(file) === 'new';
+  const then = (run) => () => { $('menu').close(); run(); };
+  $('menu-info').onclick = then(() => showInfo(file));
+  $('menu-rename').onclick = then(() => rename(file));
+  $('menu-done').onclick = then(() => change(file, { status: 'done' }).catch(console.error));
+  // 안 읽음은 읽던 곳도 지운다. 다시 열면 처음부터다.
+  $('menu-new').onclick = then(() => change(file, { status: undefined, pos: undefined }).catch(console.error));
   $('delete').textContent = '삭제';
   const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
   let sure = false;
@@ -240,7 +295,8 @@ export async function render() {
   $('empty').hidden = searching || files.length > 0;
   $('home-tools').hidden = searching || !files.length;
   $('pdf-view').hidden = searching || !files.length || app.libFilter === 'epub';
-  covers.need(files.filter((f) => !pictures.has(f.id)).map((f) => f.id));
+  // 지은이를 아직 적지 않은 예전 PDF 그림은 다시 만든다.
+  covers.need(files.filter((f) => !pictures.has(f.id) || (!isEpub(f) && pictures.get(f.id).author === undefined)).map((f) => f.id));
   if (searching) return showResults();
 
   press('lib-filter', app.libFilter);
@@ -279,24 +335,88 @@ function marked(name, q) {
   return node;
 }
 
+// 본문 검색. 이름으로 찾은 것 아래에 문서마다 첫 자리를 보인다.
+let searching = 0, waiting = 0;
+function searchInside(q, named) {
+  const mine = ++searching;
+  clearTimeout(waiting);
+  if (q.replace(/\s/g, '').length < 2) return;
+  $('none').hidden = true;
+  const stale = () => mine !== searching || tab !== 'search';
+  // 글자를 치는 동안에는 시작하지 않는다.
+  waiting = setTimeout(async () => {
+    if (stale()) return; // 그사이 검색을 닫았다.
+    const head = el('li', 'found-head', '본문에서 찾는 중…');
+    head.setAttribute('role', 'status');
+    $('files').append(head);
+    const ids = new Set(named.map((f) => f.id));
+    let inside = 0, failed = 0;
+    for (const [i, f] of files.entries()) {
+      head.textContent = `본문에서 찾는 중… (${i + 1}/${files.length})`;
+      try {
+        const { pages, labels } = await fulltext.textOf(f.id);
+        if (stale()) return;
+        const hits = [];
+        await find.searchText(pages.length, (n) => pages[n - 1], q, (n, list) => hits.push(...list), () => stale() || hits.length >= 300);
+        if (stale()) return;
+        if (!hits.length) continue;
+        inside++;
+        ids.add(f.id);
+        $('files').append(item(passage(f, hits, labels)));
+        $('lib-count').textContent = `${ids.size}건`;
+      } catch (e) {
+        console.error(e);
+        failed++;
+      }
+      if (stale()) return;
+    }
+    head.textContent = failed ? `${failed}개 문서는 본문을 읽지 못했습니다` : '본문에서 찾음';
+    if (!inside && !failed) head.remove();
+    $('none').hidden = ids.size > 0;
+    $('none').textContent = '맞는 문서가 없습니다. 이름, 지은이, 본문에서 찾았습니다.';
+  }, 400);
+}
+// 본문에서 찾은 문서 하나. 누르면 열고 그 말을 찾는다.
+function passage(f, hits, labels) {
+  const b = el('button', 'card');
+  b.type = 'button';
+  const [first] = hits;
+  const quote = el('span', 'quote');
+  quote.append(first.before, el('mark', null, first.hit), first.after);
+  // EPUB은 책 안 검색처럼 차례 제목으로 자리를 알린다.
+  const where = `${labels?.[first.page - 1] ?? `${first.page}쪽`}${hits.length >= 300 ? ', 300곳 넘게' : hits.length > 1 ? ` 외 ${hits.length - 1}곳` : ''}`;
+  b.append(text(el('span', 'name', nameOf(f)), quote, el('span', 'meta', where)));
+  b.addEventListener('click', () => {
+    const q = $('lib-text').value.trim();
+    remember(q);
+    act.open(f.id, q);
+  });
+  longPress(b, () => fileMenu(f));
+  return b;
+}
+
 function showResults() {
   const q = $('lib-text').value.normalize('NFC').trim().toLowerCase();
-  // 보이는 이름과 파일 이름 어느 쪽으로도 찾는다.
-  const matched = (f) => [nameOf(f), baseName(f)].find((n) => n.toLowerCase().includes(q));
+  // 보이는 이름, 파일 이름, 책 제목, 지은이 어느 쪽으로도 찾는다.
+  const matched = (f) => [nameOf(f), baseName(f), bookTitle(f), authorOf(f)].find((n) => n?.toLowerCase().includes(q));
   const found = q ? files.filter(matched) : [];
   resumed = null;
   $('continue').hidden = true;
-  $('none').hidden = true;
+  $('none').hidden = !q || found.length > 0;
+  $('none').textContent = '맞는 문서가 없습니다. 본문 검색은 두 글자부터 합니다.';
   $('shelves').hidden = true;
   $('shelves').replaceChildren();
   placed = [];
   $('files').className = 'cards';
   $('files').replaceChildren(...found.map((f) => {
-    const b = card(f, marked(matched(f), q));
+    // 지은이로 찾았으면 이름은 그대로 보인다.
+    const hit = matched(f);
+    const b = card(f, marked(hit === authorOf(f) ? nameOf(f) : hit, q));
     b.addEventListener('click', () => remember($('lib-text').value.trim()));
     return item(b);
   }));
   $('lib-count').textContent = q ? `${found.length}건` : '';
+  searchInside(q, found);
   const past = terms();
   $('recent-terms').hidden = !past.length;
   $('recent-list').replaceChildren(...past.map((t) => {
@@ -413,5 +533,7 @@ export function init(actions) {
   view?.addEventListener('resize', lift);
   view?.addEventListener('scroll', lift);
   sheet($('menu'));
+  sheet($('info'));
+  sheet($('rename'));
   paintSettings();
 }

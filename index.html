@@ -16,7 +16,7 @@
 <body>
 <header id="bar" hidden>
   <button id="back" type="button" class="round" aria-label="목록으로"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-  <span id="title"></span>
+  <span id="title"><span id="title-name"></span><small id="title-where"></small></span>
 </header>
 <svg hidden>
   <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 4.500l4.500 15.500M3.500 20h9"/></symbol>
@@ -42,7 +42,6 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></symbol>
-  <symbol id="i-goto" viewBox="0 0 24 24"><path d="M4 12h12M12 7l5 5-5 5M20 5v14"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M8 12h8M8 15h5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
   <symbol id="i-return" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M4 12h10a5 5 0 0 1 5 5v1"/></symbol>
@@ -69,7 +68,7 @@
 </section>
 <input id="file" type="file" accept="application/pdf,application/epub+zip,.pdf,.epub" hidden>
 <form id="lib-search" class="searchbar" role="search" hidden>
-  <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="lib-text" type="search" enterkeyhint="search" placeholder="문서 이름" aria-label="문서 이름 검색" autocomplete="off"><span id="lib-count" role="status"></span></label>
+  <label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="lib-text" type="search" enterkeyhint="search" placeholder="이름, 지은이, 본문" aria-label="이름, 지은이, 본문 검색" autocomplete="off"><span id="lib-count" role="status"></span></label>
   <button id="lib-close" type="button" class="round" aria-label="검색 닫기"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
 </form>
 <nav id="dock" aria-label="아래 막대"></nav>
@@ -87,7 +86,8 @@
   <div data-panel="main">
     <div class="sheet-head"><h2>보기 설정</h2><button type="button" class="link" data-open="detail">자세히 <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
     <div class="row"><span id="flip-name">넘김 방식</span><span class="seg" data-key="flip" role="group" aria-labelledby="flip-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
-    <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"></div>
+    <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
+    <div class="row volume-row" hidden><span id="volume-name">볼륨키로 밝기 조절</span><button type="button" role="switch" class="switch volume-light" aria-labelledby="volume-name"></button></div>
     <div class="row"><span id="theme-name">테마</span><span class="swatches" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto" data-swatch="auto-light">자동</button><button type="button" data-value="white" data-swatch="white">흰색</button><button type="button" data-value="paper" data-swatch="paper">종이</button><button type="button" data-value="black" data-swatch="black">검은색</button></span></div>
     <div class="row"><span>글자 크기</span><span class="step" data-step="size"><button type="button" aria-label="글자 작게">가</button><output></output><button type="button" aria-label="글자 크게">가</button></span></div>
   </div>
@@ -109,20 +109,36 @@
     <h3>고딕체</h3>
     <small>한글 영문 혼용</small>
     <div><button type="button" data-value="sans">프리텐다드</button><button type="button" data-value="plexkr">IBM Plex Sans KR</button><button type="button" data-value="square">나눔스퀘어 네오</button></div>
-    <small>영문 전용</small>
-    <div><button type="button" data-value="inter">Inter</button><button type="button" data-value="plex">IBM Plex Sans</button></div>
+    <small class="english-only">영문 전용</small>
+    <div class="english-only"><button type="button" data-value="inter">Inter</button><button type="button" data-value="plex">IBM Plex Sans</button></div>
     <h3>명조체</h3>
     <small>한글 영문 혼용</small>
     <div><button type="button" data-value="serif">본명조</button><button type="button" data-value="maru">마루 부리</button><button type="button" data-value="chosun">조선100년체</button><button type="button" data-value="chosunnm">조선일보명조</button></div>
-    <small>영문 전용</small>
-    <div><button type="button" data-value="literata">Literata</button><button type="button" data-value="source">Source Serif 4</button></div>
+    <small class="english-only">영문 전용</small>
+    <div class="english-only"><button type="button" data-value="literata">Literata</button><button type="button" data-value="source">Source Serif 4</button></div>
     </div>
   </div>
 </dialog>
 <dialog id="menu" class="sheet-bottom menu" aria-label="파일 메뉴">
   <h2 id="menu-name"></h2>
+  <button id="menu-info" type="button"></button>
+  <button id="menu-rename" type="button">이름 바꾸기</button>
+  <button id="menu-done" type="button">다 읽음으로 표시</button>
+  <button id="menu-new" type="button">안 읽음으로 표시</button>
   <button id="delete" type="button">삭제</button>
   <button id="menu-cancel" type="button">취소</button>
+</dialog>
+<dialog id="info" class="sheet-bottom" aria-labelledby="info-title">
+  <h2 id="info-title"></h2>
+  <div id="info-rows" class="facts"></div>
+</dialog>
+<dialog id="rename" class="sheet-bottom" aria-labelledby="rename-title">
+  <h2 id="rename-title">이름 바꾸기</h2>
+  <form method="dialog" id="rename-form" class="line-form">
+    <input id="rename-text" type="text" aria-labelledby="rename-title" maxlength="200" autocomplete="off">
+    <button type="submit">저장</button>
+  </form>
+  <p class="hint">비우고 저장하면 원래 이름으로 돌아갑니다. 파일 자체의 이름은 바꾸지 않습니다.</p>
 </dialog>
 <dialog id="sort-sheet" class="sheet-bottom" aria-labelledby="sort-title">
   <h2 id="sort-title">정렬</h2>
@@ -142,10 +158,10 @@
   <div id="m-invert" class="item"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span id="invert-name">야간 반전</span><button id="invert" type="button" role="switch" class="switch" aria-labelledby="invert-name"></button></div>
   <div id="m-awake" class="item"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span id="awake-name">화면 꺼짐 방지</span><button id="awake" type="button" role="switch" class="switch" aria-labelledby="awake-name"></button></div>
   <button id="m-mark" type="button" class="item"><svg class="icon" aria-hidden="true"><use id="mark-icon" href="#i-bookmark"/></svg><span id="mark-name"></span></button>
-  <button id="m-goto" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-goto"/></svg><span>쪽 이동</span></button>
   <button id="m-ocr" type="button" class="item" hidden><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span>이 쪽 글자 인식</span></button>
   <button id="m-memo" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-memo"/></svg><span>메모 남기기</span></button>
   <button id="m-notes" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-highlighter"/></svg><span>주석 목록</span></button>
+  <button id="m-text" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석을 글로 내보내기</span></button>
   <button id="m-export" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석 넣은 PDF 내보내기</span></button>
   <button id="m-epub" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-books"/></svg><span>EPUB으로 저장</span></button>
 </dialog>
@@ -155,6 +171,8 @@
   <div class="row"><span id="landscape-name">가로 고정<small>화면을 돌리지 않아도 가로로 표시</small></span><button id="landscape" type="button" role="switch" class="switch" aria-labelledby="landscape-name"></button></div>
   <div class="row"><span id="flip-original-name">넘김 방식</span><span class="seg" id="flip-original" role="group" aria-labelledby="flip-original-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
   <div class="row"><span id="fit-name">맞춤</span><span class="seg" id="fit-mode" role="group" aria-labelledby="fit-name"><button type="button" data-value="width">폭 맞춤</button><button type="button" data-value="page">쪽 맞춤</button></span></div>
+  <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
+  <div class="row volume-row" hidden><span id="fit-volume-name">볼륨키로 밝기 조절</span><button type="button" role="switch" class="switch volume-light" aria-labelledby="fit-volume-name"></button></div>
 </dialog>
 <dialog id="goto" class="sheet-bottom" aria-label="쪽 이동">
   <form method="dialog" id="goto-form">
@@ -166,9 +184,15 @@
 <dialog id="note" class="sheet-bottom" aria-label="주석">
   <p id="note-kind"></p>
   <span class="seg wide" id="note-style" role="group" aria-label="표시 종류"><button type="button" data-value="highlight">형광펜</button><button type="button" data-value="underline">밑줄</button><button type="button" data-value="strike">취소선</button></span>
+  <span class="swatches" id="note-color" role="group" aria-label="형광펜 색"><button type="button" data-value="yellow">노랑</button><button type="button" data-value="green">초록</button><button type="button" data-value="blue">파랑</button><button type="button" data-value="pink">분홍</button></span>
   <blockquote id="note-quote"></blockquote>
   <textarea id="note-text" rows="3" placeholder="메모"></textarea>
   <div class="actions"><button id="note-delete" type="button">삭제</button><button id="note-save" type="button">저장</button></div>
+</dialog>
+<dialog id="ocr-ask" class="sheet-bottom" aria-labelledby="ocr-ask-title">
+  <h2 id="ocr-ask-title">스캔한 쪽의 글자를 읽을까요?</h2>
+  <p class="hint" id="ocr-ask-note"></p>
+  <form method="dialog" class="actions"><button value="no">읽지 않기</button><button value="yes">글자 읽기</button></form>
 </dialog>
 <dialog id="export" class="sheet-bottom menu" aria-label="내보내기">
   <p id="export-name"></p>

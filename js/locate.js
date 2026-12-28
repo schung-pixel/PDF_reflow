@@ -152,7 +152,7 @@ export function inReflow(notes) {
   for (const section of sections()) read.set(Number(section.dataset.page), letters(section, SKIP).text);
   for (const note of notes) {
     const want = compact(note.at?.key ?? note.text ?? '');
-    if (!want || note.kind === 'memo') continue;
+    if (!want) continue; // 원본 화면에서 놓은 메모는 글이 없어 여기 보이지 않는다.
     for (const page of note.at ? [note.at.page] : [note.page, note.page - 1]) {
       const text = read.get(page);
       if (text == null) continue;
@@ -162,7 +162,7 @@ export function inReflow(notes) {
         if (!found.length || (!note.at && found.length > 1)) continue;
         start = found.sort((a, b) => Math.abs(a - (note.at?.start ?? 0)) - Math.abs(b - (note.at?.start ?? 0)))[0];
       }
-      out.push({ kind: note.kind, comment: note.comment, page, start, end: start + want.length, of: note });
+      out.push({ kind: note.kind, color: note.color, comment: note.comment, page, start, end: start + want.length, of: note });
       break;
     }
   }

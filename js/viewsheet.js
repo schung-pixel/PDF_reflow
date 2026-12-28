@@ -1,6 +1,7 @@
 // 보기 설정 시트(리플로우, EPUB)와 그 설정을 화면에 반영하는 일.
-import { $, el, sheet, setSwitch, isOn } from './ui.js';
-import { view, setView, paintTheme, appDark } from './settings.js';
+import { $, el, sheet, setSwitch, isOn, toast } from './ui.js';
+import { app, setApp, view, setView, paintTheme, appDark, ENGLISH_FONTS } from './settings.js';
+import { android } from './native.js';
 
 const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
@@ -10,6 +11,9 @@ const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 �
 let ctx; // { open(), reading(), relayout(), rebuild() }
 const root = document.documentElement;
 export const current = () => view;
+// 연 문서가 영어만 있는 문서면 골라 둔 영문 전용 글꼴을 쓴다.
+const english = () => !!ctx.open()?.english;
+const fontNow = () => (english() && view.fontEn) || view.font;
 
 // 지금 화면의 색과 읽는 본문의 모양을 맞춘다. PDF 원본과 서재는 앱 테마를 따른다.
 export function apply() {
@@ -19,19 +23,48 @@ export function apply() {
   for (const [name, value] of [['--size', `${v.size}px`], ['--line-height', v.line], ['--para', `${v.para}px`], ['--side', `${v.side}px`], ['--figure', FIGURES[v.figures]]]) {
     root.style.setProperty(name, value);
   }
-  Object.assign(root.dataset, { align: v.align, font: v.font, weight: v.weight });
-  dim(body ? v.brightness : 100);
+  Object.assign(root.dataset, { align: v.align, font: fontNow(), weight: v.weight });
+  if (android) light();
+  else dim(body ? v.brightness : 100);
   // 양쪽 정렬에서는 긴 영어 단어를 하이픈으로 나눈다. 브라우저의 영어 사전은 lang=en일 때만 쓰인다.
   for (const node of [$('content'), $('zoom')]) node.lang = v.align === 'justify' ? 'en' : 'ko';
   paint(v);
 }
-// 화면 밝기: 본문 위에 어두운 막을 씌운다.
+// 화면 밝기: 브라우저에서는 본문 위에 어두운 막을 씌운다.
 const dim = (brightness) => { $('dim').style.opacity = String((100 - brightness) / 100); };
+
+// 안드로이드 앱에서는 앱 화면의 밝기를 바꾼다. 읽는 동안에만 바꾸고, 서재와 다른 앱은 폰 설정 그대로다.
+// 눈에 보이는 밝기가 고르게 변하도록 %와 실제 값 사이에 2.2제곱을 둔다.
+const GAMMA = 2.2;
+const level = () => app.screen ?? Math.max(1, Math.round(android.systemBrightness() ** (1 / GAMMA) * 100));
+function light() {
+  const reading = ctx.reading();
+  android.brightness(reading && app.screen != null ? Math.max(0.004, (app.screen / 100) ** GAMMA) : -1); // 0은 화면을 아예 끄는 기기가 있다.
+  android.volumeKeys(reading && app.volumeLight);
+}
+function setLight(percent) {
+  setApp({ screen: percent });
+  light();
+  paintLight();
+}
+// 막대와 '폰 설정' 단추를 지금 밝기에 맞춘다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
+const bars = () => [$('brightness'), document.querySelector('#fit .screen-bar')];
+export function paintLight() {
+  const value = android ? level() : view.brightness;
+  for (const bar of android ? bars() : [$('brightness')]) {
+    bar.value = value;
+    bar.style.setProperty('--fill', `${((value - bar.min) / (bar.max - bar.min)) * 100}%`);
+  }
+  if (!android) return;
+  for (const b of document.querySelectorAll('.screen-phone')) b.hidden = app.screen == null;
+  for (const b of document.querySelectorAll('.volume-light')) setSwitch(b, app.volumeLight);
+}
 
 // 시트의 조절 단추를 지금 값에 맞춘다.
 function paint(v) {
   for (const group of document.querySelectorAll('#settings [data-key]')) {
-    for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.value === v[group.dataset.key]));
+    const value = group.dataset.key === 'font' ? fontNow() : v[group.dataset.key];
+    for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.value === value));
   }
   for (const stepper of document.querySelectorAll('#settings [data-step]')) {
     const key = stepper.dataset.step, [min, max] = LIMITS[key];
@@ -43,9 +76,9 @@ function paint(v) {
   document.querySelector('#settings [data-value=auto]').dataset.swatch = appDark() ? 'auto-dark' : 'auto-light';
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
-  $('brightness').value = v.brightness;
-  $('brightness').style.setProperty('--fill', `${((v.brightness - 30) / 70) * 100}%`);
-  const font = document.querySelector(`#settings [data-key=font] [data-value="${v.font}"]`);
+  paintLight();
+  for (const node of $('settings').querySelectorAll('.english-only')) node.hidden = !english();
+  const font = document.querySelector(`#settings [data-key=font] [data-value="${fontNow()}"]`);
   $('font-name').textContent = font?.textContent ?? '';
 }
 
@@ -53,7 +86,10 @@ async function change(key, value) {
   const open = ctx.open();
   if (!open) return;
   const pos = open.reader?.anchor();
-  setView({ [key]: value });
+  if (key !== 'font') setView({ [key]: value });
+  else if (ENGLISH_FONTS[value]) setView({ fontEn: value });
+  // 영어 문서에서 다른 글꼴을 고르면 영문 전용 글꼴은 그만 쓴다.
+  else setView(english() ? { font: value, fontEn: '' } : { font: value });
   apply();
   if (PAINT.has(key) || !pos) return;
   if (REBUILD.has(key)) await ctx.rebuild(pos);
@@ -94,8 +130,26 @@ export function init(actions) {
   $('justify').addEventListener('click', () => change('align', isOn($('justify')) ? 'left' : 'justify'));
   $('hide-margins').addEventListener('click', () => change('hideMargins', !isOn($('hide-margins'))));
   $('brightness').addEventListener('input', () => {
-    dim(Number($('brightness').value));
-    $('brightness').style.setProperty('--fill', `${(($('brightness').value - 30) / 70) * 100}%`);
+    if (android) return;
+    const value = Number($('brightness').value);
+    dim(value);
+    $('brightness').style.setProperty('--fill', `${((value - 30) / 70) * 100}%`);
   });
-  $('brightness').addEventListener('change', () => change('brightness', Number($('brightness').value)));
+  $('brightness').addEventListener('change', () => { if (!android) change('brightness', Number($('brightness').value)); });
+  if (!android) return;
+  Object.assign($('brightness'), { min: 1, max: 100, step: 1 });
+  for (const row of document.querySelectorAll('.screen-row, .volume-row')) row.hidden = false;
+  for (const bar of bars()) bar.addEventListener('input', () => setLight(Number(bar.value)));
+  for (const b of document.querySelectorAll('.screen-phone')) b.addEventListener('click', () => setLight(null));
+  for (const b of document.querySelectorAll('.volume-light')) b.addEventListener('click', () => {
+    setApp({ volumeLight: !isOn(b) });
+    light();
+    paintLight();
+  });
+  // 볼륨키(앱이 부른다). dir은 1이면 밝게, -1이면 어둡게.
+  window.pdfVolume = (dir) => {
+    const value = Math.min(100, Math.max(1, level() + dir * 5));
+    setLight(value);
+    toast(`화면 밝기 ${value}%`, 1200);
+  };
 }

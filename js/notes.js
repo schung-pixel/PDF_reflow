@@ -6,8 +6,12 @@ import { textRects, mergeLines, letters } from './marks.js';
 import * as book from './booknotes.js';
 import * as reflow from './locate.js';
 import { toast } from './ui.js';
+import { app, setApp } from './settings.js';
 
 export const KINDS = { highlight: '형광펜', underline: '밑줄', strike: '취소선', memo: '메모' };
+// 형광펜 색. 노랑은 따로 적지 않는다. 값은 PDF로 내보낼 때의 색.
+const COLORS = { yellow: ['노랑', [255, 222, 33]], green: ['초록', [123, 227, 107]], blue: ['파랑', [110, 193, 255]], pink: ['분홍', [255, 143, 192]] };
+const colored = (color) => (color && color !== 'yellow' && COLORS[color] ? { color } : {});
 const $ = (id) => document.getElementById(id);
 let file = null;
 let persist = () => {};
@@ -70,6 +74,7 @@ function draw(paper) {
       const p = place(paper, rect);
       const mark = document.createElement('div');
       mark.className = `mark ${note.kind}${note.comment && note.kind !== 'memo' ? ' noted' : ''}`;
+      if (note.color) mark.dataset.color = note.color;
       for (const k of ['left', 'top', 'width', 'height']) mark.style[k] = `${p[k] * 100}%`;
       nodes.push(mark);
     }
@@ -161,15 +166,16 @@ async function originalPlaces(pdf, sel) {
 async function mark(kind) {
   if (!pending) return null;
   const chosen = pending, target = file, group = newId();
+  const color = kind === 'highlight' ? colored(app.hlColor) : {}; // 마지막에 고른 색으로 칠한다.
   window.getSelection().removeAllRanges();
   hideBar();
   let made = [];
-  if (chosen.pages) made = chosen.pages.map((where) => ({ id: newId(), kind, ...where, text: chosen.text, comment: '' }));
+  if (chosen.pages) made = chosen.pages.map((where) => ({ id: newId(), kind, ...color, ...where, text: chosen.text, comment: '' }));
   else {
     for (const sel of chosen.reflow) {
       const { page, start, end, key } = sel;
       const where = await originalPlaces(pdfOf(), sel).catch((e) => { console.error(e); return []; });
-      made.push(...where.map((w) => ({ id: newId(), kind, ...w, text: chosen.reflow.length > 1 ? key : chosen.text, comment: '', at: { page, start, end, key } })));
+      made.push(...where.map((w) => ({ id: newId(), kind, ...color, ...w, text: chosen.reflow.length > 1 ? key : chosen.text, comment: '', at: { page, start, end, key } })));
     }
     if (file !== target) return null;
     if (!made.length) {
@@ -189,9 +195,20 @@ export function edit(note, fresh = false) {
   $('note-quote').hidden = !note.text;
   $('note-text').value = note.comment ?? '';
   // 형광펜, 밑줄, 취소선은 여기서 바꾼다.
-  let style = note.kind;
+  let style = note.kind, color = note.color ?? 'yellow';
   $('note-style').hidden = note.kind === 'memo';
-  const paintStyle = () => { for (const b of $('note-style').children) b.setAttribute('aria-pressed', String(b.dataset.value === style)); };
+  const paintStyle = () => {
+    for (const b of $('note-style').children) b.setAttribute('aria-pressed', String(b.dataset.value === style));
+    $('note-color').hidden = style !== 'highlight';
+    for (const b of $('note-color').children) b.setAttribute('aria-pressed', String(b.dataset.value === color));
+  };
+  let picked = false;
+  $('note-color').onclick = (e) => {
+    if (!e.target.dataset.value) return;
+    color = e.target.dataset.value;
+    picked = true;
+    paintStyle();
+  };
   $('note-style').onclick = (e) => {
     const value = e.target.dataset.value;
     if (!value) return;
@@ -207,9 +224,16 @@ export function edit(note, fresh = false) {
   $('note').addEventListener('close', () => {
     const comment = $('note-text').value.trim();
     if (file !== target) return;
+    if (picked && !removed) setApp({ hlColor: color }); // 다음 형광펜도 이 색
     if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => !same(n)));
     else if (fresh) change((all) => [...all.filter((n) => !same(n)), { ...note, comment }]);
-    else if (comment !== (note.comment ?? '') || style !== note.kind) change((all) => all.map((n) => (same(n) ? { ...n, comment, kind: style } : n)));
+    else if (comment !== (note.comment ?? '') || style !== note.kind || color !== (note.color ?? 'yellow')) {
+      change((all) => all.map((n) => {
+        if (!same(n)) return n;
+        const { color: old, ...rest } = n;
+        return { ...rest, comment, kind: style, ...(style === 'highlight' ? colored(color) : {}) };
+      }));
+    }
   }, { once: true });
   $('note-save').onclick = () => $('note').close();
   $('note-delete').hidden = fresh;
@@ -238,6 +262,12 @@ function tap(e) {
   if (!window.getSelection().isCollapsed) return;
   if (!paper) {
     if (!isReflow() || e.target.closest?.('button')) return;
+    if (placing) {
+      e.preventDefault();
+      setPlacing(false);
+      placeInReflow(e.clientX, e.clientY).catch(console.error);
+      return;
+    }
     const hit = book.at(reflow.inReflow(list()), e.clientX, e.clientY, reflow.SKIP);
     if (hit) { e.preventDefault(); edit(hit.of); }
     return;
@@ -258,6 +288,31 @@ function tap(e) {
     return x >= p.left - slack && x <= p.left + p.width + slack && y >= p.top - slack && y <= p.top + p.height + slack;
   }));
   if (hit) { e.preventDefault(); edit(hit); }
+}
+
+// 리플로우에서 누른 낱말에 메모를 건다. 원본 쪽에서는 그 줄의 바깥 여백에 놓는다.
+async function placeInReflow(x, y) {
+  const found = document.caretRangeFromPoint?.(x, y) ?? document.caretPositionFromPoint?.(x, y);
+  const node = found?.startContainer ?? found?.offsetNode;
+  if (node?.nodeType !== 3 || !node.parentElement.closest('#content section')) return toast('글이 있는 곳을 눌러 주세요.');
+  const text = node.data;
+  let start = Math.max(0, Math.min(found.startOffset ?? found.offset, text.length - 1)), end = start;
+  while (start > 0 && !/\s/.test(text[start - 1])) start--;
+  while (end < text.length && (end - start < 12 || !/\s/.test(text[end]))) end++;
+  while (start > 0 && end - start < 12) start--; // 글 끝이면 앞으로 늘린다.
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, end);
+  const [sel] = reflow.selected(range), words = range.toString().replace(/\s+/g, ' ').trim(); // 목록에 보일 그 자리의 말
+  const target = file, pdf = pdfOf();
+  const [where] = sel ? await originalPlaces(pdf, sel).catch((e) => { console.error(e); return []; }) : [];
+  if (file !== target) return;
+  if (!where) return toast('원본에서 위치를 찾지 못했습니다. 원본 화면에서 메모해 주세요.');
+  const [left, , right] = (await pdf.getPage(where.page)).view;
+  const [x1, y1, , y2] = where.rects[0], mid = (y1 + y2) / 2;
+  const at = x1 < (left + right) / 2 ? left + 6 : right - 24;
+  const rect = [at, mid - 9, at + 18, mid + 9].map((n) => Math.round(n * 100) / 100);
+  edit({ id: newId(), kind: 'memo', page: where.page, rects: [rect], text: words, comment: '', at: { page: sel.page, start: sel.start, end: sel.end, key: sel.key } }, true);
 }
 
 export function initNotes(getPdf, state) {
@@ -292,10 +347,20 @@ function serialize(note) {
     };
   }
   return {
-    ...base, annotationType: 9, color: [255, 222, 33], opacity: 0.6,
+    ...base, annotationType: 9, color: COLORS[note.color ?? 'yellow']?.[1] ?? COLORS.yellow[1], opacity: 0.6,
     quadPoints: note.rects.flatMap(([x1, y1, x2, y2]) => [x1, y2, x2, y2, x1, y1, x2, y1]),
     outlines: note.rects.map(([x1, y1, x2, y2]) => [x1, y1, x2, y1, x2, y2, x1, y2]),
   };
+}
+
+// 글로 내보내기. where는 주석의 위치를 적는 말.
+export function asText(where) {
+  return notes().map((n) => {
+    const parts = n.group ? list().filter((m) => m.group === n.group) : [n];
+    const quote = [...new Set(parts.map((m) => m.text).filter(Boolean))].join(' ');
+    const color = n.color ? `(${COLORS[n.color]?.[0]})` : '';
+    return [`[${where(n)} · ${KINDS[n.kind]}${color}]`, quote && `"${quote}"`, n.comment && `메모: ${n.comment}`].filter(Boolean).join('\n');
+  }).join('\n\n');
 }
 
 export async function exportPdf(pdf) {

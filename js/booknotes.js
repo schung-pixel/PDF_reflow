@@ -49,10 +49,10 @@ function placed(notes, skip) {
 
 export function paint(notes, skip) {
   if (!globalThis.CSS?.highlights) return;
-  const sets = { highlight: [], underline: [], strike: [], noted: [] };
+  const sets = { highlight: [], 'highlight-green': [], 'highlight-blue': [], 'highlight-pink': [], underline: [], strike: [], memo: [], noted: [] };
   for (const [note, range] of placed(notes, skip)) {
-    sets[note.kind]?.push(range);
-    if (note.comment) sets.noted.push(range);
+    sets[note.color ? `${note.kind}-${note.color}` : note.kind]?.push(range);
+    if (note.comment && note.kind !== 'memo') sets.noted.push(range);
   }
   for (const [name, list] of Object.entries(sets)) {
     if (list.length) CSS.highlights.set(`book-${name}`, new Highlight(...list));

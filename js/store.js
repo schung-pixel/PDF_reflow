@@ -32,6 +32,12 @@ const update = (id, next) => tx(['files'], 'readwrite', (s) => {
 });
 // 읽던 곳을 저장할 때 주석은 건드리지 않는다. 다른 창의 낡은 기록이 덮어쓸 수 있다.
 export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.notes, bookmarks: old.bookmarks }));
+// 서재에서 고친 것(이름, 읽음 표시). 값이 undefined인 것은 지운다.
+export const edit = (id, patch) => update(id, (old) => {
+  const next = { ...old, ...patch };
+  for (const key of Object.keys(patch)) if (patch[key] === undefined) delete next[key];
+  return next;
+});
 // 주석은 저장된 목록에 이번 변경(추가, 수정, 삭제)만 적용한다.
 export const editNotes = (id, mutate) => update(id, (old) => ({ ...old, notes: mutate(old.notes ?? []) }));
 export const editBookmarks = (id, mutate) => update(id, (old) => ({ ...old, bookmarks: mutate(old.bookmarks ?? []) }));
@@ -43,7 +49,18 @@ export const saveCover = (cover) => tx(['files', 'data'], 'readwrite', (s) => {
   const req = s('files').get(cover.id);
   req.onsuccess = () => { if (req.result) s('data').put(cover, coverKey(cover.id)); };
 });
-export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => { s('files').delete(id); s('data').delete(id); s('data').delete(coverKey(id)); });
+// 본문 검색에 쓰는 글도 같은 곳에 'text-<id>'로 둔다.
+const textKey = (id) => `text-${id}`;
+export const text = (id) => tx(['data'], 'readonly', (s) => s('data').get(textKey(id)));
+export const saveText = (id, pages) => tx(['files', 'data'], 'readwrite', (s) => {
+  const req = s('files').get(id);
+  req.onsuccess = () => { if (req.result) s('data').put(pages, textKey(id)); };
+});
+export const dropText = (id) => tx(['data'], 'readwrite', (s) => s('data').delete(textKey(id)));
+export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => {
+  s('files').delete(id);
+  for (const key of [id, coverKey(id), textKey(id)]) s('data').delete(key);
+});
 
 // 이름과 크기가 같으면 이미 있는 것을 돌려준다.
 export async function add(blob, name) {

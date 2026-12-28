@@ -2,6 +2,9 @@
 import { placeCells, pinsSecondColumn } from './reflow/pin.js';
 import { createPaper } from './page.js';
 import { tone } from './tone.js';
+import { fallbackReason } from './reflow/layout.js';
+import * as ocr from './ocr/index.js';
+import { toast } from './ui.js';
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -10,14 +13,19 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-function fillRuns(node, runs) {
+// 참고문헌 번호: [3], [2, 5], [7–9]
+const CITE = /(\[\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*\])/;
+
+// cite면 [n]을 눌러 참고문헌을 볼 수 있게 감싼다. 글자는 그대로라 주석 위치는 달라지지 않는다.
+function fillRuns(node, runs, cite = false) {
   for (const r of runs) {
-    const part = r.sup ? el('sup', null, r.text.trim()) : r.sub ? el('sub', null, r.text.trim()) : document.createTextNode(r.text);
+    const parts = r.sup ? [el('sup', null, r.text.trim())] : r.sub ? [el('sub', null, r.text.trim())]
+      : (cite ? r.text.split(CITE) : [r.text]).map((s, i) => (i % 2 ? el('span', 'cite', s) : document.createTextNode(s))).filter((n) => n.textContent);
     if (r.bold && r.text.trim()) {
       const strong = el('b');
-      strong.append(part);
+      strong.append(...parts);
       node.append(strong);
-    } else node.append(part);
+    } else node.append(...parts);
   }
   return node;
 }
@@ -44,14 +52,52 @@ const toUrl = (canvas, urls) => new Promise((res, rej) => canvas.toBlob((b) => {
   res(url);
 }, 'image/png'));
 
-function zoomable(img) {
-  const dialog = document.getElementById('zoom');
+// 확대 창의 그림을 화면 폭의 k배와 1배 사이에서 누를 때마다 바꾼다. 화면보다 낮으면 가운데에 둔다.
+// k는 그림이 화면 높이를 채우는 배율을 받아 정한다.
+function enlarged(img, scale) {
+  const body = document.getElementById('zoom-body');
+  const k = scale(img.naturalWidth ? (body.clientHeight * img.naturalWidth) / (body.clientWidth * img.naturalHeight) : 1);
+  const set = (width) => {
+    img.style.width = width;
+    img.style.marginTop = '0';
+    img.style.marginTop = `${Math.max(0, (body.clientHeight - img.clientHeight) / 2)}px`;
+  };
+  set(`${Math.round(k * 100)}%`);
+  img.addEventListener('click', () => set(img.style.width === '100%' ? `${Math.round(k * 100)}%` : '100%'));
+}
+
+// fill이면 화면 높이를 채우도록 키워서 연다(원본 표).
+function zoomable(img, fill = false) {
   const big = el('img');
   big.src = img.src;
   big.alt = img.alt;
   if (img.dataset.tone) big.dataset.tone = img.dataset.tone;
-  big.addEventListener('click', () => big.classList.toggle('big'));
   openViewer(big);
+  if (fill) enlarged(big, (k) => Math.max(1.6, Math.min(3, k)));
+  else big.addEventListener('click', () => big.classList.toggle('big'));
+}
+
+// 원본 쪽을 크게 다시 그려, 누른 자리가 가운데에 오게 연다.
+export async function enlargePaper(pdf, paper, x, y) {
+  const r = paper.getBoundingClientRect();
+  const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+  // 화면의 쪽이 뒤집혀(야간 반전, 어두운 본문) 있으면 크게 본 것도 같게 한다.
+  const inverted = getComputedStyle(paper.querySelector('canvas')).filter !== 'none';
+  const { canvas } = await renderPage(pdf, Number(paper.dataset.page), 2600);
+  const urls = [];
+  const img = el('img');
+  img.alt = `원본 ${paper.dataset.page}쪽`;
+  if (inverted) tone(canvas, img);
+  img.src = await toUrl(canvas, urls);
+  canvas.width = canvas.height = 0;
+  await img.decode().catch(() => {});
+  // 그사이 문서를 나갔으면 띄우지 않는다.
+  if (!paper.getClientRects().length) return urls.forEach((u) => URL.revokeObjectURL(u));
+  openViewer(img);
+  enlarged(img, (k) => Math.max(2, Math.min(3, k)));
+  const body = document.getElementById('zoom-body');
+  body.scrollTo(fx * img.clientWidth - body.clientWidth / 2, fy * img.clientHeight + img.offsetTop - body.offsetTop - body.clientHeight / 2);
+  document.getElementById('zoom').addEventListener('close', () => urls.forEach((u) => URL.revokeObjectURL(u)), { once: true });
 }
 
 // 그림 확대와 표 전체 보기가 함께 쓰는 전체 화면 창.
@@ -119,13 +165,45 @@ function renderTable(rows, page) {
   return box;
 }
 
-// 화면 높이의 절반을 넘는 표는 접는다. 화면에 붙인 뒤에 불러야 높이를 잴 수 있다.
+// 옆으로 넘치는 표는 첫 열을 고정한다. 첫 열이 화면을 너무 가리면 고정하지 않는다. 넘치는지를 돌려준다.
+function pinColumn(scroll) {
+  scroll.classList.remove('pinned');
+  const wide = scroll.scrollWidth > scroll.clientWidth + 1;
+  const first = wide && scroll.querySelector('.c0');
+  if (first) {
+    scroll.classList.add('pinned');
+    if (first.offsetWidth > scroll.clientWidth * 0.45) scroll.classList.remove('pinned');
+  }
+  return wide;
+}
+
+// 화면 높이의 절반을 넘는 표는 접는다. 접혔거나 옆으로 넘치는 표에는 크게 보는 단추를 둔다.
+// 화면에 붙인 뒤에 불러야 크기를 잴 수 있다.
 export function foldTables(root) {
   for (const box of root.querySelectorAll('.table-box')) {
     const long = box.querySelector('table').offsetHeight > window.innerHeight * 0.5;
     box.classList.toggle('folded', long);
-    box.querySelector('.table-more').hidden = !long;
+    const wide = pinColumn(box.querySelector('.table-scroll'));
+    const more = box.querySelector('.table-more');
+    more.hidden = !long && !wide;
+    more.textContent = long ? '표 전체 보기' : '표 크게 보기';
   }
+  for (const scroll of root.querySelectorAll('.book-table')) pinColumn(scroll);
+}
+
+// 읽지 않기로 한 쪽에서 마음을 바꿀 때.
+function readButton(pdf, num) {
+  const button = el('button', 'chip', '글자 읽기');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    ocr.permit(pdf);
+    ocr.read(pdf, num).catch((e) => {
+      if (e.message === 'cancelled') return;
+      console.error(e);
+      toast('글자를 인식하지 못했습니다. 인터넷 연결을 확인하세요.');
+    });
+  });
+  return button;
 }
 
 // trim이면 쪽 둘레의 빈 곳을 화면 밖으로 내보낸다. data-top, data-span은 보이는 높이가 쪽의 어디부터 얼마인지다.
@@ -167,16 +245,17 @@ function originalTable(pdf, num, b, urls) {
   button.addEventListener('click', async () => {
     try {
       if (!img) {
-        const rendered = await renderPage(pdf, num, 1800);
+        const rendered = await renderPage(pdf, num, 2600);
         const part = cropOf(rendered, b);
         rendered.canvas.width = rendered.canvas.height = 0;
         const made = el('img');
         tone(part, made);
         made.src = await toUrl(part, urls);
         made.alt = `${num}쪽의 원본 표`;
+        await made.decode().catch(() => {});
         img = made;
       }
-      zoomable(img);
+      zoomable(img, true);
     } catch (e) { console.error(e); }
   });
   return button;
@@ -194,7 +273,7 @@ export async function renderBlocks(doc, num, urls, view = {}) {
   for (const b of blocks) {
     let node;
     if (b.type === 'heading') node = fillRuns(el(`h${b.level}`), b.runs);
-    else if (b.type === 'p') node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs);
+    else if (b.type === 'p') node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs, true);
     else if (b.type === 'table' && view.tables !== 'image') {
       node = renderTable(b.rows, num);
       node.prepend(originalTable(doc.pdf, num, b, urls));
@@ -219,7 +298,11 @@ export async function renderBlocks(doc, num, urls, view = {}) {
       button.append(img);
       node.append(button);
     } else {
-      node = await renderOriginal(doc.pdf, num, urls, b.reason);
+      // 슬라이드가 이어지면 까닭은 처음 한 번만 적는다.
+      const before = b.reason === '슬라이드 형식' && num > 1 ? await doc.raw(num - 1, false) : null;
+      const said = before && !before.failed && fallbackReason(before) === b.reason;
+      node = await renderOriginal(doc.pdf, num, urls, said ? null : b.reason);
+      if (b.reason === '글자를 읽지 않은 쪽') node.querySelector('.note').append(readButton(doc.pdf, num));
     }
     node.dataset.at = (b.y ?? 0) / page.height;
     nodes.push(node);

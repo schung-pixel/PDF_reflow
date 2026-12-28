@@ -136,6 +136,13 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     // 그 쪽을 채우고 맨 위로 옮긴다.
     show: (n) => goTo({ page: n, i: 0, f: 0, at: 0, original }),
     goTo,
+    // 채워 둔 한 쪽을 다시 만든다(뒤늦게 글자를 읽었을 때).
+    redraw: (n) => {
+      if (!filled.has(n)) return;
+      filled.get(n).forEach((u) => URL.revokeObjectURL(u));
+      filled.delete(n);
+      run(() => load(n));
+    },
     refold: () => {
       filled.forEach((_, n) => {
         foldTables(sections[n - 1]);

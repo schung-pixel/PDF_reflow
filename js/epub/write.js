@@ -50,6 +50,8 @@ async function collect(doc, onPage, cancelled) {
     if (cancelled()) return null;
     onPage(num);
     const found = await doc.blocks(num);
+    // 읽지 않기로 했으면 나머지 쪽을 만들지 않고 바로 그친다.
+    if (found[0]?.reason === '글자를 읽지 않은 쪽') throw new Error('글자를 읽지 않은 쪽이 있습니다. 다시 저장하면 읽을지 묻습니다.');
     if (found[0]?.retry) unread++;
     let rendered = null;
     for (const b of found) {

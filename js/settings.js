@@ -8,10 +8,12 @@ const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const APP = {
   theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
   // 서재: 문서 종류, 정렬, PDF 보기, EPUB 보기
-  libFilter: 'all', libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
+  libFilter: 'all', hlColor: 'yellow',
+  // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키로 밝기를 조절할지.
+  screen: null, volumeLight: true, libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
 };
 const VIEW = {
-  flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', weight: 'normal', line: 1.75, para: 14, side: 24,
+  flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24,
   align: 'left', tables: 'flow', figures: 'normal', hideMargins: true,
 };
 
@@ -40,6 +42,9 @@ export function setApp(patch) {
 
 // 리플로우와 EPUB을 따로 저장하던 때의 값은 리플로우 것을 먼저 이어받는다.
 export const view = { ...VIEW, ...(stored('view') ?? { ...stored('view.epub'), ...stored('view.reflow') }) };
+// 영문 전용 글꼴은 영어만 있는 문서의 글꼴(fontEn)로 따로 둔다. 다른 문서는 font를 쓴다.
+export const ENGLISH_FONTS = { inter: 'sans', plex: 'sans', literata: 'serif', source: 'serif' };
+if (ENGLISH_FONTS[view.font]) Object.assign(view, { fontEn: view.font, font: ENGLISH_FONTS[view.font] });
 export function setView(patch) {
   Object.assign(view, patch);
   keep('view', view);

@@ -11,7 +11,8 @@ import * as ocr from './ocr/index.js';
 import { makeEpub } from './epub/write.js';
 import { openBook } from './epub/read.js';
 import { initAwake, poke } from './awake.js';
-import { app, setApp, onSystemTheme } from './settings.js';
+import { app, setApp, onSystemTheme, view } from './settings.js';
+import { isEnglish } from './english.js';
 import { $, el, toast, sheet, setSwitch, isOn } from './ui.js';
 import * as viewsheet from './viewsheet.js';
 import * as search from './search.js';
@@ -20,6 +21,9 @@ import * as paging from './paging.js';
 import * as chrome from './chrome.js';
 import * as library from './library.js';
 import * as covers from './covers.js';
+import * as fulltext from './fulltext.js';
+import * as refs from './refs.js';
+import { enlargePaper } from './render.js';
 import { baseName } from './library.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
@@ -48,6 +52,8 @@ function screen(on) {
 }
 
 // ── 열기 ──
+const titleOf = (current) => current.file.title || current.book?.title?.normalize('NFC') || baseName(current.file);
+
 async function closeFile() {
   leaveVisit();
   const old = open;
@@ -56,9 +62,50 @@ async function closeFile() {
   search.reset();
   if (!old) return;
   $('export').close(); // 만들던 것은 이 파일과 함께 그만둔다.
+  $('ocr-ask').close();
   if (old.doc) ocr.cancel(old.doc.pdf);
   await old.reader?.destroy();
   await old.doc?.pdf.loadingTask.destroy();
+}
+
+// 영어만 있는 문서인지 한 번 보고 파일 기록에 남긴다. 앞의 몇 쪽과 고르게 흩어진 쪽을 먼저 보고 연 뒤, 나머지는 뒤에서 본다.
+async function checkLanguage(current) {
+  const { file, book, doc } = current;
+  current.english = file.english === true;
+  if (file.english !== undefined) return;
+  const textOf = book ? (n) => book.text(n) : async (n) => {
+    const page = await doc.pdf.getPage(n);
+    let { items } = await page.getTextContent();
+    if (!items.length) {
+      const read = await ocr.cached(doc.pdf, n);
+      if (read) items = ocr.asTextContent(read, page, pdfjs.Util).items;
+    }
+    return items.map((i) => i.str).join(' ');
+  };
+  const count = book ? book.count : doc.pdf.numPages;
+  const all = Array.from({ length: count }, (_, i) => i + 1);
+  const picks = new Set([...all.slice(0, 5), ...Array.from({ length: 8 }, (_, k) => 1 + Math.floor((k + 0.5) * count / 8))]);
+  try {
+    const first = await isEnglish(picks, textOf);
+    current.english = first === true;
+    if (first === false) file.english = false;
+    if (first === false) return;
+  } catch (e) {
+    console.error(e);
+    return;
+  }
+  const stale = () => open !== current;
+  isEnglish(all, textOf, stale).then(async (result) => {
+    if (result === null || stale()) return;
+    file.english = result;
+    await store.save(file);
+    if (current.english === result) return;
+    current.english = result;
+    const reader = current.reader;
+    const pos = reader && reading() && !reader.original && view.fontEn ? reader.anchor() : null;
+    applySettings();
+    if (pos) await relayout(pos); // 글꼴이 바뀌면 줄이 달라진다.
+  }).catch((e) => { if (!stale()) console.error(e); });
 }
 
 async function openFile(id) {
@@ -76,6 +123,8 @@ async function openFile(id) {
         file.pages = book.count;
         open = { file, book };
         notes.useFile(file, saveNotes);
+        await checkLanguage(open);
+        if (mine !== turn) return 'superseded';
       } else {
         const pdf = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF, fontExtraProperties: true }).promise;
         const doc = new ReflowDocument(pdf, pdfjs);
@@ -87,6 +136,8 @@ async function openFile(id) {
         file.fingerprint = pdf.fingerprints[0];
         open = { file, doc };
         notes.useFile(file, saveNotes);
+        await checkLanguage(open);
+        if (mine !== turn) return 'superseded';
       }
     }
     open.file.opened = Date.now();
@@ -106,8 +157,10 @@ async function showReader(pos, original) {
   const current = open, mine = ++shows;
   const stale = () => mine !== shows || open !== current;
   screen(true);
-  $('title').textContent = baseName(current.file);
   const book = current.book;
+  $('title-name').textContent = titleOf(current);
+  $('title-where').textContent = '';
+  loadSections(current);
   if (book) original = false;
   const mode = (o) => (book ? 'epub' : o ? 'pdf' : 'reflow');
   chrome.set({ mode: mode(current.reader ? current.reader.original : original), ready: false });
@@ -207,6 +260,9 @@ function showPageNumber() {
     pos.end = true;
     if (open.book) pos.percent = 100;
   }
+  // 손으로 '다 읽음'을 표시한 문서는 다른 곳으로 옮겨 읽으면 표시를 지운다.
+  const before = open.file.pos;
+  if (open.file.status && before && (before.page !== pos.page || (open.book && Math.abs((before.percent ?? 0) - pos.percent) > 1))) delete open.file.status;
   open.file.pos = pos;
   paintPosition();
   clearTimeout(timer);
@@ -219,6 +275,44 @@ function paintPosition() {
   const value = book ? pos.percent : pos.page, max = book ? 100 : open.file.pages;
   chrome.setPosition({ value, min: book ? 0 : 1, max, from: pageLabel(value), to: book ? '100%' : `${max}쪽` });
   chrome.set({ bookmarked: marksHere().length > 0 });
+  paintWhere();
+}
+// 지금 있는 장의 이름. 같은 쪽(장)의 제목은 화면에서 지나온 것까지를 본다.
+function sectionName(pos) {
+  const list = open.sections ?? [];
+  const before = list.findLast((s) => s.at < pos.page), here = list.filter((s) => s.at === pos.page);
+  if (!here.length) return before?.title ?? '';
+  if (!open.reader || open.reader.original) return here[0].title;
+  const section = open.reader.section(pos.page);
+  const above = (node) => node.getBoundingClientRect().top < window.innerHeight * 0.4;
+  if (open.book) { // 한 장에 제목이 여럿이면 지나온 자리까지를 본다.
+    const nodes = [...section.querySelectorAll('[data-anchor]')];
+    const reached = (s, i) => {
+      const node = nodes.find((n) => n.dataset.anchor === s.anchor);
+      return node ? above(node) : !s.anchor || i === 0; // <body>의 id처럼 화면에 없는 자리는 장의 처음이다.
+    };
+    return (here.findLast(reached) ?? before ?? here[0]).title;
+  }
+  const compact = (s) => s.replace(/\s/g, '');
+  const passed = [...section.querySelectorAll('h2, h3, h4')].filter(above).map((h) => compact(h.textContent)).filter(Boolean);
+  const found = here.findLast((s) => passed.some((t) => t.includes(compact(s.title)) || compact(s.title).includes(t)));
+  return (found ?? before ?? here[0]).title;
+}
+// 위 막대의 둘째 줄: 지금 있는 장의 이름과 남은 분량.
+function paintWhere() {
+  const pos = open.file.pos;
+  if (!pos) return;
+  const name = sectionName(pos);
+  const left = open.book
+    ? (pos.percent >= 100 ? '끝' : `${100 - (pos.percent ?? 0)}% 남음`)
+    : (open.file.pages > pos.page ? `${open.file.pages - pos.page}쪽 남음` : '마지막 쪽');
+  $('title-where').replaceChildren(...(name ? [el('span', 'chapter', name), el('span', null, `· ${left}`)] : [el('span', null, left)]));
+}
+function loadSections(current) {
+  toc.sections(current).then((list) => {
+    current.sections = list;
+    if (open === current && current.reader) paintWhere();
+  }).catch((e) => console.error(e));
 }
 const savePosition = () => { if (open) store.save(atNote() ? { ...open.file, pos: visit.pos } : open.file).catch(console.error); };
 const saveNotes = (id, mutate) => store.editNotes(id, mutate).catch((e) => { console.error(e); toast('주석을 저장하지 못했습니다.'); });
@@ -240,7 +334,12 @@ function showList() {
 $('back').addEventListener('click', () => history.back());
 window.addEventListener('popstate', () => {
   if (history.state?.reading && open) showReader(open.file.pos, open.file.pos?.original ?? true).catch(fail);
-  else if (reading()) showList();
+  else if (reading()) {
+    // 뒤로 가기와 겹쳐 방금 뜬 창이 서재 위에 남지 않게 모두 닫는다. 검색 창은 찾던 일도 그만둔다.
+    if ($('find').open) $('find-close').click();
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    showList();
+  }
   else library.leaveSearch();
 });
 
@@ -394,6 +493,15 @@ function addBookmark(current) {
   editBookmarks(current, (all) => [...all.filter((b) => b.page !== made.page || b.i !== made.i || b.original !== made.original), made]);
 }
 
+// PDF 쪽의 소제목, 없으면 첫 줄. 스캔한 쪽은 글자 인식을 시작하지 않고 비워 둔다.
+async function pageLead(current, num) {
+  await (current.ready ??= current.doc.prepare().catch((e) => { current.ready = null; throw e; }));
+  if ((await current.doc.raw(num, false)).scan) return '';
+  const blocks = await current.doc.page(num);
+  const pick = blocks.find((b) => b.type === 'heading') ?? blocks.find((b) => b.type === 'p' && !b.small);
+  return unmark(pick?.runs.map((r) => r.text).join('') ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+}
+
 // 주석 자리를 화면 위에서 조금 내려온 곳에 보인다.
 const showRange = (range) => window.scrollBy(0, range.getBoundingClientRect().top - top() - window.innerHeight * 0.25);
 async function goNote(n) {
@@ -408,7 +516,7 @@ async function goNote(n) {
     return showPageNumber();
   }
   // 리플로우에서 그 자리를 보여 줄 수 있으면 화면을 바꾸지 않는다.
-  if (!current.reader.original && n.kind !== 'memo') {
+  if (!current.reader.original && (n.kind !== 'memo' || n.at)) {
     await current.reader.show(n.at?.page ?? n.page);
     const range = notes.rangeOf(n);
     if (range) {
@@ -465,6 +573,17 @@ async function offer(name, make) {
   }
 }
 
+// 인용한 글과 메모를 글 파일로. EPUB은 장 이름, PDF는 쪽 번호를 적는다.
+function exportText() {
+  const current = open;
+  if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
+  const title = titleOf(current);
+  return offer(`${baseName(current.file)}_주석.txt`, async () => {
+    const body = notes.asText((n) => (current.book ? current.book.label(n.page) : `${n.page}쪽`));
+    return new Blob([`${title}\n주석 ${notes.notes().length}개, ${new Date().toLocaleDateString('ko-KR')}\n\n${body}\n`], { type: 'text/plain;charset=utf-8' });
+  });
+}
+
 function exportNotes() {
   const current = open;
   if (!current.file.notes?.length) return openList('내보내기', [], '내보낼 주석이 없습니다.');
@@ -484,6 +603,7 @@ function exportNotes() {
 // 모든 쪽을 리플로우해 EPUB으로 묶는다. 창을 닫으면 그만둔다.
 function exportEpub() {
   const current = open;
+  ocr.reask(current.doc.pdf);
   return offer(`${baseName(current.file)}.epub`, async (say, stopped) => {
     say('문서를 분석하는 중…');
     await (current.ready ??= current.doc.prepare().catch((e) => { current.ready = null; throw e; }));
@@ -499,13 +619,13 @@ async function openMore() {
   if (!current) return;
   const book = current.book, original = current.reader?.original ?? true;
   $('info-name').textContent = book ? '책 정보' : '문서 정보';
-  $('info-text').textContent = book ? [book.title || baseName(current.file), book.creator].filter(Boolean).join(', ') : `${baseName(current.file)}, ${current.file.pages}쪽`;
+  $('info-text').textContent = book ? [titleOf(current), book.creator].filter(Boolean).join(', ') : `${titleOf(current)}, ${current.file.pages}쪽`;
   $('m-invert').hidden = Boolean(book) || !original;
   $('m-awake').hidden = !book;
   setSwitch($('invert'), app.invert);
   setSwitch($('awake'), app.awake);
   // EPUB은 원형 버튼이 책갈피이고, 쪽 번호와 PDF 주석이 없다.
-  for (const id of ['m-mark', 'm-goto', 'm-memo', 'm-notes', 'm-export', 'm-epub']) $(id).hidden = Boolean(book);
+  for (const id of ['m-mark', 'm-memo', 'm-notes', 'm-export', 'm-epub']) $(id).hidden = Boolean(book);
   const marked = marksHere().length > 0;
   $('mark-name').textContent = marked ? '책갈피 해제' : original ? '이 쪽에 책갈피 추가' : '이 위치에 책갈피 추가';
   $('mark-icon').setAttribute('href', marked ? '#i-bookmark-on' : '#i-bookmark');
@@ -530,15 +650,17 @@ async function share() {
 const fromMenu = (id, action) => $(id).addEventListener('click', () => { $('more').close(); if (open) action(); });
 fromMenu('m-share', () => share().catch((e) => { console.error(e); toast('공유하지 못했습니다.'); }));
 fromMenu('m-mark', toggleBookmark);
-fromMenu('m-goto', openGoto);
-fromMenu('m-memo', async () => { await toOriginal(); notes.setPlacing(true); });
+fromMenu('m-memo', () => notes.setPlacing(true));
 fromMenu('m-notes', openNotes);
 fromMenu('m-export', exportNotes);
+fromMenu('m-text', exportText);
 fromMenu('m-epub', exportEpub);
 // 원본 화면에서 스캔한 쪽의 글자를 고를 수 있게 인식한다.
 fromMenu('m-ocr', () => {
   const current = open;
+  ocr.permit(current.doc.pdf);
   ocr.read(current.doc.pdf, current.reader.anchor().page).catch((e) => {
+    if (e.message === 'cancelled') return;
     console.error(e);
     if (open === current) toast('글자를 인식하지 못했습니다. 인터넷 연결을 확인하세요.');
   });
@@ -614,12 +736,67 @@ notes.initNotes(() => open?.doc?.pdf, (state) => {
   else if (search.active()) search.restore(); // 검색 결과를 보던 중이면 그 막대로 돌아간다.
   else chrome.setFace('base');
 });
+
+// ── 참고문헌 미리보기 ──
+// 항목으로 옮겨 간다. 같은 글로 시작하는 문단을 화면 위쪽에 둔다.
+async function goReference(found) {
+  remember();
+  await jump(found.page);
+  const head = found.text.slice(0, 30);
+  const node = [...open.reader?.section(found.page).querySelectorAll('p') ?? []].find((p) => unmark(p.textContent).replace(/\s+/g, ' ').includes(head));
+  if (node) showRange(node);
+  showPageNumber();
+}
+async function showReferences(cite) {
+  const current = open;
+  const slow = setTimeout(() => toast('참고문헌을 찾는 중…', 0), 300);
+  let found;
+  try {
+    found = await refs.find(current.doc, cite);
+  } finally {
+    clearTimeout(slow);
+    if ($('toast').textContent === '참고문헌을 찾는 중…') toast('');
+  }
+  if (open !== current || !reading() || !current.reader || current.reader.original || document.querySelector('dialog[open]')) return;
+  openList(`참고문헌 ${cite}`, found.map((f) => {
+    const li = el('li'), b = el('button');
+    b.type = 'button';
+    b.append(el('span', 'quote', f.text), el('small', null, `${f.page}쪽 · 누르면 그 자리로`));
+    b.addEventListener('click', () => { $('list').close(); goReference(f).catch(console.error); });
+    li.append(b);
+    return li;
+  }), '참고문헌 목록에서 이 번호를 찾지 못했습니다.');
+}
+$('content').addEventListener('click', (e) => {
+  const cite = e.target.closest?.('.cite');
+  if (!cite || e.defaultPrevented || !open?.doc || !window.getSelection().isCollapsed) return;
+  e.preventDefault(); // 막대를 바꾸거나 쪽을 넘기지 않는다.
+  showReferences(cite.textContent).catch(console.error);
+});
+
+// ── 원본 쪽을 두 번 두드려 크게 보기 (슬라이드의 작은 글씨) ──
+let tapped = null;
+$('content').addEventListener('click', (e) => {
+  const paper = e.target.closest?.('.paper'), before = tapped;
+  tapped = null;
+  if (!paper || e.defaultPrevented || !open?.doc || e.pointerType === 'mouse' || !window.getSelection().isCollapsed) return;
+  // 쪽 넘김의 좌우는 넘기는 자리다.
+  if (paging.paged() && (e.clientX < window.innerWidth * 0.3 || e.clientX > window.innerWidth * 0.7)) return;
+  if (!before || before.paper !== paper || e.timeStamp - before.time > 350 || Math.hypot(e.clientX - before.x, e.clientY - before.y) > 32) {
+    tapped = { paper, time: e.timeStamp, x: e.clientX, y: e.clientY, bars: chrome.barsShown() };
+    return;
+  }
+  e.preventDefault();
+  chrome.setBars(before.bars); // 첫 번째 누르기가 바꾼 막대를 되돌린다.
+  enlargePaper(open.doc.pdf, paper, e.clientX, e.clientY).catch(console.error);
+});
+
 paging.init({ top, jumped: chrome.jumped, turned: () => { chrome.setBars(false); showPageNumber(); } });
 chrome.init({
   toc: () => toc.show().catch(console.error),
   search: () => search.show(),
   view: viewsheet.show,
-  fit: () => { paintFit(); $('fit').showModal(); },
+  fit: () => { paintFit(); viewsheet.paintLight(); $('fit').showModal(); },
   more: () => openMore().catch(console.error),
   toggle: toggleMode,
   turn: (d) => paging.turn(d),
@@ -653,17 +830,52 @@ chrome.init({
   },
 });
 ocr.onProgress((state) => {
-  $('busy').textContent = state ? `${state.page}쪽 글자를 읽는 중…${android ? '' : ' (처음에는 인식 파일 약 50MB를 받습니다)'}` : '';
+  ocrPage = state?.page ?? null;
+  if (state) ocrText.textContent = `${state.page}쪽 글자를 읽는 중…`;
+  placeProgress();
 });
+const ocrLine = el('span', 'ocr-line'), ocrText = el('span'), ocrStop = el('button', null, '그만두기');
+ocrStop.type = 'button';
+ocrStop.addEventListener('click', () => ocr.halt());
+ocrLine.append(ocrText, ocrStop);
+let ocrPage = null;
+// 모달 시트 뒤의 표시는 눌리지 않는다. 검색이나 내보내기 시트가 열려 있으면 그 안에 보인다.
+function placeProgress() {
+  if (ocrPage === null) return ocrLine.remove();
+  const inside = [$('find-status'), $('export-name')].find((n) => n.closest('dialog').open);
+  const home = inside ?? $('busy');
+  ocrStop.className = inside ? 'chip' : '';
+  if (ocrLine.parentNode !== home) home.append(ocrLine);
+}
+// 시트를 열고 닫거나 시트의 글이 바뀌면 다시 놓는다.
+const sheets = new MutationObserver(placeProgress);
+for (const id of ['find', 'export']) sheets.observe($(id), { attributes: true, attributeFilter: ['open'], childList: true, subtree: true });
+// 원본으로 둔 쪽의 글자를 뒤늦게 읽으면 리플로우를 다시 만든다.
+ocr.onResult((pdf, num) => {
+  if (open?.doc?.pdf !== pdf) return;
+  fulltext.forget(open.file.id).catch(console.error); // 서재 검색의 글을 다시 뽑게 한다.
+  if (open.reader && !open.reader.original) open.reader.redraw(num);
+});
+// 글자 인식은 시작하기 전에 묻는다.
+ocr.onAsk(() => new Promise((resolve) => {
+  if (!reading()) return resolve(null); // 이미 문서를 나갔다. 다음에 다시 묻는다.
+  const box = $('ocr-ask');
+  $('ocr-ask-note').textContent = `이 기기 안에서만 처리하고, 쪽마다 시간이 걸립니다.${android ? '' : ' 처음에는 인식 파일 약 50MB를 받습니다.'}`;
+  box.returnValue = '';
+  box.addEventListener('close', () => resolve(box.returnValue === 'yes'), { once: true });
+  if (!box.open) box.showModal();
+}));
 $('goto-form').addEventListener('submit', () => { remember(); jump(Number($('goto-page').value) || 1); });
 $('export-close').addEventListener('click', () => $('export').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
-for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export']) sheet($(id));
+for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask']) sheet($(id));
 viewsheet.init({ open: () => open, reading, relayout, rebuild });
 search.init({ open: () => open, pdfjs, top, jump, position: showPageNumber, remember });
 toc.init({
+  pdfjs,
   open: () => open,
+  sections: (current, list) => { current.sections = list; if (open === current && current.reader) paintWhere(); },
   jump: (page) => { remember(); jump(page); },
   chapter: (chapter, anchor) => { remember(); goChapter(chapter, anchor); },
   async bookmark(b) {
@@ -674,6 +886,7 @@ toc.init({
     if (open === current) showPageNumber();
   },
   add: () => { addBookmark(open); paintPosition(); },
+  lead: (num) => pageLead(open, num),
   remove: (b) => { editBookmarks(open, (all) => all.filter((x) => x.id !== b.id)); paintPosition(); },
   note: (n) => { remember(); goNote(n).catch(console.error); },
 });
@@ -699,9 +912,23 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const params = new URLSearchParams(location.search);
 
 covers.init(PDF, library.covered);
+fulltext.init(PDF);
 library.init({
-  open: openFile,
+  // find가 있으면 연 뒤에 그 말을 찾는다(서재의 본문 검색에서 열 때).
+  async open(id, find) {
+    if (await openFile(id) === 'ok' && find && reading() && open?.file.id === id) search.show(find);
+  },
   changed: applySettings,
+  // 서재에서 고친 것은 열어 둔 문서에도 반영해야 나중의 저장이 되돌리지 않는다.
+  async edit(id, patch) {
+    // 읽던 곳을 지웠으면 열어 둔 화면도 닫는다. 그러지 않으면 그 화면의 자리에서 다시 열린다.
+    if (open?.file.id === id && 'pos' in patch) await closeFile();
+    if (open?.file.id === id) {
+      Object.assign(open.file, patch);
+      for (const key of Object.keys(patch)) if (patch[key] === undefined) delete open.file[key];
+    }
+    await store.edit(id, patch);
+  },
   async remove(file) {
     turn++; // 여는 중이던 것은 그만둔다.
     status('');

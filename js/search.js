@@ -116,12 +116,15 @@ export function reset() {
   $('find-count').textContent = '';
 }
 
+const HINT = '찾을 말을 적고 키보드의 검색(Enter)을 누르면 찾습니다.';
+
 export function show(text) {
   end();
   if (text) $('find-text').value = text;
   $('find').showModal();
-  if (text) run();
-  else $('find-text').select();
+  if (text) return run();
+  if (!query) $('find-status').textContent = HINT;
+  $('find-text').select();
 }
 
 export function init(actions) {
@@ -129,4 +132,6 @@ export function init(actions) {
   $('find-close').addEventListener('click', () => { stop(); $('find').close(); });
   $('find').addEventListener('cancel', stop); // 뒤로 가기, Esc
   $('find-form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  // 찾은 말을 고치면 다시 눌러야 찾는다는 것을 알린다.
+  $('find-text').addEventListener('input', () => { if ($('find-text').value.trim() !== query) $('find-status').textContent = HINT; });
 }

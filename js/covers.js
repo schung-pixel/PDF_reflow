@@ -49,7 +49,10 @@ function titleBand(items, view) {
 async function fromPdf(blob) {
   const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...options });
   try {
-    const page = await (await task.promise).getPage(1);
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    const { info } = await pdf.getMetadata().catch(() => ({}));
+    const author = String(info?.Author ?? '').trim().normalize('NFC');
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: WIDTH / base.width });
     // 아주 긴 쪽은 너비를 줄이지 않고 위쪽만 그린다.
@@ -58,7 +61,7 @@ async function fromPdf(blob) {
     const drawn = canvas.height / viewport.height; // 쪽에서 그린 만큼
     const found = titleBand((await page.getTextContent()).items, base);
     const band = found && found.bottom <= drawn ? { top: found.top / drawn, bottom: found.bottom / drawn } : null;
-    return { image: await jpeg(canvas), ratio: canvas.height / canvas.width, band };
+    return { image: await jpeg(canvas), ratio: canvas.height / canvas.width, band, author };
   } finally {
     await task.destroy();
   }
