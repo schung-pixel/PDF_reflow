@@ -35,7 +35,15 @@ export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.no
 // 주석은 저장된 목록에 이번 변경(추가, 수정, 삭제)만 적용한다.
 export const editNotes = (id, mutate) => update(id, (old) => ({ ...old, notes: mutate(old.notes ?? []) }));
 export const editBookmarks = (id, mutate) => update(id, (old) => ({ ...old, bookmarks: mutate(old.bookmarks ?? []) }));
-export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => { s('files').delete(id); s('data').delete(id); });
+// 서재에 보이는 첫 쪽 그림과 표지. 문서와 같은 곳(data)에 'cover-<id>'로 둔다.
+const coverKey = (id) => `cover-${id}`;
+export const covers = async () => new Map((await tx(['data'], 'readonly', (s) => s('data').getAll(IDBKeyRange.bound('cover-', 'cover-\uffff')))).map((c) => [c.id, c]));
+// 그 사이에 지운 문서에는 저장하지 않는다.
+export const saveCover = (cover) => tx(['files', 'data'], 'readwrite', (s) => {
+  const req = s('files').get(cover.id);
+  req.onsuccess = () => { if (req.result) s('data').put(cover, coverKey(cover.id)); };
+});
+export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => { s('files').delete(id); s('data').delete(id); s('data').delete(coverKey(id)); });
 
 // 이름과 크기가 같으면 이미 있는 것을 돌려준다.
 export async function add(blob, name) {

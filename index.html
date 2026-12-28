@@ -20,7 +20,6 @@
 </header>
 <svg hidden>
   <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 4.500l4.500 15.500M3.500 20h9"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 20 20"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -48,11 +47,22 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
   <symbol id="i-return" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M4 12h10a5 5 0 0 1 5 5v1"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-thumbs" viewBox="0 0 24 24"><path d="M3 5h7v5H3zM3 14h7v5H3zM13 7.500h8M13 16.500h8"/></symbol>
+  <symbol id="i-lines" viewBox="0 0 24 24"><path d="M4 5h16M4 9.700h16M4 14.300h16M4 19h16"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
 </svg>
 <section id="home">
-  <h1 id="home-title">서재</h1>
+  <div id="home-head">
+    <h1 id="home-title">서재</h1>
+    <span id="pdf-view" class="seg" role="group" aria-label="PDF 보기"><button type="button" data-value="thumbs" aria-label="그림 목록"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg></button><button type="button" data-value="compact" aria-label="촘촘히"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg></button><button type="button" data-value="grid" aria-label="격자"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button></span>
+  </div>
+  <div id="home-tools">
+    <span id="lib-filter" class="seg" role="group" aria-label="문서 종류"><button type="button" data-value="all">전체</button><button type="button" data-value="pdf">PDF</button><button type="button" data-value="epub">EPUB</button></span>
+    <button id="sort" type="button" class="link" aria-haspopup="dialog"><span id="sort-name"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+  </div>
   <button id="continue" type="button" class="card" hidden></button>
   <ul id="files"></ul>
+  <p id="none" class="hint" hidden></p>
   <p id="empty" class="card hint" hidden>아래 + 버튼으로 PDF나 EPUB 전자책을 추가하세요. PDF는 ‘리플로우’로 폰 화면에 맞춰 볼 수 있습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
   <div id="recent-terms" hidden><h2>최근 검색어</h2><div id="recent-list"></div></div>
 </section>
@@ -112,6 +122,10 @@
   <h2 id="menu-name"></h2>
   <button id="delete" type="button">삭제</button>
   <button id="menu-cancel" type="button">취소</button>
+</dialog>
+<dialog id="sort-sheet" class="sheet-bottom" aria-labelledby="sort-title">
+  <h2 id="sort-title">정렬</h2>
+  <div class="row stack"><span class="seg wide" id="sort-by" role="group" aria-labelledby="sort-title"><button type="button" data-value="opened">최근 연 순</button><button type="button" data-value="added">추가한 순</button><button type="button" data-value="name">이름순</button></span></div>
 </dialog>
 <dialog id="lib-settings" class="sheet-bottom" aria-labelledby="lib-settings-title">
   <h2 id="lib-settings-title">설정</h2>

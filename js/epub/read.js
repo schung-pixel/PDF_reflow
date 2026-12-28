@@ -306,8 +306,28 @@ export async function openBook(blob) {
     return { nodes, images: context.images };
   }
 
+  // 서재에 보이는 표지 그림. 책이 정해 둔 것이 없으면 첫 장의 그림 하나, 그것도 없으면 null.
+  async function cover() {
+    const usable = (i) => (i && i.type.startsWith('image/') && zip.has(i.path) ? i : null);
+    const meta = all(opf, 'meta').find((m) => m.getAttribute('name') === 'cover')?.getAttribute('content');
+    let found = usable([...items.values()].find((i) => i.props.includes('cover-image'))) ?? usable(items.get(meta))
+      ?? [...items].find(([id, i]) => /cover/i.test(`${id} ${i.path.split('/').pop()}`) && usable(i))?.[1];
+    if (!found) {
+      const body = await parse(1);
+      const drawn = [...all(body, 'img'), ...all(body, 'image')];
+      if (drawn.length === 1 && body.textContent.trim().length < 100) {
+        const href = drawn[0].getAttribute('src') ?? drawn[0].getAttribute('href') ?? drawn[0].getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        const to = resolve(chapters[0].path, href);
+        if (to) found = usable({ path: to.path, type: types.get(to.path) ?? '' });
+      }
+    }
+    if (!found || zip.size(found.path) > MAX_IMAGE_BYTES / 4) return null;
+    return new Blob([await zip.bytes(found.path)], { type: found.type });
+  }
+
   const texts = new Map();
   return {
+    cover,
     count: chapters.length,
     toc,
     title: all(opf, 'title')[0]?.textContent.replace(/\s+/g, ' ').trim() ?? '',

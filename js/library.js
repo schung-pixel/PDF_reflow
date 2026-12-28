@@ -1,38 +1,129 @@
-// 서재: 이어 읽기, 문서 목록(추가순), 최근(연 순), 검색, 설정.
+// 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
 import { $, el, icon, dock, longPress, sheet, setSwitch, isOn } from './ui.js';
 import { app, setApp } from './settings.js';
 import * as store from './store.js';
+import * as covers from './covers.js';
 
-let tab = 'all'; // all | recent | search
+let tab = 'all'; // all | search
 let files = [];
+let pictures = new Map(); // id → 저장해 둔 첫 쪽 그림이나 표지
+const urls = new Map(); // id → 그 그림의 주소
 let act = { open() {}, remove() {}, changed() {} };
 
 export const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '').normalize('NFC');
 export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-const kind = (f) => (f.kind === 'epub' ? 'EPUB' : 'PDF');
+const isEpub = (f) => (pictures.get(f.id)?.kind ?? f.kind) === 'epub';
+// EPUB은 책에 적힌 제목을, PDF는 파일 이름을 보인다.
+const nameOf = (f) => (isEpub(f) && pictures.get(f.id)?.title?.normalize('NFC')) || baseName(f);
 // 읽은 만큼(0~100). 아직 읽지 않았으면 null.
 function progress(f) {
   if (!f.pos) return null;
-  if (f.kind === 'epub') return f.pos.percent ?? 0;
+  if (isEpub(f)) return f.pos.percent ?? 0;
   return f.pages ? Math.round((f.pos.page / f.pages) * 100) : null;
 }
-const meta = (f, percent = progress(f)) => `${kind(f)}, ${percent == null ? '아직 안 읽음' : `${percent}% 읽음`}`;
+// new(안 읽음) | reading | done. 파일을 열면 첫 자리가 저장되므로, 첫 쪽이나 0%는 안 읽음으로 본다.
+function state(f) {
+  const percent = progress(f);
+  if (percent == null) return 'new';
+  if (isEpub(f)) return percent <= 0 ? 'new' : percent >= 99 ? 'done' : 'reading';
+  if (f.pos.page >= f.pages) return 'done';
+  return f.pos.page <= 1 ? 'new' : 'reading';
+}
+const short = (f) => ({ new: '안 읽음', done: '다 읽음' })[state(f)] ?? `${progress(f)}%`;
+function detail(f) {
+  const s = state(f);
+  if (isEpub(f) || !f.pages) return s === 'reading' ? `${progress(f)}% 읽음` : short(f);
+  return s === 'reading' ? `${f.pages}쪽 중 ${f.pos.page}쪽` : `${f.pages}쪽, ${short(f)}`;
+}
 
-// title이 있으면 검색 결과다(화살표 없이).
-function card(f, title) {
-  const li = el('li');
-  const b = el('button', 'card');
+// ── 첫 쪽 그림과 표지 ──
+function urlOf(cover) {
+  if (!urls.has(cover.id)) urls.set(cover.id, URL.createObjectURL(cover.image));
+  return urls.get(cover.id);
+}
+// 첫 쪽 그림에서 보일 부분을 고른다. window는 보이는 높이가 쪽 높이에서 차지하는 비율.
+// 맨 위부터 보이되, 제목이 그 아래에 있거나 걸쳐 잘리면 제목이 보이게 내린다.
+function shift(band, window) {
+  if (!band || band.bottom <= window) return 0;
+  return Math.max(0, Math.min(1 - window, band.top - window * 0.12));
+}
+// shape는 그림 칸의 높이/너비. 없으면 자르지 않고 그림 비율대로 둔다.
+function picture(f, shape) {
+  const box = el('span', 'pic');
+  const cover = pictures.get(f.id);
+  if (!cover) return box; // 만드는 중
+  if (cover.image) {
+    const img = el('img');
+    img.alt = '';
+    img.src = urlOf(cover);
+    box.append(img);
+    // 표지와 가로로 긴 쪽(발표자료)은 자르지 않고 전체를 넣는다.
+    if (shape && (isEpub(f) || cover.ratio < 1)) box.classList.add('whole');
+    else if (shape) img.style.translate = `0 ${-100 * shift(cover.band, shape / cover.ratio)}%`;
+  } else if (isEpub(f)) {
+    const made = el('span', 'nocover');
+    made.append(el('b', null, nameOf(f)), el('small', null, cover.author ?? ''));
+    box.append(made);
+  }
+  return box;
+}
+
+// ── 문서 하나 ──
+// 그림이 나중에 만들어지면 그 문서가 보이는 자리를 다시 만든다.
+let placed = [];
+function place(f, build) {
+  const node = build(f);
+  placed.push({ id: f.id, f, build, node });
+  return node;
+}
+export function covered(cover) {
+  pictures.set(cover.id, cover);
+  for (const p of placed) {
+    if (p.id !== cover.id) continue;
+    const next = p.build(p.f);
+    p.node.replaceWith(next);
+    p.node = next;
+  }
+  if (resumed?.id === cover.id) resume(resumed);
+}
+
+function opener(f, cls) {
+  const b = el('button', cls);
   b.type = 'button';
-  const text = el('span', 'text');
-  text.append(title ?? el('span', 'name', baseName(f)), el('span', 'meta', meta(f)));
-  b.append(text);
-  if (!title) b.append(icon('chevron'));
   b.addEventListener('click', () => act.open(f.id));
   longPress(b, () => fileMenu(f));
-  li.append(b);
-  return li;
+  return b;
 }
+const text = (...parts) => {
+  const box = el('span', 'text');
+  box.append(...parts);
+  return box;
+};
+const BUILD = {
+  thumbs: (f) => [picture(f, 31 / 88), text(el('span', 'name', nameOf(f)), el('span', 'meta', detail(f)))],
+  compact: (f) => [el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
+  grid: (f) => [picture(f, 1 / 1.414), el('span', 'name', nameOf(f)), el('span', 'meta', detail(f))],
+  covers: (f) => [picture(f, 1.5), el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
+};
+function entry(f, layout) {
+  const b = opener(f, 'entry');
+  b.append(...BUILD[layout](f));
+  return b;
+}
+
+// 검색 결과
+function card(f, title) {
+  const b = opener(f, 'card');
+  const percent = progress(f);
+  b.append(text(title, el('span', 'meta', `${isEpub(f) ? 'EPUB' : 'PDF'}, ${percent == null ? '아직 안 읽음' : `${percent}% 읽음`}`)));
+  return b;
+}
+const item = (node) => {
+  const li = el('li');
+  li.append(node);
+  return li;
+};
 
 // 마지막에 연 문서는 크게 보인다.
 let resumed = null;
@@ -45,13 +136,12 @@ function resume(f) {
   const bar = el('span', 'progress');
   bar.append(el('span'));
   bar.firstChild.style.width = `${percent}%`;
-  const where = f.kind !== 'epub' && f.pos && f.pages ? `PDF, ${f.pages}쪽 중 ${f.pos.page}쪽` : meta(f);
-  box.replaceChildren(el('span', 'meta', '이어 읽기'), el('span', 'name', baseName(f)), bar, el('span', 'meta', where));
+  box.replaceChildren(picture(f), text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar, el('span', 'meta', `${percent}% 읽음`)));
   box.onclick = () => act.open(f.id);
 }
 
 function fileMenu(file) {
-  $('menu-name').textContent = baseName(file);
+  $('menu-name').textContent = nameOf(file);
   $('delete').textContent = '삭제';
   const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
   let sure = !kept;
@@ -63,21 +153,47 @@ function fileMenu(file) {
     }
     $('menu').close();
     await act.remove(file);
+    URL.revokeObjectURL(urls.get(file.id));
+    urls.delete(file.id);
     await render();
   };
   $('menu').showModal();
 }
 
+const SORTS = {
+  opened: ['최근 연 순', (a, b) => b.opened - a.opened],
+  added: ['추가한 순', (a, b) => b.id - a.id],
+  name: ['이름순', (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko', { numeric: true })],
+};
+
+const press = (group, value) => {
+  for (const b of $(group).children) b.setAttribute('aria-pressed', String(b.dataset.value === value));
+};
+
 export async function render() {
-  files = await store.list(); // 연 순서
+  const [list, saved] = await Promise.all([store.list(), store.covers()]);
+  files = list; // 연 순서
+  pictures = saved;
+  placed = [];
   const searching = tab === 'search';
-  $('home-title').textContent = { all: '서재', recent: '최근', search: '서재 검색' }[tab];
+  $('home-title').textContent = searching ? '서재 검색' : '서재';
   $('empty').hidden = searching || files.length > 0;
+  $('home-tools').hidden = searching || !files.length;
+  $('pdf-view').hidden = searching || !files.length || app.libFilter === 'epub';
+  covers.need(files.filter((f) => !pictures.has(f.id)).map((f) => f.id));
   if (searching) return showResults();
-  const last = files.find((f) => f.pos);
-  resume(tab === 'all' ? last : null);
-  const rows = tab === 'recent' ? files : files.filter((f) => f !== last).sort((a, b) => b.id - a.id); // 최근에 넣은 것부터
-  $('files').replaceChildren(...rows.map((f) => card(f)));
+
+  press('lib-filter', app.libFilter);
+  press('pdf-view', app.pdfView);
+  $('sort-name').textContent = SORTS[app.libSort][0];
+  const shown = files.filter((f) => app.libFilter === 'all' || isEpub(f) === (app.libFilter === 'epub'));
+  const last = shown.find((f) => f.pos);
+  resume(last);
+  const layout = app.libFilter === 'epub' ? 'covers' : app.pdfView;
+  $('files').className = `as-${layout}`; // 목차의 .thumbs 같은 이름과 겹치지 않게 한다.
+  $('files').replaceChildren(...shown.filter((f) => f !== last).sort(SORTS[app.libSort][1]).map((f) => item(place(f, (f) => entry(f, layout)))));
+  $('none').hidden = !files.length || shown.length > 0;
+  $('none').textContent = `${app.libFilter === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;
   $('recent-terms').hidden = true;
 }
 
@@ -97,12 +213,18 @@ function marked(name, q) {
 
 function showResults() {
   const q = $('lib-text').value.normalize('NFC').trim().toLowerCase();
-  const found = q ? files.filter((f) => baseName(f).toLowerCase().includes(q)) : [];
+  // 보이는 이름과 파일 이름 어느 쪽으로도 찾는다.
+  const matched = (f) => [nameOf(f), baseName(f)].find((n) => n.toLowerCase().includes(q));
+  const found = q ? files.filter(matched) : [];
+  resumed = null;
   $('continue').hidden = true;
+  $('none').hidden = true;
+  placed = [];
+  $('files').className = 'cards';
   $('files').replaceChildren(...found.map((f) => {
-    const li = card(f, marked(baseName(f), q));
-    li.querySelector('button').addEventListener('click', () => remember($('lib-text').value.trim()));
-    return li;
+    const b = card(f, marked(matched(f), q));
+    b.addEventListener('click', () => remember($('lib-text').value.trim()));
+    return item(b);
   }));
   $('lib-count').textContent = q ? `${found.length}건` : '';
   const past = terms();
@@ -124,9 +246,9 @@ export function show(next = tab) {
   const searching = tab === 'search';
   $('lib-search').hidden = !searching;
   $('dock').hidden = searching;
-  const item = (name, label, t) => ({ icon: name, label, current: tab === t, run: () => go(t) });
+  const button = (name, label, t) => ({ icon: name, label, current: tab === t, run: () => go(t) });
   dock({
-    items: [item('books', '서재', 'all'), item('clock', '최근', 'recent'), item('search', '검색', 'search'), { icon: 'sliders', label: '설정', run: openSettings }],
+    items: [button('books', '서재', 'all'), button('search', '검색', 'search'), { icon: 'sliders', label: '설정', run: openSettings }],
     round: { icon: 'plus', label: '파일 추가', run: () => $('file').click() },
   });
   return render();
@@ -161,7 +283,28 @@ function paintSettings() {
 export function init(actions) {
   act = actions;
   sheet($('lib-settings'));
+  sheet($('sort-sheet'));
   longPress($('continue'), () => resumed && fileMenu(resumed));
+  // 문서 종류와 보기는 골라 둔 것을 기억한다.
+  for (const [group, key] of [['lib-filter', 'libFilter'], ['pdf-view', 'pdfView']]) {
+    $(group).addEventListener('click', (e) => {
+      const value = e.target.closest('button')?.dataset.value;
+      if (!value) return;
+      setApp({ [key]: value });
+      render();
+    });
+  }
+  $('sort').addEventListener('click', () => {
+    press('sort-by', app.libSort);
+    $('sort-sheet').showModal();
+  });
+  $('sort-by').addEventListener('click', (e) => {
+    const value = e.target.dataset.value;
+    if (!value) return;
+    setApp({ libSort: value });
+    $('sort-sheet').close();
+    render();
+  });
   $('left-hand').addEventListener('click', () => {
     setApp({ leftHand: !isOn($('left-hand')) });
     paintSettings();

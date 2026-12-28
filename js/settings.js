@@ -5,7 +5,11 @@ const stored = (key) => {
 };
 const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
-const APP = { theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false };
+const APP = {
+  theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
+  // 서재: 문서 종류, 정렬, PDF 보기, EPUB 보기
+  libFilter: 'all', libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
+};
 const VIEW = {
   flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', weight: 'normal', line: 1.75, para: 14, side: 24,
   align: 'left', tables: 'flow', figures: 'normal', hideMargins: true,

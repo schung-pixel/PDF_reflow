@@ -19,10 +19,13 @@ import * as toc from './toc.js';
 import * as paging from './paging.js';
 import * as chrome from './chrome.js';
 import * as library from './library.js';
+import * as covers from './covers.js';
 import { baseName } from './library.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
+// PDF를 열 때 늘 쓰는 것
+const PDF = { cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'), isEvalSupported: false };
 
 let open = null; // { file, doc 또는 book, reader }
 let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
@@ -73,11 +76,7 @@ async function openFile(id) {
         open = { file, book };
         notes.useFile(file, saveNotes);
       } else {
-        const pdf = await pdfjs.getDocument({
-          data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: asset('cmaps/'), cMapPacked: true,
-          standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
-          isEvalSupported: false, fontExtraProperties: true,
-        }).promise;
+        const pdf = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF, fontExtraProperties: true }).promise;
         const doc = new ReflowDocument(pdf, pdfjs);
         if (mine !== turn) {
           await pdf.loadingTask.destroy();
@@ -174,6 +173,7 @@ async function addFile(blob, name, stored) {
   const result = await openFile(added.id);
   // 열지 못한 새 파일은 남기지 않는다.
   if (added.fresh && result === 'failed') await store.remove(added.id).then(() => library.render());
+  else if (added.fresh) covers.need([added.id]);
 }
 
 function fail(e) {
@@ -662,6 +662,7 @@ document.addEventListener('drop', (e) => {
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const params = new URLSearchParams(location.search);
 
+covers.init(PDF, library.covered);
 library.init({
   open: openFile,
   changed: applySettings,
