@@ -28,7 +28,8 @@ export async function extractPage(page, pdfjs) {
     if (typeof it.str !== 'string') continue;
     const t = Util.transform(viewport.transform, it.transform);
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
-    const str = it.str.replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
+    // 낱말 사이의 제어 문자는 빈칸을 그렇게 적은 것이다. 나머지는 버린다.
+    const str = it.str.replace(/(?<=\S)[\u0000-\u0008\u000b-\u001f]+(?=[^\s\u0000-\u001f])/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
     if (!str || !size) continue;
     // 세로쓰기 워터마크처럼 기울어진 글자는 리플로우에서 뺀다.
     if (Math.abs(Math.atan2(t[1], t[0])) > 0.1) continue;

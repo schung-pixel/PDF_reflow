@@ -42,6 +42,23 @@ export class DrmError extends Error {
   }
 }
 
+// 본문의 각주 번호인지. 주석에서 본문으로 돌아가는 번호는 아니다.
+function isNoteRef(link) {
+  const type = `${link.getAttribute('epub:type') ?? ''} ${link.getAttribute('role') ?? ''}`;
+  if (/noteref/.test(type)) return true;
+  const label = link.textContent.trim();
+  if (/backlink/.test(type) || !/^[\[(]?\s*(\d{1,3}|[¹²³⁰⁴-⁹]+|[①-⑳]|[*†‡§]+|(각?주|註)\s*\d{1,4})\s*[\])]?$/.test(label)) return false;
+  // 주석 항목의 맨 앞 번호는 돌아가는 링크다. 대개 종류가 적혀 있지 않다.
+  // 링크가 문단(항목)의 맨 앞인지 본다. 괄호나 점 말고 앞선 글이 있으면 본문의 번호다.
+  for (let node = link; node.parentElement; node = node.parentElement) {
+    for (let before = node.previousSibling; before; before = before.previousSibling) {
+      if (before.textContent.replace(/[\s[\]().]/g, '')) return true;
+    }
+    if (!/^(a|sup|sub|span|em|strong|b|i|small|font)$/.test(node.parentElement.localName)) break;
+  }
+  return false;
+}
+
 export async function openBook(blob) {
   const zip = await unzip(blob);
   const textOf = async (name) => {
@@ -168,6 +185,7 @@ export async function openBook(blob) {
       node = document.createElement(name);
       if (link) {
         node.dataset.go = link;
+        if (isNoteRef(source)) node.dataset.note = ''; // 읽던 자리를 옮기지 않고 잠깐 보는 링크
         node.setAttribute('role', 'link');
         node.tabIndex = 0;
       }

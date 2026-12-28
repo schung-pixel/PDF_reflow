@@ -151,7 +151,7 @@ export function inReflow(notes) {
   const read = new Map();
   for (const section of sections()) read.set(Number(section.dataset.page), letters(section, SKIP).text);
   for (const note of notes) {
-    const want = note.at?.key ?? compact(note.text ?? '');
+    const want = compact(note.at?.key ?? note.text ?? '');
     if (!want || note.kind === 'memo') continue;
     for (const page of note.at ? [note.at.page] : [note.page, note.page - 1]) {
       const text = read.get(page);

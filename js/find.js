@@ -1,5 +1,5 @@
 // 문서 전체에서 낱말 찾기.
-import { compact, ranges } from './marks.js';
+import { compact, readable, ranges } from './marks.js';
 import * as ocr from './ocr/index.js';
 
 const cache = new WeakMap(); // pdf → 쪽별 글
@@ -15,9 +15,9 @@ async function pageText(pdf, pdfjs, num) {
       // 글자 PDF에 섞인 그림 쪽은 인식해 둔 것만 찾는다.
       const read = await ocr.cached(pdf, num) ?? (await ocr.isScanDoc(pdf, pdfjs) ? await ocr.read(pdf, num, 0) : null);
       if (read) content = ocr.asTextContent(read, page, pdfjs.Util);
-      else return content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('');
+      else return readable(content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join(''));
     }
-    pages.set(num, content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join(''));
+    pages.set(num, readable(content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('')));
   }
   return pages.get(num);
 }

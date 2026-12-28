@@ -158,6 +158,7 @@ async function render() {
     b.addEventListener('click', () => { tab = key; render(); });
     return b;
   }));
+  $('toc-title').textContent = tabs.find(([key]) => key === tab)[1];
   $('toc-where').textContent = tab === 'pages' ? `${current.file.pages}쪽 중 ${current.file.pos?.page ?? 1}쪽` : '';
   const asked = tab;
   const body = tab === 'toc' ? await contents(current) : tab === 'pages' ? thumbnails(current) : tab === 'marks' ? bookmarks(current) : highlights(current);

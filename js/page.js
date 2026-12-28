@@ -3,6 +3,7 @@ import { extractPage, textKey } from './reflow/extract.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as ocr from './ocr/index.js';
 import { tone } from './tone.js';
+import { readableContent } from './marks.js';
 
 const hooks = { draw: () => {} };
 export const onDraw = (fn) => { hooks.draw = fn; };
@@ -54,10 +55,10 @@ async function fillText(pdf, num, paper, visibleOnly) {
         source.items = source.items.map((it) => (it.transform && unseen.has(textKey(it)) ? { ...it, str: '' } : it));
       }
     }
-    // 만들어 놓고 읽지 않은 글 흐름이 남으면 문서가 닫히지 않으므로, 쓸 때만 만든다.
-    source ??= page.streamTextContent();
+    source ??= await page.getTextContent();
     text.replaceChildren();
-    await new pdfjs.TextLayer({ textContentSource: source, container: text, viewport: paper.viewport }).render();
+    // 고른 글을 복사할 때 빈칸이 빠지지 않게 바꿔 놓는다.
+    await new pdfjs.TextLayer({ textContentSource: readableContent(source), container: text, viewport: paper.viewport }).render();
     const end = document.createElement('div');
     end.className = 'endOfContent';
     text.append(end);

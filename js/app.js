@@ -49,6 +49,7 @@ function screen(on) {
 
 // ── 열기 ──
 async function closeFile() {
+  leaveVisit();
   const old = open;
   open = null;
   notes.useFile(null, () => {});
@@ -196,6 +197,7 @@ function atEnd() {
 }
 function showPageNumber() {
   if (!open?.reader || !reading()) return;
+  if (visit && !atNote()) visit = null;
   const pos = open.reader.anchor();
   if (open.book) {
     const r = open.reader.section(pos.page).getBoundingClientRect();
@@ -218,7 +220,7 @@ function paintPosition() {
   chrome.setPosition({ value, min: book ? 0 : 1, max, from: pageLabel(value), to: book ? '100%' : `${max}쪽` });
   chrome.set({ bookmarked: marksHere().length > 0 });
 }
-const savePosition = () => { if (open) store.save(open.file).catch(console.error); };
+const savePosition = () => { if (open) store.save(atNote() ? { ...open.file, pos: visit.pos } : open.file).catch(console.error); };
 const saveNotes = (id, mutate) => store.editNotes(id, mutate).catch((e) => { console.error(e); toast('주석을 저장하지 못했습니다.'); });
 
 window.addEventListener('scroll', () => { if (!moving) showPageNumber(); }, { passive: true });
@@ -226,6 +228,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveP
 
 function showList() {
   search.end(); // 문서를 나가면 검색 결과 막대도 끝낸다.
+  leaveVisit();
   notes.useFile(open?.file ?? null, saveNotes);
   savePosition();
   screen(false);
@@ -288,16 +291,32 @@ const jump = async (page) => {
   showPageNumber();
 };
 // 옮기기 전 자리를 기억해 '이전 위치로'를 보인다. keep이면 닫을 때까지 남긴다.
-function remember(keep) {
+function remember(keep, wait) {
   const current = open;
+  visit = null;
   if (!current?.reader) return;
   const pos = current.reader.anchor();
   chrome.offerReturn(async () => {
     if (open !== current) return;
+    visit = null;
     chrome.jumped();
     await current.reader?.goTo(pos);
     showPageNumber();
-  }, keep);
+  }, keep, wait);
+}
+// 각주를 보러 간 동안에는 읽던 자리를 저장한다. 거기서 화면 반 넘게 움직이면 그곳을 읽는 것으로 본다.
+// 위쪽 장이 늦게 그려지면 스크롤 값이 크게 바뀌므로, 도착한 글이 화면에서 움직인 거리로 잰다.
+let visit = null;
+const atNote = () => !!visit && open?.file === visit.file && reading() && visit.node.isConnected
+  && Math.abs(visit.node.getBoundingClientRect().top - visit.top) < window.innerHeight / 2;
+function leaveVisit() {
+  if (atNote()) {
+    clearTimeout(timer);
+    open.file.pos = visit.pos;
+    visit = null;
+    savePosition();
+  }
+  visit = null;
 }
 // 자리를 눌러 놓는 메모는 원본 화면에서 다룬다.
 const toOriginal = async () => { if (open?.reader && !open.reader.original) await showReader(undefined, true); };
@@ -318,18 +337,24 @@ async function goChapter(chapter, anchor) {
   chrome.jumped();
   await current.reader?.show(chapter);
   if (open !== current || !current.reader) return;
-  if (anchor) {
-    const node = [...current.reader.section(chapter).querySelectorAll('[data-anchor]')].find((e) => e.dataset.anchor === anchor);
-    if (node) window.scrollBy(0, node.getBoundingClientRect().top - top() - 8);
-  }
+  const section = current.reader.section(chapter);
+  const node = anchor ? [...section.querySelectorAll('[data-anchor]')].find((e) => e.dataset.anchor === anchor) : null;
+  if (node) window.scrollBy(0, node.getBoundingClientRect().top - top() - 8);
   showPageNumber();
+  return node ?? section; // 도착한 곳
 }
 
-const follow = (e) => {
+const follow = async (e) => {
   const link = e.target.closest?.('[data-go]');
   if (!link || !open?.book) return;
   const [chapter, ...anchor] = link.dataset.go.split('#');
-  goChapter(Number(chapter), anchor.join('#'));
+  // 각주 안에서 또 눌러도 처음 읽던 자리를 남긴다.
+  const current = open, from = atNote() ? visit.pos : current.file.pos && { ...current.file.pos };
+  // 검색 결과를 넘기는 중이면 검색 전 자리를 '이전 위치로'에 그대로 둔다.
+  if (!search.active()) remember(false, 30000);
+  visit = null;
+  const node = await goChapter(Number(chapter), anchor.join('#'));
+  if (open === current && from && node && 'note' in link.dataset) visit = { file: current.file, pos: from, node, top: node.getBoundingClientRect().top };
 };
 $('content').addEventListener('click', follow);
 $('content').addEventListener('keydown', (e) => { if (e.key === 'Enter') follow(e); });

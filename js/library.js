@@ -204,11 +204,11 @@ function fileMenu(file) {
   $('menu-name').textContent = nameOf(file);
   $('delete').textContent = '삭제';
   const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
-  let sure = !kept;
+  let sure = false;
   $('delete').onclick = async () => {
     if (!sure) {
       sure = true;
-      $('delete').textContent = `${kept}도 함께 지워집니다. 삭제`;
+      $('delete').textContent = kept ? `${kept}도 함께 지워집니다. 삭제` : '서재에서 지웁니다. 삭제';
       return;
     }
     $('menu').close();

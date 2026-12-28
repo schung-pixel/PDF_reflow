@@ -122,6 +122,9 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast) { visibility: hid
 #continue .pic { flex: none; width: 62px; border-radius: 6px; }
 #continue .pic:empty { aspect-ratio: 1 / 1.414; }
 #continue .pic:has(.nocover) { aspect-ratio: 2 / 3; }
+#continue .nocover { padding: 6px; line-height: 1.25; }
+#continue .nocover b { -webkit-line-clamp: 3; font-size: 10px; }
+#continue .nocover small { -webkit-line-clamp: 1; font-size: 9px; }
 #continue .text { flex: 1; min-width: 0; }
 #files { list-style: none; margin: 0; padding: 0; }
 #home :is(.card, .entry) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -150,7 +153,9 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast) { visibility: hid
 :is(.as-thumbs, .as-compact) .name, .as-covers .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .as-thumbs .entry { min-height: 48px; padding: 0 4px; }
 .as-thumbs .pic { flex: none; width: 88px; height: 31px; border-radius: 4px; }
-.as-thumbs .nocover > *, .as-compact .nocover { display: none; }
+.as-thumbs .nocover { justify-content: center; padding: 2px 6px; line-height: 1.25; }
+.as-thumbs .nocover b { -webkit-line-clamp: 2; font-size: 10px; }
+.as-thumbs .nocover small, .as-compact .nocover { display: none; }
 .as-thumbs .name { font-size: 14px; line-height: 1.35; }
 .as-thumbs .meta { font-size: 12px; line-height: 1.35; }
 .as-compact .entry { min-height: 40px; padding: 0 4px; }
@@ -430,11 +435,11 @@ section[data-page] { position: relative; }
 #zoom-color { display: none; position: fixed; top: 10px; left: 10px; z-index: 1; }
 #zoom-color[aria-pressed=true] { border-color: var(--on); color: var(--on); }
 :root[data-theme=dark] #zoom:has([data-tone]) #zoom-color { display: block; }
-#zoom-body { width: 100%; height: 100%; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
+#zoom-body { width: 100%; height: calc(100% - 64px); margin-top: 64px; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
 #zoom-body img { display: block; width: 100%; background: var(--paper); }
 #zoom-body img.big { width: 250%; }
 #zoom.sheet { background: var(--bg); color: var(--fg); }
-.sheet #zoom-body { height: calc(100% - 56px); margin-top: 56px; word-break: keep-all; }
+.sheet #zoom-body { word-break: keep-all; }
 /* 고정한 칸의 테두리가 함께 움직이도록 테두리를 따로 그린다. */
 .sheet table { border-collapse: separate; border-spacing: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
 .sheet :is(td, th) { border: solid var(--line); border-width: 0 1px 1px 0; background: var(--bg); text-align: left; vertical-align: top; font-weight: inherit; }

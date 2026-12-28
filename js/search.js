@@ -76,8 +76,8 @@ export const restore = () => chrome.setFace('results', { query, count: results.l
 // 검색을 끝낸다. 결과는 남아 있어 다시 열면 보인다.
 export function end() {
   find.clear();
+  if (index >= 0) chrome.expireReturn();
   index = -1;
-  chrome.hideReturn();
   if (chrome.face() === 'results') chrome.setFace('base');
 }
 

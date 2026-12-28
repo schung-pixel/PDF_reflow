@@ -93,11 +93,15 @@ export function setPosition({ value, max, min, from, to }) {
 // ── 이전 위치로 ──
 let returnTimer = 0, goBack = null;
 // keep이면 누르거나 닫을 때까지 남는다(검색).
-export function offerReturn(go, keep = false) {
+export function offerReturn(go, keep = false, wait = 6000) {
   clearTimeout(returnTimer);
   goBack = go;
   $('return').hidden = false;
-  if (!keep) returnTimer = setTimeout(hideReturn, 6000);
+  if (!keep) returnTimer = setTimeout(hideReturn, wait);
+}
+// 남겨 두었던 '이전 위치로'를 잠시 뒤에 치운다.
+export function expireReturn() {
+  if (goBack) offerReturn(goBack);
 }
 export function hideReturn() {
   clearTimeout(returnTimer);
@@ -106,9 +110,9 @@ export function hideReturn() {
 }
 
 // ── 숨기고 보이기 ──
-let touched = 0, lastY = 0, run = 0;
+let touched = 0, lastY = 0, run = 0, quiet = 0;
 // 옮겨 간 것은 손으로 넘긴 것이 아니므로 막대를 건드리지 않는다.
-export const jumped = () => { touched = 0; };
+export const jumped = () => { touched = 0; quiet = performance.now() + 200; };
 
 export function init(actions) {
   act = actions;
@@ -117,7 +121,7 @@ export function init(actions) {
   window.addEventListener('scroll', () => {
     const y = window.scrollY, dy = y - lastY;
     lastY = y;
-    if (!state.on || state.face !== 'base' || performance.now() - touched > 2500) return;
+    if (!state.on || state.face !== 'base' || performance.now() < quiet || performance.now() - touched > 2500) return;
     // 같은 방향으로 조금 넘게 움직였을 때만 바꾼다.
     run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
     if (y < 8 || run < -24) setBars(true);

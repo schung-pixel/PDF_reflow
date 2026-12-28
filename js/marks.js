@@ -12,7 +12,7 @@ export function letters(root, skip) {
     // 양쪽 정렬이 넣은 줄바꿈 표시는 글자로 세지 않는다.
     const split = node.parentElement.closest('[data-split]');
     for (let i = 0; i < s.length; i++) {
-      if (/\s/.test(s[i]) || (split && !unmark(s[i]))) continue;
+      if (/\s/.test(readable(s[i])) || (split && !unmark(s[i]))) continue;
       text += s[i].toLowerCase()[0];
       at.push([node, i]);
     }
@@ -20,7 +20,10 @@ export function letters(root, skip) {
   return { text, at };
 }
 
-export const compact = (s) => unmark(s).replace(/\s+/g, '').toLowerCase();
+// 빈칸 글자를 제어 문자(U+0001 따위)로 적은 PDF가 있어, 그것도 빈칸으로 본다. 길이는 바꾸지 않는다.
+export const readable = (s) => s.replace(/[\u0000-\u001f]/g, ' ');
+export const readableContent = (content) => ({ ...content, items: content.items.map((i) => (i.str ? { ...i, str: readable(i.str) } : i)) });
+export const compact = (s) => readable(unmark(s)).replace(/\s+/g, '').toLowerCase();
 
 // 찾는 말이 root 안에서 차지하는 범위들. 줄바꿈이나 빈칸이 달라도 찾는다.
 export function ranges(root, query) {
