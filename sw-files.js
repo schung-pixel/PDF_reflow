@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'a3064df5fcf2';
+export const VERSION = '3f77336eecb7';
 export const FILES = [
 "./",
 "index.html",

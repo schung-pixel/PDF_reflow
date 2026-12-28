@@ -62,6 +62,7 @@
   </div>
   <button id="continue" type="button" class="card" hidden></button>
   <ul id="files"></ul>
+  <div id="shelves" hidden></div>
   <p id="none" class="hint" hidden></p>
   <p id="empty" class="card hint" hidden>아래 + 버튼으로 PDF나 EPUB 전자책을 추가하세요. PDF는 ‘리플로우’로 폰 화면에 맞춰 볼 수 있습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
   <div id="recent-terms" hidden><h2>최근 검색어</h2><div id="recent-list"></div></div>
@@ -130,6 +131,7 @@
 <dialog id="lib-settings" class="sheet-bottom" aria-labelledby="lib-settings-title">
   <h2 id="lib-settings-title">설정</h2>
   <div class="row"><span id="left-hand-name">왼손 모드<small>원형 버튼을 왼쪽으로 옮김</small></span><button id="left-hand" type="button" role="switch" class="switch" aria-labelledby="left-hand-name"></button></div>
+  <div class="row stack"><span id="epub-view-name">EPUB 보기</span><span class="seg wide" id="epub-view" role="group" aria-labelledby="epub-view-name"><button type="button" data-value="simple">심플</button><button type="button" data-value="shelf">책장</button></span></div>
   <div class="row"><span>저장 공간</span><span id="storage" class="value"></span></div>
   <div class="row stack"><span id="app-theme-name">앱 테마</span><span class="seg wide" id="app-theme" role="group" aria-labelledby="app-theme-name"><button type="button" data-value="system">시스템</button><button type="button" data-value="light">라이트</button><button type="button" data-value="dark">다크</button></span></div>
 </dialog>

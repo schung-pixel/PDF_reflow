@@ -1,6 +1,6 @@
 // 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
 import { $, el, icon, dock, longPress, sheet, setSwitch, isOn } from './ui.js';
-import { app, setApp } from './settings.js';
+import { app, setApp, view } from './settings.js';
 import * as store from './store.js';
 import * as covers from './covers.js';
 
@@ -48,6 +48,13 @@ function shift(band, window) {
   if (!band || band.bottom <= window) return 0;
   return Math.max(0, Math.min(1 - window, band.top - window * 0.12));
 }
+function bar(percent) {
+  const node = el('span', 'progress');
+  node.append(el('span'));
+  node.firstChild.style.width = `${percent}%`;
+  return node;
+}
+
 // shape는 그림 칸의 높이/너비. 없으면 자르지 않고 그림 비율대로 둔다.
 function picture(f, shape) {
   const box = el('span', 'pic');
@@ -105,11 +112,54 @@ const BUILD = {
   compact: (f) => [el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
   grid: (f) => [picture(f, 1 / 1.414), el('span', 'name', nameOf(f)), el('span', 'meta', detail(f))],
   covers: (f) => [picture(f, 1.5), el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
+  // 선반 위에 선 책. 읽는 중이면 선반 앞면에 읽은 만큼을 보인다.
+  shelf: (f) => {
+    const stand = el('span', 'stand'), cover = picture(f), front = el('span', 'front');
+    const made = pictures.get(f.id);
+    const ratio = made?.image ? made.ratio : 1.5;
+    // 자르지 않고 2:3 자리에 맞춘다. 더 길쭉한 표지는 너비를 줄인다.
+    cover.style.width = `${Math.min(1, 1.5 / ratio) * 100}%`;
+    cover.style.aspectRatio = String(1 / ratio);
+    stand.append(cover);
+    if (state(f) === 'reading') front.append(bar(progress(f)));
+    return [stand, front];
+  },
 };
 function entry(f, layout) {
-  const b = opener(f, 'entry');
+  const b = opener(f, layout === 'shelf' ? 'book' : 'entry');
   b.append(...BUILD[layout](f));
+  if (layout === 'shelf') b.setAttribute('aria-label', `${nameOf(f)}, ${short(f)}`); // 표지만 보인다.
   return b;
+}
+
+// ── 책장 ──
+const SHELVES = [['reading', '읽는 중'], ['new', '안 읽음'], ['done', '다 읽음']];
+const opened = new Set(); // '전체 보기'로 펼친 선반
+function shelf(key, label, books) {
+  const section = el('section', 'shelf');
+  const head = el('div', 'shelf-head');
+  head.append(el('h2', null, label));
+  const all = opened.has(key);
+  if (books.length > 3) {
+    const more = el('button', 'link', all ? '접기' : '전체 보기');
+    more.type = 'button';
+    more.setAttribute('aria-expanded', String(all));
+    more.addEventListener('click', () => {
+      opened[all ? 'delete' : 'add'](key);
+      render();
+    });
+    head.append(more);
+  }
+  section.append(head);
+  // 펼치면 세 권마다 선반을 하나 더 놓는다.
+  const step = all ? 3 : books.length;
+  for (let i = 0; i < books.length; i += step) {
+    const board = el('div', 'board'), row = el('div', 'books');
+    row.append(...books.slice(i, i + step).map((f) => place(f, (f) => entry(f, 'shelf'))));
+    board.append(row);
+    section.append(board);
+  }
+  return section;
 }
 
 // 검색 결과
@@ -133,10 +183,7 @@ function resume(f) {
   box.hidden = !f;
   if (!f) return;
   const percent = progress(f) ?? 0;
-  const bar = el('span', 'progress');
-  bar.append(el('span'));
-  bar.firstChild.style.width = `${percent}%`;
-  box.replaceChildren(picture(f), text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar, el('span', 'meta', `${percent}% 읽음`)));
+  box.replaceChildren(picture(f), text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar(percent), el('span', 'meta', `${percent}% 읽음`)));
   box.onclick = () => act.open(f.id);
 }
 
@@ -187,11 +234,17 @@ export async function render() {
   press('pdf-view', app.pdfView);
   $('sort-name').textContent = SORTS[app.libSort][0];
   const shown = files.filter((f) => app.libFilter === 'all' || isEpub(f) === (app.libFilter === 'epub'));
-  const last = shown.find((f) => f.pos);
+  const layout = app.libFilter !== 'epub' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'covers';
+  // 책장에서는 '읽는 중' 선반이 이어 읽기를 대신한다.
+  const last = layout === 'shelf' ? null : shown.find((f) => f.pos);
   resume(last);
-  const layout = app.libFilter === 'epub' ? 'covers' : app.pdfView;
+  const listed = shown.filter((f) => f !== last).sort(SORTS[app.libSort][1]);
   $('files').className = `as-${layout}`; // 목차의 .thumbs 같은 이름과 겹치지 않게 한다.
-  $('files').replaceChildren(...shown.filter((f) => f !== last).sort(SORTS[app.libSort][1]).map((f) => item(place(f, (f) => entry(f, layout)))));
+  $('files').replaceChildren(...(layout === 'shelf' ? [] : listed.map((f) => item(place(f, (f) => entry(f, layout))))));
+  $('shelves').hidden = layout !== 'shelf' || !shown.length;
+  $('shelves').replaceChildren(...(layout !== 'shelf' ? [] : SHELVES.map(([key, label]) => [key, label, listed.filter((f) => state(f) === key)])
+    .filter(([, , books]) => books.length).map((s) => shelf(...s))));
+  document.documentElement.dataset.shelf = view.theme === 'paper' ? 'paper' : '';
   $('none').hidden = !files.length || shown.length > 0;
   $('none').textContent = `${app.libFilter === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;
   $('recent-terms').hidden = true;
@@ -219,6 +272,8 @@ function showResults() {
   resumed = null;
   $('continue').hidden = true;
   $('none').hidden = true;
+  $('shelves').hidden = true;
+  $('shelves').replaceChildren();
   placed = [];
   $('files').className = 'cards';
   $('files').replaceChildren(...found.map((f) => {
@@ -278,6 +333,7 @@ function paintSettings() {
   setSwitch($('left-hand'), app.leftHand);
   document.documentElement.toggleAttribute('data-left', app.leftHand);
   for (const b of $('app-theme').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.theme));
+  press('epub-view', app.epubView);
 }
 
 export function init(actions) {
@@ -315,6 +371,13 @@ export function init(actions) {
     setApp({ theme: value });
     paintSettings();
     act.changed();
+  });
+  $('epub-view').addEventListener('click', (e) => {
+    const value = e.target.dataset.value;
+    if (!value) return;
+    setApp({ epubView: value });
+    paintSettings();
+    render();
   });
   $('lib-text').addEventListener('input', showResults);
   $('lib-search').addEventListener('submit', (e) => {
