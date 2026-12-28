@@ -59,6 +59,98 @@ function isNoteRef(link) {
   return false;
 }
 
+// 주석에서 본문으로 돌아가는 화살표
+const RETURN = /^\s*([↩↵⏎↑^←]\uFE0E?|돌아가기|back)\s*$/i;
+// 주석 번호만 적힌 글
+const NUMBER_ONLY = /^[\s[(]*(\d{1,3}|[¹²³⁰⁴-⁹]+|[①-⑳]|[*†‡§]+|(각?주|註)\s*\d{1,4})[\s\]).:]*$/;
+const bare = (text) => text.normalize('NFKC').replace(/각?주|註|[[\]().:\s]/g, '');
+const tagOf = (e) => e.localName.toLowerCase();
+const isBlock = (e) => BREAKS.has(tagOf(e));
+// 주석 하나가 시작하는 표시: id가 있고 비었거나 번호뿐인 것. 종이책의 쪽 표시는 아니다.
+const named = (e) => e.hasAttribute('id') || e.hasAttribute('name');
+const isPageMark = (e) => /pagebreak/.test(`${e.getAttribute('epub:type')} ${e.getAttribute('role')}`) || /^(page|pg)[-_]?\d/i.test(e.getAttribute('id') ?? '');
+const startsNote = (e) => named(e) && !isBlock(e) && !isPageMark(e) && (!e.textContent.trim() || NUMBER_ONLY.test(e.textContent));
+
+// 덩어리 안에서 줄(br과 블록의 경계) 맨 앞에 선 표시와, 그 줄이 시작하는 자리
+function lineStarts(block, marks) {
+  const starts = new Map();
+  let at = [block, 0], seen = '';
+  const fresh = (node, offset) => { at = [node, offset]; seen = ''; };
+  const walk = (node) => {
+    node.childNodes.forEach((child, i) => {
+      if (child.nodeType === 3) seen += child.data;
+      if (child.nodeType !== 1) return;
+      // 앞에 여는 괄호만 있으면 줄 맨 앞이다.
+      if (marks.has(child) && !/[^\s[\](){}〔【.]/.test(seen)) starts.set(child, at);
+      if (tagOf(child) === 'br') return fresh(node, i + 1);
+      if (!isBlock(child)) return walk(child);
+      fresh(child, 0);
+      walk(child);
+      fresh(node, i + 1);
+    });
+  };
+  walk(block);
+  return starts;
+}
+
+// 한 덩어리의 글을 문단으로 나눈다. 돌아가는 링크, 읽지 않는 것, 따로 선 주석 번호는 뺀다.
+function lines(node, marker) {
+  const copy = node.cloneNode(true);
+  for (const e of [...copy.getElementsByTagName('*')]) {
+    const name = tagOf(e);
+    if (DROP.has(name) || name === 'rt' || name === 'rp' || (name === 'a' && RETURN.test(e.textContent))) e.remove();
+  }
+  const elements = [...copy.getElementsByTagName('*')];
+  // 맨 앞의 글이 번호만 감싼 요소(<sup>1</sup>)면 지운다.
+  const own = elements.find((e) => !isBlock(e) && marker && bare(e.textContent) === marker);
+  if (own && copy.textContent.trimStart().startsWith(own.textContent.trim())) own.remove();
+  for (const e of elements) if (isBlock(e) || tagOf(e) === 'br') { e.before('\u2029'); e.after('\u2029'); }
+  return copy.textContent.split('\u2029').map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+// 글 앞의 주석 번호를 지운다. "3년"이나 "1.5배"의 숫자는 번호가 아니다.
+function stripNumber(text, marker, loose = true) {
+  if (!marker) return text;
+  const circled = text.match(/^[①-⑳¹²³⁰⁴-⁹]+/)?.[0];
+  if (circled && circled.normalize('NFKC') === marker) return text.slice(circled.length).trim();
+  const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`^[\\[(]?\\s*(?:각?주|註)?\\s*${escaped}(?:\\s*[\\])]\\s*[.:]?\\s*|[.:](?!\\d)\\s*${loose ? '|\\s+' : ''}|$)`), '');
+}
+
+// id가 가리키는 주석이 담긴 덩어리
+function noteBlock(body, target) {
+  const doc = body.ownerDocument;
+  // 빈 표시 바로 뒤에 문단이 오는 꼴
+  if (!isBlock(target) && !target.textContent.trim()) {
+    const next = target.nextElementSibling, box = target.parentElement;
+    let between = '';
+    for (let n = target.nextSibling; n && n !== next; n = n.nextSibling) between += n.textContent;
+    if (next && isBlock(next) && !between.trim()) {
+      // 표시가 상자의 맨 앞에 있고 상자에 다른 주석이 없으면 상자 전체가 이 주석이다.
+      const whole = box !== body && box.firstElementChild === target && box.textContent.trim().startsWith(next.textContent.trim())
+        && ![...box.getElementsByTagName('*')].some((e) => e !== target && named(e) && !isPageMark(e) && (isBlock(e) || startsNote(e)));
+      return whole ? box : next;
+    }
+  }
+  let block = target;
+  while (block !== body && !isBlock(block)) block = block.parentElement;
+  if (block === target) return block;
+  // 한 문단에 주석이 여럿이면 내 줄부터 다음 주석이 시작하는 줄 앞까지만 쓴다.
+  const marks = [...block.getElementsByTagName('*')].filter(startsNote);
+  const starts = lineStarts(block, new Set([target, ...marks]));
+  const mine = starts.get(target);
+  const others = marks.filter((e) => e !== target && !e.contains(target) && !target.contains(e) && starts.has(e) && starts.get(e) !== mine);
+  if (!others.length && block !== body) return block;
+  const range = doc.createRange(), part = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+  if (mine) range.setStart(...mine);
+  else range.setStartBefore(target);
+  const next = others.find((e) => target.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
+  if (next) range.setEnd(...starts.get(next));
+  else range.setEnd(block, block.childNodes.length);
+  part.append(range.cloneContents());
+  return part;
+}
+
 export async function openBook(blob) {
   const zip = await unzip(blob);
   const textOf = async (name) => {
@@ -185,7 +277,8 @@ export async function openBook(blob) {
       node = document.createElement(name);
       if (link) {
         node.dataset.go = link;
-        if (isNoteRef(source)) node.dataset.note = ''; // 읽던 자리를 옮기지 않고 잠깐 보는 링크
+        // 읽던 자리를 옮기지 않고 잠깐 보는 링크. ref는 책이 주석 번호라고 적어 둔 것.
+        if (isNoteRef(source)) node.dataset.note = /noteref/.test(`${source.getAttribute('epub:type')} ${source.getAttribute('role')}`) ? 'ref' : '';
         node.setAttribute('role', 'link');
         node.tabIndex = 0;
       }
@@ -353,9 +446,46 @@ export async function openBook(blob) {
     return new Blob([await zip.bytes(path)], { type: types.get(path) });
   }
 
+  // 주석 번호가 가리키는 글(문단들). 주석으로 보이지 않으면 null이라 보통 링크처럼 옮겨 간다.
+  async function note(n, anchor, marker, sure) {
+    if (!anchor) return null;
+    const body = await parse(n);
+    const target = [...body.getElementsByTagName('*')].find((e) => e.getAttribute('id') === anchor || e.getAttribute('name') === anchor);
+    if (!target) return null;
+    let block = noteBlock(body, target);
+    if (block.localName === 'dt') block = block.nextElementSibling ?? block;
+    // 장이나 절의 번호를 가리키는 링크는 주석이 아니다.
+    const heading = (e) => e && /^h[1-6]$/.test(tagOf(e));
+    if (!sure && tagOf(block) !== 'aside' && (heading(block) || heading(block.firstElementChild))) return null;
+    // 번호 있는 목록의 항목은 번호가 글에 없으므로, 띄어쓰기만 보고 앞 숫자를 지우지 않는다.
+    const loose = !target.closest('ol');
+    const first = (lines(block)[0] ?? '');
+    // 번호가 글에 붙어 있어도(<a>1</a>홍길동) 앞에 번호만 따로 감싼 것이 있으면 주석이다.
+    let looks = sure || tagOf(block) === 'aside'
+      || (marker !== '' && (stripNumber(first, marker, loose) !== first || (lines(block, marker)[0] ?? '') !== first))
+      || [...block.getElementsByTagName('a')].some((a) => RETURN.test(a.textContent));
+    for (let e = target; !looks && e && e !== body; e = e.parentElement) {
+      looks = ['epub:type', 'role', 'class', 'id'].some((a) => /note|(^|\s)fn|annot|주석|각주|미주/i.test(e.getAttribute(a) ?? ''));
+    }
+    if (!looks) return null;
+    const read = (node) => {
+      let [head, ...rest] = lines(node, marker);
+      if (head === undefined) return [];
+      // 번호만 감싼 것을 떼고 남은 마침표나 닫는 괄호(<a>1</a>. 글)
+      if (head !== lines(node)[0]) head = head.replace(/^([\])]+[.:]?|[.:](?![.\d]))\s*/, '');
+      return [stripNumber(head, marker, loose), ...rest].filter(Boolean);
+    };
+    let parts = read(block);
+    // 번호만 있는 문단이면 글은 바로 뒤에 있다.
+    for (let next = block.nextElementSibling, hop = 0; !parts.length && next && hop < 2; next = next.nextElementSibling, hop++) parts = read(next);
+    // 아주 긴 것은 주석 하나가 아니라 장이나 목록 전체다.
+    return parts.length && parts.join('').length <= 3000 ? parts : null;
+  }
+
   const texts = new Map();
   return {
     cover,
+    note,
     count: chapters.length,
     toc,
     title: all(opf, 'title')[0]?.textContent.replace(/\s+/g, ' ').trim() ?? '',

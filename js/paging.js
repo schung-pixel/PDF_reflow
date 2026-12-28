@@ -5,7 +5,7 @@ import { openViewer } from './render.js';
 
 const BOTTOM = 24; // 화면 아래에 비워 두는 높이
 const EDGE = 24; // 화면 좌우 끝은 휴대폰의 뒤로 가기 몸짓에 맡긴다.
-let on = false, top = () => 0, jumped = () => {}, turned = () => {};
+let on = false, top = () => 0, jumped = () => {}, turned = () => {}, light = null; // { enabled(), range(), set(value, done) }
 let timer = 0;
 
 const bottom = () => window.innerHeight - BOTTOM;
@@ -140,8 +140,62 @@ export function set(next) {
   refresh(0);
 }
 
+// 화면 왼쪽을 위아래로 밀면 밝기가 바뀐다. 쪽 넘김에서는 손가락 스크롤이 없어 비어 있는 몸짓이다.
+// 맨 가장자리(EDGE)는 뒤로 가기 몸짓에, 누르기와 옆으로 밀기는 넘김에, 길게 누르기는 글자 선택에 남긴다.
+const SLOP = 16, HOLD = 450;
+let turnFrom = null; // 옆으로 밀어 넘기기의 시작점
+function slideLight() {
+  let from = null; // { id, x, y, time, value, min, max, active, last }
+  const show = () => {
+    const bar = $('light-bar');
+    bar.hidden = false;
+    bar.querySelector('output').textContent = from.last;
+    bar.querySelector('i').style.height = `${((from.last - from.min) / (from.max - from.min)) * 100}%`;
+  };
+  const end = () => {
+    if (from?.active) {
+      // 그사이 문서를 나갔으면 서재를 어둡게 하지 않는다. 값이 그대로면 폰 설정을 따르던 것을 바꾸지 않는다.
+      if (on && from.last !== from.value) light.set(from.last, true);
+      // 밀고 난 손을 떼는 것이 누르기로 읽히지 않게 한다.
+      const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 100);
+    }
+    from = null;
+    $('light-bar').hidden = true;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return end(); // 두 손가락은 확대다.
+    end();
+    if (!on || !light.enabled() || zoomed() || e.pointerType === 'mouse' || !onPage(e.target)) return;
+    if (e.clientX <= EDGE || e.clientX >= window.innerWidth * 0.3 || !window.getSelection().isCollapsed) return;
+    from = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, active: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    if (!on) return end();
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    if (!from.active) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return;
+      if (Math.abs(dy) <= Math.abs(dx) * 1.5 || e.timeStamp - from.time > HOLD || !window.getSelection().isCollapsed) return void (from = null);
+      const range = light.range();
+      Object.assign(from, { active: true, y: e.clientY, last: range.value }, range);
+      turnFrom = null; // 밝기를 바꾼 손짓으로는 쪽을 넘기지 않는다.
+      return show();
+    }
+    // 화면 높이의 6할을 밀면 처음부터 끝까지 바뀐다.
+    const value = Math.round(from.value - ((e.clientY - from.y) / (window.innerHeight * 0.6)) * (from.max - from.min));
+    const next = Math.min(from.max, Math.max(from.min, value));
+    if (next !== from.last) from.last = light.set(next) ?? next;
+    show();
+  });
+  document.addEventListener('pointerup', (e) => { if (e.pointerId === from?.id) end(); });
+  document.addEventListener('pointercancel', (e) => { if (e.pointerId === from?.id) end(); });
+}
+
 export function init(actions) {
-  ({ top, jumped, turned } = actions);
+  ({ top, jumped, turned, light } = actions);
+  slideLight();
   window.addEventListener('scroll', () => { if (on) refresh(120); }, { passive: true });
   window.addEventListener('resize', () => { if (on) refresh(); });
   window.visualViewport?.addEventListener('resize', () => {
@@ -155,13 +209,12 @@ export function init(actions) {
   $('content').addEventListener('load', () => { if (on) refresh(); }, true);
 
   $('content').addEventListener('click', enlarge);
-  let from = null;
   document.addEventListener('pointerdown', (e) => {
-    from = on && onPage(e.target) && e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
+    turnFrom = on && onPage(e.target) && e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
   });
   document.addEventListener('pointerup', (e) => {
-    const start = from;
-    from = null;
+    const start = turnFrom;
+    turnFrom = null;
     if (!start || !window.getSelection().isCollapsed) return;
     const dx = e.clientX - start.clientX, dy = e.clientY - start.clientY;
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(dx < 0 ? 1 : -1);

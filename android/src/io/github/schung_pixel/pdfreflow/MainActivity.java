@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private OutputStream writing;
     private File exportFile;
-    private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 화면 밝기에 쓴다.
+    private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
 
     @Override
     protected void onCreate(Bundle saved) {

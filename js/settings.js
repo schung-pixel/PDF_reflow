@@ -9,8 +9,10 @@ const APP = {
   theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
   // 서재: 문서 종류, 정렬, PDF 보기, EPUB 보기
   libFilter: 'all', hlColor: 'yellow',
-  // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키로 밝기를 조절할지.
-  screen: null, volumeLight: true, libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
+  // 쪽 넘김에서 왼쪽을 눌렀을 때(split: 이전, next: 다음)와 왼쪽을 위아래로 밀어 밝기를 바꿀지.
+  tap: 'split', swipeLight: true,
+  // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키의 역할(light, page, off).
+  screen: null, volumeKeys: 'light', libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
 };
 const VIEW = {
   flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24,
@@ -34,7 +36,10 @@ function migrate() {
 }
 migrate();
 
-export const app = { ...APP, ...stored('app') };
+const saved = stored('app');
+export const app = { ...APP, ...saved };
+// 예전의 '볼륨키로 밝기 조절' 끔은 이어받는다.
+if (saved?.volumeLight === false && !saved.volumeKeys) app.volumeKeys = 'off';
 export function setApp(patch) {
   Object.assign(app, patch);
   keep('app', app);

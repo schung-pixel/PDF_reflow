@@ -443,9 +443,8 @@ async function goChapter(chapter, anchor) {
   return node ?? section; // 도착한 곳
 }
 
-const follow = async (e) => {
-  const link = e.target.closest?.('[data-go]');
-  if (!link || !open?.book) return;
+// 링크가 가리키는 곳으로 옮긴다.
+async function travel(link) {
   const [chapter, ...anchor] = link.dataset.go.split('#');
   // 각주 안에서 또 눌러도 처음 읽던 자리를 남긴다.
   const current = open, from = atNote() ? visit.pos : current.file.pos && { ...current.file.pos };
@@ -454,7 +453,40 @@ const follow = async (e) => {
   visit = null;
   const node = await goChapter(Number(chapter), anchor.join('#'));
   if (open === current && from && node && 'note' in link.dataset) visit = { file: current.file, pos: from, node, top: node.getBoundingClientRect().top };
+}
+// 주석 번호를 누르면 읽던 자리에서 내용을 보이고, 원하면 그 자리로 간다(PDF의 참고문헌 미리보기와 같은 모양).
+function showNote(marker, parts, link) {
+  const li = el('li'), b = el('button');
+  b.type = 'button';
+  b.append(...parts.map((t) => el('span', 'quote', t)), el('small', null, '주석 위치로 이동'));
+  b.addEventListener('click', () => { $('list').close(); travel(link).catch(console.error); });
+  li.append(b);
+  openList(marker ? `주석 ${marker}` : '주석', [li]);
+}
+// 주석을 읽는 동안 다시 눌린 것은 버린다. 겹치면 '이전 위치로'가 주석 자리를 가리키게 된다.
+let followPending = false;
+const follow = async (e) => {
+  const link = e.target.closest?.('[data-go]');
+  if (!link || !open?.book || followPending) return;
+  followPending = true;
+  try {
+    await followLink(link);
+  } finally {
+    followPending = false;
+  }
 };
+async function followLink(link) {
+  if ('note' in link.dataset) {
+    const current = open, [chapter, ...anchor] = link.dataset.go.split('#');
+    const text = link.textContent.normalize('NFKC').trim().replace(/^[\[(]+|[\])]+$/g, '').replace(/^(각?주|註)\s*/, '').trim();
+    const marker = text.length <= 6 ? text : '';
+    const parts = await current.book.note(Number(chapter), anchor.join('#'), marker, link.dataset.note === 'ref')
+      .catch((err) => { console.error(err); return null; });
+    if (open !== current || !reading() || document.querySelector('dialog[open]')) return;
+    if (parts) return showNote(marker, parts, link);
+  }
+  await travel(link);
+}
 $('content').addEventListener('click', follow);
 $('content').addEventListener('keydown', (e) => { if (e.key === 'Enter') follow(e); });
 
@@ -717,6 +749,7 @@ $('flip-original').addEventListener('click', (e) => {
   const value = e.target.dataset.value;
   if (!value || value === app.flip) return;
   setApp({ flip: value });
+  viewsheet.paintControls();
   paintFit();
   paging.set(value === 'page');
 });
@@ -791,15 +824,26 @@ $('content').addEventListener('click', (e) => {
   enlargePaper(open.doc.pdf, paper, e.clientX, e.clientY).catch(console.error);
 });
 
-paging.init({ top, jumped: chrome.jumped, turned: () => { chrome.setBars(false); showPageNumber(); } });
+paging.init({
+  top,
+  jumped: chrome.jumped,
+  turned: () => { chrome.setBars(false); showPageNumber(); },
+  light: {
+    // 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
+    enabled: () => app.swipeLight && (!!android || !$('content').matches('.pages')),
+    range: viewsheet.lightRange,
+    set: viewsheet.lightTo,
+  },
+});
 chrome.init({
   toc: () => toc.show().catch(console.error),
   search: () => search.show(),
   view: viewsheet.show,
-  fit: () => { paintFit(); viewsheet.paintLight(); $('fit').showModal(); },
+  fit: () => { paintFit(); viewsheet.paintControls(); $('fit').showModal(); },
   more: () => openMore().catch(console.error),
   toggle: toggleMode,
-  turn: (d) => paging.turn(d),
+  // '둘 다 다음'이면 왼쪽을 눌러도 다음 쪽이다.
+  turn: (d) => paging.turn(app.tap === 'next' ? 1 : d),
   bookmark: toggleBookmark,
   canMark: notes.canMark,
   highlight: () => notes.highlight(false),
@@ -870,7 +914,15 @@ $('export-close').addEventListener('click', () => $('export').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
 for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask']) sheet($(id));
-viewsheet.init({ open: () => open, reading, relayout, rebuild });
+// 볼륨키로 넘기기. 스크롤 방식에서는 한 화면쯤 옮긴다.
+function turnKey(direction) {
+  if (!reading() || !open?.reader || document.querySelector('dialog[open]')) return;
+  if (paging.turn(direction) || paging.paged()) return;
+  chrome.jumped();
+  chrome.setBars(false);
+  window.scrollBy(0, direction * window.innerHeight * 0.85);
+}
+viewsheet.init({ open: () => open, reading, relayout, rebuild, turnKey });
 search.init({ open: () => open, pdfjs, top, jump, position: showPageNumber, remember });
 toc.init({
   pdfjs,

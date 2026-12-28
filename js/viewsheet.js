@@ -8,7 +8,7 @@ const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
 const REBUILD = new Set(['tables', 'hideMargins', 'flip']); // 본문을 새로 만들어야 하는 것
 const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 그대로인 것
 
-let ctx; // { open(), reading(), relayout(), rebuild() }
+let ctx; // { open(), reading(), relayout(), rebuild(), turnKey(direction) }
 const root = document.documentElement;
 export const current = () => view;
 // 연 문서가 영어만 있는 문서면 골라 둔 영문 전용 글꼴을 쓴다.
@@ -40,16 +40,25 @@ const level = () => app.screen ?? Math.max(1, Math.round(android.systemBrightnes
 function light() {
   const reading = ctx.reading();
   android.brightness(reading && app.screen != null ? Math.max(0.004, (app.screen / 100) ** GAMMA) : -1); // 0은 화면을 아예 끄는 기기가 있다.
-  android.volumeKeys(reading && app.volumeLight);
+  android.volumeKeys(reading && app.volumeKeys !== 'off');
 }
 function setLight(percent) {
   setApp({ screen: percent });
   light();
-  paintLight();
+  paintControls();
+}
+// 화면을 밀어 바꾸는 밝기. 보기 설정의 막대와 같은 값이다.
+export const lightRange = () => (android ? { value: level(), min: 1, max: 100 } : { value: view.brightness, min: 30, max: 100 });
+export function lightTo(value, done) {
+  if (android) return setLight(value);
+  value = Math.round(value / 5) * 5; // 막대의 칸에 맞춘다.
+  dim(value);
+  if (done) setView({ brightness: value });
+  return value;
 }
 // 막대와 '폰 설정' 단추를 지금 밝기에 맞춘다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
 const bars = () => [$('brightness'), document.querySelector('#fit .screen-bar')];
-export function paintLight() {
+function paintLight() {
   const value = android ? level() : view.brightness;
   for (const bar of android ? bars() : [$('brightness')]) {
     bar.value = value;
@@ -57,7 +66,23 @@ export function paintLight() {
   }
   if (!android) return;
   for (const b of document.querySelectorAll('.screen-phone')) b.hidden = app.screen == null;
-  for (const b of document.querySelectorAll('.volume-light')) setSwitch(b, app.volumeLight);
+}
+const press = (selector, value) => {
+  for (const b of document.querySelectorAll(`${selector} button`)) b.setAttribute('aria-pressed', String(b.dataset.value === value));
+};
+// 두 시트(보기 설정, 원본의 화면 맞춤)에 함께 있는 조절 단추를 지금 값에 맞춘다.
+export function paintControls() {
+  paintLight();
+  press('.tap-seg', app.tap);
+  press('.volume-seg', app.volumeKeys);
+  for (const b of document.querySelectorAll('.swipe-light')) setSwitch(b, app.swipeLight);
+  // 누르는 자리와 밀어서 밝기는 쪽 넘김에서만 쓴다. 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
+  for (const [id, flip, dims] of [['settings', view.flip, true], ['fit', app.flip, !!android]]) {
+    const sheet = $(id), paged = flip === 'page';
+    sheet.querySelector('.tap-row').hidden = !paged;
+    sheet.querySelector('.swipe-row').hidden = !paged || !dims;
+    sheet.querySelector('.hand-rule').hidden = sheet.querySelector('.swipe-row').hidden && !android;
+  }
 }
 
 // 시트의 조절 단추를 지금 값에 맞춘다.
@@ -76,7 +101,7 @@ function paint(v) {
   document.querySelector('#settings [data-value=auto]').dataset.swatch = appDark() ? 'auto-dark' : 'auto-light';
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
-  paintLight();
+  paintControls();
   for (const node of $('settings').querySelectorAll('.english-only')) node.hidden = !english();
   const font = document.querySelector(`#settings [data-key=font] [data-value="${fontNow()}"]`);
   $('font-name').textContent = font?.textContent ?? '';
@@ -136,18 +161,35 @@ export function init(actions) {
     $('brightness').style.setProperty('--fill', `${((value - 30) / 70) * 100}%`);
   });
   $('brightness').addEventListener('change', () => { if (!android) change('brightness', Number($('brightness').value)); });
+  const pick = (selector, apply) => {
+    for (const group of document.querySelectorAll(selector)) group.addEventListener('click', (e) => {
+      const value = e.target.closest('button[data-value]')?.dataset.value;
+      if (value) apply(value);
+    });
+  };
+  pick('.tap-seg', (tap) => { setApp({ tap }); paintControls(); });
+  pick('.volume-seg', (volumeKeys) => {
+    setApp({ volumeKeys });
+    if (android) light();
+    paintControls();
+  });
+  for (const b of document.querySelectorAll('.swipe-light')) b.addEventListener('click', () => {
+    setApp({ swipeLight: !isOn(b) });
+    paintControls();
+  });
   if (!android) return;
   Object.assign($('brightness'), { min: 1, max: 100, step: 1 });
   for (const row of document.querySelectorAll('.screen-row, .volume-row')) row.hidden = false;
   for (const bar of bars()) bar.addEventListener('input', () => setLight(Number(bar.value)));
   for (const b of document.querySelectorAll('.screen-phone')) b.addEventListener('click', () => setLight(null));
-  for (const b of document.querySelectorAll('.volume-light')) b.addEventListener('click', () => {
-    setApp({ volumeLight: !isOn(b) });
-    light();
-    paintLight();
-  });
-  // 볼륨키(앱이 부른다). dir은 1이면 밝게, -1이면 어둡게.
+  let turnedAt = 0;
+  // 볼륨키(앱이 부른다). dir은 1이 위, -1이 아래. 밝기는 위가 밝게, 넘김은 위가 이전 쪽이다.
   window.pdfVolume = (dir) => {
+    if (app.volumeKeys === 'page') {
+      if (performance.now() - turnedAt < 300) return; // 누르고 있으면 되풀이해 들어온다.
+      turnedAt = performance.now();
+      return ctx.turnKey(-dir);
+    }
     const value = Math.min(100, Math.max(1, level() + dir * 5));
     setLight(value);
     toast(`화면 밝기 ${value}%`, 1200);
