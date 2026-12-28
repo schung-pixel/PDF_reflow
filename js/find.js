@@ -1,5 +1,6 @@
 // 문서 전체에서 낱말 찾기.
 import { compact, readable, ranges } from './marks.js';
+import { unmark } from './split.js';
 import * as ocr from './ocr/index.js';
 
 const cache = new WeakMap(); // pdf → 쪽별 글
@@ -48,6 +49,60 @@ export async function searchText(count, textOf, query, onPage, cancelled) {
     onPage(num, found);
   }
   return failed;
+}
+
+// 검색 미리보기: PDF의 글은 줄이 바뀐 자리마다 띄워져 "보 이면"처럼 보인다.
+// 화면에 보이는 결과만, 리플로우가 이어 붙인 글에 맞춰 없는 빈칸을 뺀다. 글자는 바꾸지 않는다.
+const flat = (text) => {
+  let chars = '';
+  const gap = []; // 그 글자 앞에 빈칸이 있는가
+  let space = false;
+  for (const c of text) {
+    if (/\s/.test(c)) space = true;
+    else {
+      chars += c.toLowerCase()[0];
+      gap.push(space);
+      space = false;
+    }
+  }
+  return { chars, gap };
+};
+export const unbroken = (result) => !/[가-힣]\s|\s[가-힣]/.test(result.before + result.hit + result.after);
+const textOfBlock = (b) => {
+  const lists = b.type === 'table' ? (b.rows ?? []).flat() : b.type === 'footnotes' ? b.notes : [b];
+  return lists.map((l) => (l.runs ?? []).map((r) => r.text).join('')).join(' ');
+};
+// flow(리플로우 글)에서 같은 자리를 찾아, 거기서 붙어 있는 글자 사이의 빈칸을 없앤 결과. 못 찾으면 null.
+function mend(result, flow) {
+  const snippet = result.before + result.hit + result.after;
+  const from = flat(result.before).chars.length, hit = flat(result.hit).chars;
+  const a = flat(snippet), b = flat(readable(unmark(flow)));
+  let best = -1, score = -1;
+  for (let i = b.chars.indexOf(hit); i >= 0; i = b.chars.indexOf(hit, i + 1)) {
+    let n = 0;
+    while (from - n - 1 >= 0 && b.chars[i - n - 1] === a.chars[from - n - 1]) n++;
+    let m = 0;
+    while (from + m < a.chars.length && b.chars[i + m] === a.chars[from + m]) m++;
+    if (n + m > score) { best = i; score = n + m; }
+  }
+  // 앞뒤가 거의 맞지 않으면 다른 자리다.
+  if (best < 0 || score < Math.min(hit.length + 4, a.chars.length)) return null;
+  const joined = new Set(); // 빈칸을 뺄 글자 번호
+  const look = (k) => { if (a.gap[k] && !b.gap[best + k - from]) joined.add(k); };
+  for (let k = from; k > 0 && b.chars[best + k - from - 1] === a.chars[k - 1]; k--) look(k);
+  for (let k = from + 1; k < a.chars.length && b.chars[best + k - from] === a.chars[k]; k++) look(k);
+  let k = 0;
+  const cut = (text) => text.replace(/(\s*)(\S)/g, (all, space, c) => (joined.has(k++) ? c : space + c));
+  return { before: cut(result.before), hit: cut(result.hit), after: cut(result.after) };
+}
+export async function preview(doc, result) {
+  // 앞 쪽에서 시작해 이 쪽으로 넘어온 문단은 앞 쪽의 글에 있다.
+  for (const num of [result.page, result.page - 1]) {
+    if (num < 1) break;
+    const found = mend(result, (await doc.page(num)).map(textOfBlock).join(' '));
+    if (found) return found;
+  }
+  return result;
 }
 
 export function clear() {

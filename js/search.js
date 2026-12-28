@@ -9,6 +9,28 @@ let turn = 0, running = false;
 // 찾는 중에 닫으면 남은 쪽의 인식은 그만둔다.
 const stop = () => { if (running) { turn++; running = false; } };
 
+// 목록에 보이게 된 결과의 미리보기만 다듬는다(줄이 바뀐 자리의 빈칸).
+const shown = new WeakMap(); // 결과 버튼 → 일
+let mending = Promise.resolve();
+const watcher = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    watcher.unobserve(target);
+    const job = shown.get(target);
+    mending = mending.then(job).catch((e) => console.error(e));
+  }
+}, { rootMargin: '200px 0px' });
+const write = (text, f) => text.replaceChildren(f.before, el('mark', null, f.hit), f.after);
+function tidy(current, button, text, f) {
+  if (current.book || find.unbroken(f)) return;
+  shown.set(button, async () => {
+    if (!button.isConnected || ctx.open() !== current) return;
+    await (current.ready ??= current.doc.prepare().catch((e) => { current.ready = null; throw e; }));
+    write(text, await find.preview(current.doc, f));
+  });
+  watcher.observe(button);
+}
+
 async function run() {
   const current = ctx.open(), mine = ++turn;
   query = $('find-text').value.trim();
@@ -30,8 +52,9 @@ async function run() {
       const li = el('li'), b = el('button');
       b.type = 'button';
       const text = el('span');
-      text.append(f.before, el('mark', null, f.hit), f.after);
+      write(text, f);
       b.append(el('small', null, book ? book.label(f.page) : `${f.page}쪽`), text);
+      tidy(current, b, text, f);
       b.addEventListener('click', () => go(n));
       li.append(b);
       $('find-items').append(li);

@@ -183,7 +183,28 @@ export function findFigures(page, tables) {
   const curves = (r) => page.paths.filter((p) => p.curved && inside(r, [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])).length;
   // 둥근 모서리가 있는 표까지 도식으로 보지 않도록, 칸에 글이 제대로 담기지 않는 것만 고른다.
   const readable = (t) => !!buildGrid(t, page.items.filter((it) => inside(t, itemCenter(it), 2)), () => []);
-  const diagrams = tables.filter((t) => curves(t) >= 12 && !readable(t));
+  // 테두리 안을 꺾은선이나 곡선 하나가 크게 지나가면 표가 아니라 그래프다. 닫힌 모양(둥근 테두리, 동그라미)과
+  // 짧게 끊긴 선(빗금)은 그런 선으로 치지 않는다.
+  const traces = page.paths.filter((p) => p.stroke && !p.filled && !p.closed && p.slants >= 3 * p.moves && p.slants > p.straights);
+  const across = ruleSegments(page).filter((s) => s.h);
+  const plotted = (t) => {
+    const w = t.x1 - t.x0, h = t.y1 - t.y0;
+    const big = traces.filter((p) => inside(t, [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2], 2) && p.x1 - p.x0 > w * 0.5 && p.y1 - p.y0 > h * 0.2);
+    if (!big.length) return false;
+    // 가로줄로 나뉜 낮은 칸 안에 머무는 선은 그 칸의 내용(작은 추세선)이다.
+    const rules = [t.y0, t.y1, ...across.filter((s) => s.b - s.a > w * 0.5 && inside(t, [(s.a + s.b) / 2, s.p])).map((s) => s.p)].sort((a, b) => a - b);
+    const boxedIn = (p) => rules.some((y, i) => i && p.y0 >= rules[i - 1] - 2 && p.y1 <= y + 2 && y - rules[i - 1] < h * 0.5);
+    if (big.every(boxedIn)) return false;
+    // 폭의 절반을 넘게 채운 글줄이 여럿이면 그래프가 아니라 본문을 감싼 선이다.
+    const rows = new Map();
+    for (const it of page.items) {
+      if (!it.str.trim() || !inside(t, itemCenter(it))) continue;
+      const k = Math.round(it.y / 3);
+      rows.set(k, (rows.get(k) ?? 0) + it.w);
+    }
+    return [...rows.values()].filter((n) => n > w * 0.5).length < 3;
+  };
+  const diagrams = tables.filter((t) => plotted(t) || (curves(t) >= 12 && !readable(t)));
   for (const t of diagrams) tables.splice(tables.indexOf(t), 1);
   boxes = cluster([...boxes, ...diagrams], 10).map((g) => g.box);
   // 그림과 맞닿은 표 모양 조각은 같은 도식의 일부다.

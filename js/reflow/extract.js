@@ -189,8 +189,8 @@ export async function extractPage(page, pdfjs) {
         const box = visiblePart(bboxOf(ctm, ...minMax));
         if (!box) break;
         drawn(box);
-        const { segs, curved } = segmentsOf(data, ctm, stroke);
-        paths.push({ ...box, stroke, filled, curved, segs: segs.flatMap((s) => clipSegment(s, clip)) });
+        const { segs, ...shape } = segmentsOf(data, ctm, stroke);
+        paths.push({ ...box, stroke, filled, ...shape, segs: segs.flatMap((s) => clipSegment(s, clip)) });
         break;
       }
     }
@@ -244,22 +244,23 @@ function clipSegment(s, clip) {
 function segmentsOf(data, m, stroke) {
   const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const segs = [];
-  let curved = false;
+  let curved = false, closed = false, slants = 0, straights = 0, moves = 0; // 비스듬한 마디(곡선 포함)와 곧은 마디의 수, 끊긴 조각 수
   let cur = null, start = null;
   const line = (p, q) => {
     const dx = Math.abs(p[0] - q[0]), dy = Math.abs(p[1] - q[1]);
     if (dy <= 1 && dx > 2) segs.push({ h: true, p: (p[1] + q[1]) / 2, a: Math.min(p[0], q[0]), b: Math.max(p[0], q[0]) });
     else if (dx <= 1 && dy > 2) segs.push({ h: false, p: (p[0] + q[0]) / 2, a: Math.min(p[1], q[1]), b: Math.max(p[1], q[1]) });
-    else if (dx > 2 && dy > 2) curved = true;
+    else if (dx > 2 && dy > 2) { curved = true; slants++; }
+    straights = segs.length;
   };
   for (let i = 0; i < data.length;) {
     const op = data[i++];
-    if (op === 0) { cur = start = tx(data[i], data[i + 1]); i += 2; }
+    if (op === 0) { cur = start = tx(data[i], data[i + 1]); i += 2; moves++; }
     else if (op === 1) { const p = tx(data[i], data[i + 1]); i += 2; if (stroke && cur) line(cur, p); cur = p; }
-    else if (op === 2) { curved = true; cur = tx(data[i + 4], data[i + 5]); i += 6; }
-    else if (op === 3) { curved = true; cur = tx(data[i + 2], data[i + 3]); i += 4; }
-    else if (op === 4) { if (stroke && cur && start) line(cur, start); cur = start; }
+    else if (op === 2) { curved = true; slants++; cur = tx(data[i + 4], data[i + 5]); i += 6; }
+    else if (op === 3) { curved = true; slants++; cur = tx(data[i + 2], data[i + 3]); i += 4; }
+    else if (op === 4) { closed = true; if (stroke && cur && start) line(cur, start); cur = start; }
     else break;
   }
-  return { segs, curved };
+  return { segs, curved, closed, slants, straights, moves };
 }

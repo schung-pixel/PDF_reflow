@@ -7,6 +7,10 @@ const SYMBOL_BULLET = /^\s*[•·∙・‣▪▫■□◆◇◈○●◦⊙◉�
 const LONE_BULLET = /^[•·∙・‣▪▫■□◆◇◈○●◦⊙◉★▶▸►➢※☞✓✔]$/;
 const BULLET = /^\s*(?:[⊙◉★∙・◈▸➢]|[•·‣▪▫■□◆◇○●◦▶►※☞✓✔-]\s|[①-⑳]|\(?\d{1,2}[.)]\s|[가-하]\.\s|\[\d{1,3}\]\s)/;
 const CAPTION = /^\s*(?:[<〈\[［【(]\s*)?(?:표|그림|도표|자료|Table|Fig(?:ure|\.)?)\s*[\dⅠ-Ⅹ]/i;
+// 자리를 옮길 만큼 설명이 분명한 줄: 번호 뒤에 구두점이나 띄움이 온다. "표 1에서 보듯이" 같은 본문은 아니다.
+const TITLED = /^\s*(?:[<〈\[［【(]\s*)?(?:(?:표|그림|도표|자료)\s*[\dⅠ-Ⅹ]+(?:[-.]\d+)*(?:[>〉\]］】).:|]|\s|$)|(?:Table|TABLE|Fig(?:ure|\.)?|FIG(?:URE|\.)?)\s*[\dIVXⅠ-Ⅹ]+(?:[-.]\d+)*\s*(?:[.:|—–-]|$|(?=\s[A-Z(])))/;
+const NUMBERED = /^\d{1,2}(?:\.\d{1,2})*\.?\s/;
+const SUBNUMBERED = /^\d{1,2}(?:\.\d{1,2})+\.?\s/;
 const SECTION_START = /^\s*(?:Abstract|Keywords|초록|요약)\s*(?:\||:|$)/i;
 const SENTENCE_END = /[.!?。…:]["'”’)\]]?$|[다요음함됨임]\.$/;
 
@@ -227,6 +231,33 @@ function findGutter(chunks, width) {
 }
 
 // 단 순서: 전체 폭 요소를 경계로 삼아, 그 사이에서는 왼쪽 단을 모두 읽고 오른쪽 단으로 간다.
+// 두 단에 걸친 표나 그림의 설명은 좁아도 거기에 붙여 둔다. 그러지 않으면 단의 글 사이에 낀다.
+function keepCaptions(sorted, boxes) {
+  const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1;
+  const narrow = sorted.filter((e) => e.type !== 'line' && !e.span);
+  for (const cap of sorted) {
+    if (cap.type !== 'line' || !TITLED.test(plain(cap.runs))) continue;
+    // 한 단의 그림이나 표에 바로 붙은 설명은 그쪽 것이다.
+    const own = narrow.some((n) => overlaps(n, cap) && (Math.abs(cap.y0 - n.y1) < cap.size * 2 || Math.abs(n.y0 - cap.y) < cap.size * 2));
+    if (own) continue;
+    // 설명에 이어지는 줄: 바로 아래에서 같은 크기로 이어지는 것
+    const chain = [cap];
+    for (const e of sorted) {
+      const last = chain.at(-1);
+      if (e.type === 'line' && chain.length < 5 && e.y > last.y && e.y - last.y < cap.size * 1.6 && Math.abs(e.size - cap.size) < cap.size * 0.05 &&
+        Math.abs(e.x0 - cap.x0) < cap.size * 2 && !TITLED.test(plain(e.runs))) chain.push(e);
+    }
+    for (const box of boxes) {
+      if (!overlaps(box, cap)) continue;
+      const fits = chain.filter((e) => e.y <= box.y0 + cap.size * 0.5);
+      const above = fits.length && box.y0 - fits.at(-1).y < cap.size * 3 && box.y0 - cap.y > -cap.size * 0.5;
+      const below = cap.y0 - box.y1;
+      if (above) for (const e of fits) e.span = true;
+      else if (below > -cap.size * 0.5 && below < cap.size * 2.5) for (const e of chain) e.span = true;
+    }
+  }
+}
+
 function orderElements(elements, gutter) {
   const sorted = [...elements].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   if (gutter == null) return [{ list: sorted }];
@@ -235,6 +266,7 @@ function orderElements(elements, gutter) {
     e.span = spanning.includes(e) ||
       (e.type === 'line' && spanning.some((s) => s.type === 'line' && Math.abs(s.y - e.y) < e.size * 0.3));
   }
+  keepCaptions(sorted, spanning.filter((e) => e.type !== 'line'));
   const out = [];
   let left = [], right = [], full = [];
   const flushColumns = () => {
@@ -441,10 +473,17 @@ function paragraphs(list, page, ctx, notes) {
         shortEnd || outdented || CAPTION.test(text) || SECTION_START.test(text) || para.caption || !para.bulletStart && !para.capStart &&
         // 굵은 소제목 다음에 오는 본문이나 '굵은 말머리 + 본문' 줄은 새 문단이다.
         (para.allBold && !e.allBold || e.bold && !prev.bold && SENTENCE_END.test(mainText(prev)));
+      // "1. 서론" 같은 절 제목은 글머리처럼 보인다. 한 줄을 다 채우지 않은 굵은 번호 줄 뒤에
+      // 보통 글이나 아래 번호("3.1")가 오면 제목으로 보고 끊는다.
+      // 번호 목록의 굵은 말머리는 그대로 둔다: 본문보다 크거나, 아래 번호가 있거나, 위를 띄우고 들여쓰지 않은 것만 제목이다.
+      const titled = () => para.size >= ctx.bodySize * 1.05 || SUBNUMBERED.test(text) || SUBNUMBERED.test(plain(para.runs).trim()) ||
+        para.gap > pitch * 1.5 && e.x0 < para.x0 + e.size * 0.5;
+      fresh ||= para.allBold && para.lines <= 2 && right - prev.x1 > prev.size * 3 &&
+        NUMBERED.test(plain(para.runs).trim()) && (!e.allBold || SUBNUMBERED.test(text)) && titled();
     }
     if (fresh) {
       flush();
-      para = { runs: [], size: e.size, bold: e.bold, allBold: e.allBold, lines: 0, y: e.y - e.size, x0: e.x0,
+      para = { runs: [], size: e.size, bold: e.bold, allBold: e.allBold, lines: 0, y: e.y - e.size, x0: e.x0, gap: prev ? (e.y - prev.y) / e.size : Infinity,
         bulletStart: BULLET.test(text), bulletX: e.x0, capStart: CAPTION.test(text), caption: /^\s*[<〈\[［【]/.test(text) && CAPTION.test(text) && !/[>〉\]］】](?:에|은|는|의|을|를|과|와)/.test(text) };
     }
     appendLine(para.runs, e, ctx.spacing, prev && !fresh ? prev.spaceAfter : false);
