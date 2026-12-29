@@ -44,6 +44,26 @@ export function dropPapers(nodes) {
   for (const node of nodes) for (const paper of node.matches?.('.paper') ? [node] : node.querySelectorAll?.('.paper') ?? []) paper.dropped = true;
 }
 
+// 글자층은 글 조각마다 폭을 재어, 느린 폰에서는 한 쪽에 몇백 ms가 걸린다.
+// 나눠서 넘겨 그 사이에 누름과 넘김이 먹히게 한다. 버렸거나 다시 만드는 중이면 그만둔다.
+const PIECE = 20;
+const breathe = () => new Promise((resolve) => {
+  const { port1, port2 } = new MessageChannel(); // setTimeout은 가려진 화면에서 1초씩 늦춘다.
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(0);
+});
+function inPieces(content, wait, stale) {
+  let at = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      await breathe();
+      await wait(); // 만들던 것도 리플로우를 준비하는 동안에는 멈춘다.
+      if (stale() || (at && at >= content.items.length)) return controller.close();
+      controller.enqueue({ ...content, items: content.items.slice(at, at += PIECE) });
+    },
+  });
+}
+
 // 글자층을 채운다. 인식해 둔 스캔 쪽은 인식한 글자를 쓴다.
 // 쪽마다 안 보이는 글 조각. 그리기 명령을 다 읽어야 해서 한 번 구하면 기억해 둔다.
 const unseenByDoc = new WeakMap();
@@ -56,6 +76,8 @@ function unseenText(pdf, page) {
 
 async function fillText(pdf, num, paper, visibleOnly) {
   const text = paper.querySelector('.textLayer');
+  const run = (paper.textRun = (paper.textRun ?? 0) + 1);
+  const stale = () => paper.dropped || paper.textRun !== run;
   try {
     const page = await pdf.getPage(num);
     let read = await ocr.cached(pdf, num);
@@ -69,11 +91,16 @@ async function fillText(pdf, num, paper, visibleOnly) {
       }
     }
     source ??= await page.getTextContent();
-    if (!visibleOnly) await gate; // visibleOnly는 리플로우가 자리를 재려고 부르는 것이라 미루지 않는다.
-    if (paper.dropped) return;
+    const wait = () => (visibleOnly ? null : gate); // visibleOnly는 리플로우가 자리를 재려고 부르는 것이라 미루지 않는다.
+    await wait();
+    if (stale()) return;
     text.replaceChildren();
+    // 만드는 동안 감춰 둔다. 덜 만든 층의 자리를 묶음마다 다시 계산하면 넘김이 느려진다.
+    text.style.display = 'none';
     // 고른 글을 복사할 때 빈칸이 빠지지 않게 바꿔 놓는다.
-    await new pdfjs.TextLayer({ textContentSource: readableContent(source), container: text, viewport: paper.viewport }).render();
+    await new pdfjs.TextLayer({ textContentSource: inPieces(readableContent(source), wait, stale), container: text, viewport: paper.viewport }).render();
+    if (stale()) return;
+    text.style.display = '';
     const end = document.createElement('div');
     end.className = 'endOfContent';
     text.append(end);
