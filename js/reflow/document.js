@@ -59,9 +59,11 @@ function textRows(page) {
 }
 
 export class ReflowDocument {
-  constructor(pdf, pdfjs) {
+  // release: 글만 뽑고 그리지 않는 곳에서 쓴다. pdf.js가 쪽을 읽으며 풀어 둔 그림을 바로 비운다.
+  constructor(pdf, pdfjs, { release = false } = {}) {
     this.pdf = pdf;
     this.pdfjs = pdfjs;
+    this.release = release;
     this.cache = new Map();
     this.done = new Map();
     this.spacing = new Spacing();
@@ -80,6 +82,8 @@ export class ReflowDocument {
     if (!this.cache.has(num)) {
       const page = await this.pdf.getPage(num);
       const data = await extractPage(page, this.pdfjs);
+      // 그리는 중인 쪽은 pdf.js가 비우지 않는다.
+      if (this.release) page.cleanup();
       data.scan = fallbackReason(data) === '스캔한 쪽';
       this.cache.set(num, data);
       this.#learn(data);
