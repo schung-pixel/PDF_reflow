@@ -42,6 +42,8 @@ let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장�
 const SIDE = window.matchMedia('(orientation: landscape) and (max-height: 540px)');
 const root = document.documentElement;
 const sideNow = () => root.classList.contains('side');
+// 화면 방향을 돌려 보고 안 되는 곳이면 참. 가로 화면에도 리플로우 단추를 남긴다.
+let fixed = false;
 const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
 // 읽는 자리의 위쪽 끝. 원본의 쪽 넘김과 옆 막대에서는 위 막대 자리도 본문이 쓴다.
 // 원본 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
@@ -57,7 +59,9 @@ const status = (text) => toast(text, 0);
 function screen(on) {
   if (!on) {
     paging.set(false);
-    lockLandscape(false);
+    lockScreen(null);
+    // 세로 보기는 문서를 닫으면 풀린다. 문서는 다시 열 때를 위해 남아 있으므로 여기서 푼다.
+    if (open) open.upright = false;
     pdfView(false);
     $('offer').hidden = true;
   }
@@ -238,7 +242,7 @@ async function showReader(pos, original) {
     const view = original ? { trim: app.trim || sideNow(), column: isPdf && current.file.view?.column ? current.file.columns || 0 : 0 } : viewsheet.current();
     $('offer').hidden = true;
     $('content').classList.toggle('book', !!book);
-    lockLandscape(isPdf && wantsLandscape(current.file));
+    lockScreen(isPdf && wantsLandscape(current.file) ? 'landscape' : current.upright ? 'portrait' : null);
     paintTools(current);
     paging.set((original ? app.flip : view.flip) === 'page');
     if (!original) current.doc?.setShowMargins(!view.hideMargins);
@@ -284,7 +288,8 @@ function paintTools(current = open) {
   chrome.set({
     side: sideNow(),
     column: pdf && current.file.columns ? !!current.file.view?.column : null,
-    landscape: pdf ? !!wantsLandscape(current.file) : null,
+    turn: pdf ? (window.innerWidth > window.innerHeight ? 'portrait' : 'landscape') : null,
+    fixed,
   });
 }
 function setView(current, patch) {
@@ -341,11 +346,17 @@ async function toggleColumn() {
   setView(current, { column: on, offered: true });
   await showReader(pos, true).catch(fail);
 }
+// 지금 화면과 반대쪽으로 돌린다. 세로 보기는 폰을 옆으로 들고 있어도 세로로 잡고, 문서를 닫으면 풀린다.
 async function toggleLandscape() {
   if (!open?.reader?.original) return;
-  const current = open, on = !wantsLandscape(current.file);
-  if (!await lockLandscape(on)) return toast('여기서는 화면을 가로로 돌릴 수 없습니다.');
+  const current = open, on = window.innerWidth <= window.innerHeight;
+  if (!await lockScreen(on ? 'landscape' : 'portrait')) {
+    fixed = true;
+    paintTools();
+    return toast(`여기서는 화면을 ${on ? '가로로' : '세로로'} 돌릴 수 없습니다.`);
+  }
   if (open !== current) return;
+  current.upright = !on;
   setView(current, { landscape: on, offered: true });
   $('offer').hidden = true;
   paintTools();
@@ -897,18 +908,19 @@ $('awake').addEventListener('click', () => {
 });
 
 // ── 화면 맞춤 (PDF 원본) ──
-// 가로 고정. 할 수 없는 곳(설치하지 않은 브라우저 등)에서는 false를 돌려준다.
-async function lockLandscape(on) {
+// 화면 방향 잡기('landscape', 'portrait', 풀기는 null). 할 수 없는 곳(설치하지 않은 브라우저 등)에서는 false를 돌려준다.
+async function lockScreen(way) {
   if (android) {
-    android.landscape?.(on);
+    if (way === 'portrait') android.portrait?.();
+    else android.landscape?.(way === 'landscape');
     return true;
   }
-  if (!on) {
+  if (!way) {
     window.screen.orientation?.unlock?.();
     return true;
   }
   try {
-    await window.screen.orientation.lock('landscape-primary');
+    await window.screen.orientation.lock(`${way}-primary`);
     return true;
   } catch {
     return false;

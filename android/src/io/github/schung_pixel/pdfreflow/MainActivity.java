@@ -389,6 +389,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void portrait() {
+            runOnUiThread(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        }
+
+        @JavascriptInterface
         public void theme(int r, int g, int b) {
             int color = Color.rgb(r, g, b);
             getPreferences(MODE_PRIVATE).edit().putInt("back", color).apply();

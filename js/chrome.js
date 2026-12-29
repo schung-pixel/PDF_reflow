@@ -2,8 +2,9 @@
 import { $, el, dock, onPage } from './ui.js';
 
 let act = {}; // app.js가 주는 동작
-// column, landscape는 켜짐 여부이고, 쓸 수 없으면 null. side는 막대를 옆에 세우는 가로 화면.
-const state = { mode: 'pdf', face: 'base', bookmarked: false, ready: false, info: null, side: false, column: null, landscape: null };
+// column은 단 맞춤의 켜짐 여부, turn은 방향 단추가 돌려 놓을 쪽('landscape'나 'portrait'). 쓸 수 없으면 null.
+// side는 막대를 옆에 세우는 가로 화면.
+const state = { mode: 'pdf', face: 'base', bookmarked: false, ready: false, info: null, side: false, column: null, turn: null, fixed: false };
 let drawn = '';
 
 const root = document.documentElement;
@@ -32,40 +33,41 @@ function faces() {
   const round = mode === 'epub'
     ? item(bookmarked ? 'bookmark-on' : 'bookmark', bookmarked ? '책갈피 해제' : '책갈피 추가', 'bookmark', { pressed: bookmarked })
     : item(mode === 'pdf' ? 'reflow' : 'page', mode === 'pdf' ? '리플로우로 전환' : '원본으로 전환', 'toggle');
+  const { column } = state, turn = turnButton();
   return {
-    items: [...(state.side ? viewTools().map((t) => item(t.icon, t.label, t.key, { pressed: t.on })) : []),
-      item('toc', '목차', 'toc'), item('search', '검색', 'search'),
+    items: [item('toc', '목차', 'toc'), item('search', '검색', 'search'),
+      ...(mode === 'pdf' && column != null ? [item(column ? 'columns-on' : 'columns', '단 맞춤', 'column', { pressed: column })] : []),
       mode === 'pdf' ? item('fit', '화면 맞춤', 'fit') : item('aa', '보기 설정', 'view'),
       item('more', '더보기', 'more')],
-    round,
+    // 가로의 옆 막대에서는 리플로우 대신 방향 단추를 막대 바로 위에 둔다.
+    lead: state.side && turn ? item(turn.icon, turn.label, 'landscape') : null,
+    // 화면을 돌릴 수 없는 곳에서는 세로로 갈 길이 없으므로 리플로우를 남긴다.
+    round: state.side && !state.fixed ? null : round,
     ready,
   };
 }
 
-// 단 맞춤과 가로 보기. 세로에서는 위 막대에, 가로에서는 옆 막대의 맨 위에 둔다.
-const viewTools = () => (state.mode === 'pdf' ? [
-  { id: 'tool-column', icon: 'columns', label: '단 맞춤', key: 'column', on: state.column },
-  { id: 'tool-turn', icon: 'landscape', label: '가로 보기', key: 'landscape', on: state.landscape },
-].filter((t) => t.on != null) : []);
+// 방향 단추(PDF 원본). 세로에서는 위 막대의 오른쪽 끝, 가로에서는 옆 막대 위에 둔다.
+const turnButton = () => (state.mode === 'pdf' && state.turn ? { icon: state.turn, label: state.turn === 'portrait' ? '세로 보기' : '가로 보기' } : null);
 
 // 같은 모양이면 다시 만들지 않는다. 스크롤할 때마다 버튼이 바뀌면 길게 누르기가 끊긴다.
 function draw() {
   if (!state.on) return;
-  const key = JSON.stringify([state.mode, state.face, state.bookmarked, state.ready, state.info, state.side, state.column, state.landscape]);
+  const key = JSON.stringify([state.mode, state.face, state.bookmarked, state.ready, state.info, state.side, state.column, state.turn, state.fixed]);
   if (key === drawn) return;
   drawn = key;
   const face = faces();
   dock(face);
-  const shown = state.side ? [] : viewTools();
-  for (const id of ['tool-column', 'tool-turn']) {
-    const t = shown.find((v) => v.id === id);
-    $(id).hidden = !t;
-    if (t) $(id).setAttribute('aria-pressed', String(t.on));
+  const turn = state.side ? null : turnButton();
+  $('tool-turn').hidden = !turn;
+  if (turn) {
+    $('tool-turn').setAttribute('aria-label', turn.label);
+    $('tool-turn').querySelector('use').setAttribute('href', `#i-${turn.icon}`);
   }
   // 고른 글이나 검색 결과의 막대는 글이 있어 가로로 눕힌 채 둔다.
   root.classList.toggle('side-dock', state.side && state.face === 'base');
   $('seek').hidden = state.face === 'results' || state.face === 'select';
-  if (face.ready === false && state.mode !== 'epub') $('dock').querySelector('.round').disabled = true;
+  if (face.round && face.ready === false && state.mode !== 'epub') $('dock').lastElementChild.disabled = true;
 }
 
 export function reading(on) {
@@ -160,7 +162,6 @@ export function init(actions) {
     setBars(!barsShown());
   });
 
-  $('tool-column').addEventListener('click', () => act.column());
   $('tool-turn').addEventListener('click', () => act.landscape());
 
   const range = $('seek-range');

@@ -17,8 +17,7 @@
 <header id="bar" hidden>
   <button id="back" type="button" class="round" aria-label="목록으로"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
   <span id="title"><span id="title-name"></span><small id="title-where"></small></span>
-  <button id="tool-column" type="button" class="chip tool" aria-pressed="false" hidden>단 맞춤</button>
-  <button id="tool-turn" type="button" class="chip tool" aria-pressed="false" hidden>가로 보기</button>
+  <button id="tool-turn" type="button" class="round" aria-label="가로 보기" hidden><svg class="icon" aria-hidden="true"><use href="#i-landscape"/></svg></button>
 </header>
 <svg hidden>
   <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 4.500l4.500 15.500M3.500 20h9"/></symbol>
@@ -27,7 +26,9 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 20 20"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.73 10.07L21.36 10.35L21.36 13.65L18.73 13.93L18.12 15.39L19.78 17.45L17.45 19.78L15.39 18.12L13.93 18.73L13.65 21.36L10.35 21.36L10.07 18.73L8.61 18.12L6.55 19.78L4.22 17.45L5.88 15.39L5.27 13.93L2.64 13.65L2.64 10.35L5.27 10.07L5.88 8.61L4.22 6.55L6.55 4.22L8.61 5.88L10.07 5.27L10.35 2.64L13.65 2.64L13.93 5.27L15.39 5.88L17.45 4.22L19.78 6.55L18.12 8.61z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-columns" viewBox="0 0 24 24"><path d="M5 5h5v14H5zM14 5h5v14h-5z"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24"><path d="M4.500 5h15v14h-15zM12 5v14"/></symbol>
+  <symbol id="i-columns-on" viewBox="0 0 24 24"><path d="M4.500 5H12v14H4.500z" fill="currentColor"/><path d="M4.500 5h15v14h-15zM12 5v14"/></symbol>
+  <symbol id="i-portrait" viewBox="0 0 24 24"><path d="M7.500 3.500h9v17h-9zM11 17.500h2"/></symbol>
   <symbol id="i-landscape" viewBox="0 0 24 24"><path d="M3.500 7.500h17v9h-17zM17.500 11v2"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
@@ -184,16 +185,16 @@
 <dialog id="more" class="sheet-bottom" aria-labelledby="more-title">
   <h2 id="more-title">더보기</h2>
   <div id="m-info" class="item"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span><span id="info-name"></span><small id="info-text"></small></span></div>
-  <button id="m-share" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>공유</span></button>
-  <div id="m-invert" class="item"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span id="invert-name">야간 반전</span><button id="invert" type="button" role="switch" class="switch" aria-labelledby="invert-name"></button></div>
-  <div id="m-awake" class="item"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span id="awake-name">화면 꺼짐 방지</span><button id="awake" type="button" role="switch" class="switch" aria-labelledby="awake-name"></button></div>
   <button id="m-mark" type="button" class="item"><svg class="icon" aria-hidden="true"><use id="mark-icon" href="#i-bookmark"/></svg><span id="mark-name"></span></button>
-  <button id="m-ocr" type="button" class="item" hidden><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span>이 쪽 글자 인식</span></button>
   <button id="m-memo" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-memo"/></svg><span>메모 남기기</span></button>
   <button id="m-notes" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-highlighter"/></svg><span>주석 목록</span></button>
-  <button id="m-text" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석을 글로 내보내기</span></button>
-  <button id="m-export" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석 넣은 PDF 내보내기</span></button>
+  <div id="m-invert" class="item"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span id="invert-name">야간 반전</span><button id="invert" type="button" role="switch" class="switch" aria-labelledby="invert-name"></button></div>
+  <div id="m-awake" class="item"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span id="awake-name">화면 꺼짐 방지</span><button id="awake" type="button" role="switch" class="switch" aria-labelledby="awake-name"></button></div>
+  <button id="m-ocr" type="button" class="item" hidden><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span>이 쪽 글자 인식</span></button>
+  <button id="m-share" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>공유</span></button>
   <button id="m-epub" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-books"/></svg><span>EPUB으로 저장</span></button>
+  <button id="m-export" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석 넣은 PDF 내보내기</span></button>
+  <button id="m-text" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석을 글로 내보내기</span></button>
 </dialog>
 <dialog id="fit" class="sheet-bottom" aria-labelledby="fit-title">
   <h2 id="fit-title">화면 맞춤</h2>
