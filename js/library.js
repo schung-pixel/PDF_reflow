@@ -290,6 +290,9 @@ const SORTS = {
   name: ['이름순', (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko', { numeric: true })],
 };
 
+// 보기 방식마다의 아이콘과 이름
+const VIEWS = { thumbs: ['thumbs', '그림 목록'], compact: ['lines', '촘촘히'], grid: ['grid', '격자'], simple: ['grid', '심플'], shelf: ['books', '책장'] };
+
 const press = (group, value) => {
   for (const b of $(group).children) b.setAttribute('aria-pressed', String(b.dataset.value === value));
 };
@@ -303,8 +306,11 @@ export async function render() {
   $('home-title').textContent = searching ? '서재 검색' : slot() === 'epub' ? 'EPUB' : 'PDF';
   $('empty').hidden = searching || files.length > 0;
   $('home-tools').hidden = searching || !files.length;
-  $('pdf-view').hidden = searching || !files.length || slot() !== 'pdf';
-  $('epub-view').hidden = searching || !files.length || slot() !== 'epub';
+  // 설정은 서재가 비어 있어도 열 수 있어야 한다(백업 복원). 보기는 문서가 있을 때만 고른다.
+  $('home-top').hidden = searching;
+  $('view-open').hidden = !files.length;
+  $('pdf-view').hidden = slot() !== 'pdf';
+  $('epub-view').hidden = slot() !== 'epub';
   // 지은이를 아직 적지 않은 예전 PDF 그림은 다시 만든다.
   covers.need(files.filter((f) => !pictures.has(f.id) || (!isEpub(f) && pictures.get(f.id).author === undefined)).map((f) => f.id));
   if (searching) return showResults();
@@ -312,6 +318,9 @@ export async function render() {
   onScreen = slot();
   press('pdf-view', app.pdfView);
   press('epub-view', app.epubView);
+  const [drawn, way] = VIEWS[slot() === 'pdf' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'simple'];
+  $('view-icon').setAttribute('href', `#i-${drawn}`);
+  $('view-open').setAttribute('aria-label', `보기: ${way}`);
   const sort = app[sortKey()];
   $('sort-name').textContent = SORTS[sort][0];
   $('sort').setAttribute('aria-label', `정렬: ${SORTS[sort][0]}`);
@@ -454,9 +463,11 @@ export function show(next = tab) {
 }
 
 function drawDock() {
-  const kind = (value, name) => ({ text: name, label: name, current: tab === 'home' && slot() === value, run: () => pick(value) });
+  const kind = (value, name, drawn) => ({ icon: drawn, label: name, current: tab === 'home' && slot() === value, run: () => pick(value) });
   dock({
-    items: [kind('pdf', 'PDF'), kind('epub', 'EPUB'), { icon: 'search', label: '검색', current: tab === 'search', run: () => go('search') }, { icon: 'gear', label: '설정', run: openSettings }],
+    cls: 'home',
+    lead: { icon: 'search', label: '검색', run: () => go('search') },
+    items: [kind('pdf', 'PDF', 'pdf'), kind('epub', 'EPUB', 'book')],
     round: { icon: 'plus', label: '파일 추가', run: () => $('file').click() },
   });
 }
@@ -610,6 +621,20 @@ export function init(actions) {
   $('restore').addEventListener('cancel', (e) => { if (restoring) e.preventDefault(); });
   $('restore-go').addEventListener('click', restoreBackup);
   longPress($('continue'), () => resumed && fileMenu(resumed));
+  $('settings-open').addEventListener('click', openSettings);
+  // 보기 목록은 단추 아래로 펼친다. 고르거나 바깥을 누르면 닫는다.
+  const menu = $('view-menu');
+  menu.tabIndex = -1;
+  $('view-open').addEventListener('click', () => {
+    const at = $('home-top').getBoundingClientRect();
+    menu.style.top = `${at.bottom + 6}px`;
+    menu.style.right = `${document.documentElement.clientWidth - at.right}px`;
+    menu.showModal();
+    menu.focus(); // 첫 항목에 초점 테두리가 생기지 않게 한다.
+  });
+  menu.addEventListener('click', (e) => { if (e.target === menu || e.target.closest('button')) menu.close(); });
+  // 화면을 돌리거나 뒤의 목록이 밀리면 단추와 어긋나므로 닫는다.
+  for (const type of ['resize', 'scroll']) window.addEventListener(type, () => { if (menu.open) menu.close(); }, { passive: true });
   // 보기는 골라 둔 것을 기억한다.
   for (const [group, key] of [['pdf-view', 'pdfView'], ['epub-view', 'epubView']]) {
     $(group).addEventListener('click', (e) => {

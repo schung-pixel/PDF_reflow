@@ -22,6 +22,8 @@
 </header>
 <svg hidden>
   <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 4.500l4.500 15.500M3.500 20h9"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12.500h7M9 16.500h7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7.500 4.500 4 4.500v14c3.500 0 6 .500 8 2 2-1.500 4.500-2 8-2v-14c-3.500 0-6 .500-8 2zM12 6.500v14"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 20 20"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.73 10.07L21.36 10.35L21.36 13.65L18.73 13.93L18.12 15.39L19.78 17.45L17.45 19.78L15.39 18.12L13.93 18.73L13.65 21.36L10.35 21.36L10.07 18.73L8.61 18.12L6.55 19.78L4.22 17.45L5.88 15.39L5.27 13.93L2.64 13.65L2.64 10.35L5.27 10.07L5.88 8.61L4.22 6.55L6.55 4.22L8.61 5.88L10.07 5.27L10.35 2.64L13.65 2.64L13.93 5.27L15.39 5.88L17.45 4.22L19.78 6.55L18.12 8.61z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -57,8 +59,10 @@
 <section id="home">
   <div id="home-head">
     <h1 id="home-title">서재</h1>
-    <span id="pdf-view" class="seg" role="group" aria-label="PDF 보기"><button type="button" data-value="thumbs" aria-label="그림 목록"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg></button><button type="button" data-value="compact" aria-label="촘촘히"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg></button><button type="button" data-value="grid" aria-label="격자"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button></span>
-    <span id="epub-view" class="seg" role="group" aria-label="EPUB 보기"><button type="button" data-value="simple" aria-label="심플"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button><button type="button" data-value="shelf" aria-label="책장"><svg class="icon" aria-hidden="true"><use href="#i-books"/></svg></button></span>
+    <div id="home-top">
+      <button id="view-open" type="button" aria-label="보기" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use id="view-icon" href="#i-thumbs"/></svg></button>
+      <button id="settings-open" type="button" aria-label="설정" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
+    </div>
   </div>
   <div id="home-tools">
     <button id="sort" type="button" class="link" aria-haspopup="dialog"><span id="sort-name"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
@@ -149,6 +153,10 @@
     <button type="submit">저장</button>
   </form>
   <p class="hint">비우고 저장하면 원래 이름으로 돌아갑니다. 파일 자체의 이름은 바꾸지 않습니다.</p>
+</dialog>
+<dialog id="view-menu" aria-label="보기 방식">
+  <div id="pdf-view" role="group" aria-label="PDF 보기"><button type="button" data-value="thumbs" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg><span>그림 목록</span></button><button type="button" data-value="compact" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg><span>촘촘히</span></button><button type="button" data-value="grid" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>격자</span></button></div>
+  <div id="epub-view" role="group" aria-label="EPUB 보기"><button type="button" data-value="simple" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>심플</span></button><button type="button" data-value="shelf" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-books"/></svg><span>책장</span></button></div>
 </dialog>
 <dialog id="sort-sheet" class="sheet-bottom" aria-labelledby="sort-title">
   <h2 id="sort-title">정렬</h2>

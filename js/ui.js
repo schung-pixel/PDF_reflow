@@ -111,7 +111,8 @@ new MutationObserver((records) => {
 }).observe(document.documentElement, { subtree: true, attributeFilter: ['aria-pressed'], attributeOldValue: true });
 
 // 아래 막대: 알약 모양 막대(items)와 떨어진 원형 버튼(round). info가 있으면 막대 앞쪽에 글을 둔다.
-export function dock({ items = [], round = null, info = null } = {}) {
+// lead는 알약 앞의 둥근 버튼, cls는 화면마다 다른 막대 모양이다(서재는 home).
+export function dock({ items = [], round = null, info = null, lead = null, cls = '' } = {}) {
   const pill = el('div', 'pill');
   if (info) {
     pill.classList.add('has-info');
@@ -119,10 +120,12 @@ export function dock({ items = [], round = null, info = null } = {}) {
   }
   pill.append(...items.map(iconButton));
   const parts = [pill];
+  if (lead) parts.unshift(iconButton({ ...lead, cls: 'round' }));
   if (round) parts.push(iconButton({ ...round, cls: 'round' }));
   const was = $('dock').querySelector('[aria-current]');
   const from = was?.getBoundingClientRect(), name = was?.getAttribute('aria-label');
   $('dock').replaceChildren(...parts);
+  $('dock').className = cls;
   const now = $('dock').querySelector('[aria-current]');
   if (from && now && now.getAttribute('aria-label') !== name) slide(from, now);
 }
