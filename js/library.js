@@ -1,5 +1,5 @@
 // 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
-import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast } from './ui.js';
+import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn } from './ui.js';
 import { app, setApp, view } from './settings.js';
 import * as store from './store.js';
 import * as covers from './covers.js';
@@ -7,7 +7,14 @@ import * as find from './find.js';
 import * as fulltext from './fulltext.js';
 import * as backup from './backup.js';
 
-let tab = 'all'; // all | search
+let tab = 'home'; // home | search
+// 서재는 PDF 칸과 EPUB 칸으로 나뉜다. 칸마다 보던 자리를 기억한다.
+const slot = () => (app.libFilter === 'epub' ? 'epub' : 'pdf');
+const offsets = { pdf: 0, epub: 0 };
+const sortKey = () => (slot() === 'epub' ? 'epubSort' : 'libSort');
+let onScreen = slot(); // 지금 그려 둔 칸. 고른 칸(slot)은 문서를 열면 화면보다 먼저 바뀐다.
+// 서재를 떠나기 전에 부른다.
+export const keepScroll = () => { if (tab === 'home') offsets[onScreen] = window.scrollY; };
 let files = [];
 let pictures = new Map(); // id → 저장해 둔 첫 쪽 그림이나 표지
 const urls = new Map(); // id → 그 그림의 주소
@@ -16,7 +23,8 @@ let act = { open() {}, remove() {}, changed() {}, edit() {}, offer() {}, release
 export const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '').normalize('NFC');
 export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-const isEpub = (f) => (pictures.get(f.id)?.kind ?? f.kind) === 'epub';
+// 아직 한 번도 다 열지 못한 파일에는 종류가 적혀 있지 않아 이름으로 본다.
+export const isEpub = (f) => (pictures.get(f.id)?.kind ?? f.kind ?? (/\.epub$/i.test(f.name) ? 'epub' : 'pdf')) === 'epub';
 // 바꾼 이름이 있으면 그것을, 없으면 EPUB은 책에 적힌 제목을, PDF는 파일 이름을 보인다.
 const bookTitle = (f) => (isEpub(f) && pictures.get(f.id)?.title?.normalize('NFC')) || null;
 const nameOf = (f) => f.title || bookTitle(f) || baseName(f);
@@ -292,24 +300,27 @@ export async function render() {
   pictures = saved;
   placed = [];
   const searching = tab === 'search';
-  $('home-title').textContent = searching ? '서재 검색' : '서재';
+  $('home-title').textContent = searching ? '서재 검색' : slot() === 'epub' ? 'EPUB' : 'PDF';
   $('empty').hidden = searching || files.length > 0;
   $('home-tools').hidden = searching || !files.length;
-  $('pdf-view').hidden = searching || !files.length || app.libFilter === 'epub';
+  $('pdf-view').hidden = searching || !files.length || slot() !== 'pdf';
+  $('epub-view').hidden = searching || !files.length || slot() !== 'epub';
   // 지은이를 아직 적지 않은 예전 PDF 그림은 다시 만든다.
   covers.need(files.filter((f) => !pictures.has(f.id) || (!isEpub(f) && pictures.get(f.id).author === undefined)).map((f) => f.id));
   if (searching) return showResults();
 
-  press('lib-filter', app.libFilter);
+  onScreen = slot();
   press('pdf-view', app.pdfView);
-  $('sort-name').textContent = SORTS[app.libSort][0];
-  $('sort').setAttribute('aria-label', `정렬: ${SORTS[app.libSort][0]}`);
-  const shown = files.filter((f) => app.libFilter === 'all' || isEpub(f) === (app.libFilter === 'epub'));
-  const layout = app.libFilter !== 'epub' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'covers';
+  press('epub-view', app.epubView);
+  const sort = app[sortKey()];
+  $('sort-name').textContent = SORTS[sort][0];
+  $('sort').setAttribute('aria-label', `정렬: ${SORTS[sort][0]}`);
+  const shown = files.filter((f) => isEpub(f) === (slot() === 'epub'));
+  const layout = slot() === 'pdf' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'covers';
   // 책장에서는 '읽는 중' 선반이 이어 읽기를 대신한다.
   const last = layout === 'shelf' ? null : shown.find((f) => f.pos);
   resume(last);
-  const listed = shown.filter((f) => f !== last).sort(SORTS[app.libSort][1]);
+  const listed = shown.filter((f) => f !== last).sort(SORTS[sort][1]);
   $('files').className = `as-${layout}`; // 목차의 .thumbs 같은 이름과 겹치지 않게 한다.
   $('files').replaceChildren(...(layout === 'shelf' ? [] : listed.map((f) => item(place(f, (f) => entry(f, layout))))));
   $('shelves').hidden = layout !== 'shelf' || !shown.length;
@@ -318,7 +329,7 @@ export async function render() {
   for (const row of $('shelves').querySelectorAll('.books')) row.scrollLeft = scrolls.get(row.dataset.row) ?? 0;
   document.documentElement.dataset.shelf = view.theme === 'paper' ? 'paper' : '';
   $('none').hidden = !files.length || shown.length > 0;
-  $('none').textContent = `${app.libFilter === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;
+  $('none').textContent = `${slot() === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;
   $('recent-terms').hidden = true;
 }
 
@@ -437,16 +448,32 @@ export function show(next = tab) {
   const searching = tab === 'search';
   $('lib-search').hidden = !searching;
   $('dock').hidden = searching;
-  const button = (name, label, t) => ({ icon: name, label, current: tab === t, run: () => go(t) });
+  drawDock();
+  // 검색에서 나오거나 문서에서 돌아오면 보던 자리로 간다.
+  return render().then(() => { if (tab === 'home') window.scrollTo(0, offsets[slot()]); });
+}
+
+function drawDock() {
+  const kind = (value, name) => ({ text: name, label: name, current: tab === 'home' && slot() === value, run: () => pick(value) });
   dock({
-    items: [button('books', '서재', 'all'), button('search', '검색', 'search'), { icon: 'sliders', label: '설정', run: openSettings }],
+    items: [kind('pdf', 'PDF'), kind('epub', 'EPUB'), { icon: 'search', label: '검색', current: tab === 'search', run: () => go('search') }, { icon: 'gear', label: '설정', run: openSettings }],
     round: { icon: 'plus', label: '파일 추가', run: () => $('file').click() },
   });
-  return render();
+}
+
+async function pick(value) {
+  if (value === slot()) return;
+  keepScroll();
+  setApp({ libFilter: value });
+  drawDock();
+  await render();
+  window.scrollTo(0, offsets[value]);
+  for (const id of ['continue', 'files', 'shelves', 'none']) fadeIn($(id));
 }
 
 function go(next) {
   if (next === tab) return;
+  keepScroll();
   window.scrollTo(0, 0);
   // 검색 화면은 뒤로 가기로 닫는다.
   if (next === 'search') history.pushState({ search: true }, '');
@@ -455,7 +482,7 @@ function go(next) {
 }
 
 // 뒤로 가기로 검색에서 나왔을 때
-export const leaveSearch = () => { if (tab === 'search' && !history.state?.search) show('all'); };
+export const leaveSearch = () => { if (tab === 'search' && !history.state?.search) show('home'); };
 
 // ── 설정 ──
 async function openSettings() {
@@ -469,7 +496,6 @@ function paintSettings() {
   setSwitch($('left-hand'), app.leftHand);
   document.documentElement.toggleAttribute('data-left', app.leftHand);
   for (const b of $('app-theme').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.theme));
-  press('epub-view', app.epubView);
   setSwitch($('backup-files'), app.backupFiles);
   $('backup-files-note').textContent = app.backupFiles ? '다른 폰에서 바로 이어 읽기' : '주석과 읽던 위치만 저장';
   $('backup-last').textContent = app.backedUp ? `마지막 백업 ${day(app.backedUp)}` : '아직 만든 적 없음';
@@ -550,7 +576,7 @@ async function restoreBackup() {
   $('lib-settings').close();
   act.changed();
   paintSettings();
-  await render();
+  await show(); // 설정이 되돌아오면 고른 칸도 바뀔 수 있어 아래 막대까지 다시 그린다.
   covers.need(done.ids);
   navigator.storage?.persist?.();
   const skipped = done.skipped ? ` 파일이 없는 문서 ${done.skipped}개는 건너뛰었습니다. 그 문서를 추가한 뒤 다시 복원하세요.` : '';
@@ -584,8 +610,8 @@ export function init(actions) {
   $('restore').addEventListener('cancel', (e) => { if (restoring) e.preventDefault(); });
   $('restore-go').addEventListener('click', restoreBackup);
   longPress($('continue'), () => resumed && fileMenu(resumed));
-  // 문서 종류와 보기는 골라 둔 것을 기억한다.
-  for (const [group, key] of [['lib-filter', 'libFilter'], ['pdf-view', 'pdfView']]) {
+  // 보기는 골라 둔 것을 기억한다.
+  for (const [group, key] of [['pdf-view', 'pdfView'], ['epub-view', 'epubView']]) {
     $(group).addEventListener('click', (e) => {
       const value = e.target.closest('button')?.dataset.value;
       if (!value) return;
@@ -594,13 +620,13 @@ export function init(actions) {
     });
   }
   $('sort').addEventListener('click', () => {
-    press('sort-by', app.libSort);
+    press('sort-by', app[sortKey()]);
     $('sort-sheet').showModal();
   });
   $('sort-by').addEventListener('click', (e) => {
     const value = e.target.dataset.value;
     if (!value) return;
-    setApp({ libSort: value });
+    setApp({ [sortKey()]: value });
     $('sort-sheet').close();
     render();
   });
@@ -615,13 +641,6 @@ export function init(actions) {
     paintSettings();
     act.changed();
   });
-  $('epub-view').addEventListener('click', (e) => {
-    const value = e.target.dataset.value;
-    if (!value) return;
-    setApp({ epubView: value });
-    paintSettings();
-    render();
-  });
   $('lib-text').addEventListener('input', showResults);
   $('lib-search').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -632,7 +651,7 @@ export function init(actions) {
   $('lib-close').addEventListener('click', () => {
     $('lib-text').value = '';
     if (history.state?.search) history.back();
-    else show('all');
+    else show('home');
   });
   $('menu-cancel').addEventListener('click', () => $('menu').close());
   // 키보드가 화면을 줄이지 않는 브라우저(iOS)에서도 입력창이 키보드 바로 위에 있게 한다.

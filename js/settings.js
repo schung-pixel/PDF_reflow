@@ -7,12 +7,12 @@ const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 const APP = {
   theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
-  // 서재: 문서 종류, 정렬, PDF 보기, EPUB 보기
-  libFilter: 'all', hlColor: 'yellow',
+  // 서재: 보고 있는 칸(pdf, epub), 칸마다의 정렬(libSort는 PDF), PDF 보기, EPUB 보기
+  libFilter: 'pdf', hlColor: 'yellow',
   // 쪽 넘김에서 왼쪽을 눌렀을 때(split: 이전, next: 다음)와 왼쪽을 위아래로 밀어 밝기를 바꿀지.
   tap: 'split', swipeLight: true,
   // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키의 역할(light, page, off).
-  screen: null, volumeKeys: 'light', libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
+  screen: null, volumeKeys: 'light', libSort: 'opened', epubSort: 'name', pdfView: 'thumbs', epubView: 'simple',
   // 백업에 문서 파일도 넣을지, 마지막으로 백업을 내보낸 때.
   backupFiles: true, backedUp: 0,
 };

@@ -13,7 +13,7 @@ import { openBook } from './epub/read.js';
 import { initAwake, poke } from './awake.js';
 import { app, setApp, onSystemTheme, view } from './settings.js';
 import { isEnglish } from './english.js';
-import { $, el, toast, sheet, setSwitch, isOn } from './ui.js';
+import { $, el, toast, sheet, setSwitch, isOn, crossfade, fadeIn } from './ui.js';
 import * as viewsheet from './viewsheet.js';
 import * as search from './search.js';
 import * as toc from './toc.js';
@@ -62,6 +62,7 @@ function screen(on) {
     $('offer').hidden = true;
   }
   android?.reading?.(on);
+  if (on && !$('home').hidden) library.keepScroll();
   $('home').hidden = on;
   for (const id of ['bar', 'content']) $(id).hidden = !on;
   if (on) $('lib-search').hidden = true;
@@ -149,6 +150,7 @@ async function openFile(id) {
           await pdf.loadingTask.destroy();
           return 'superseded';
         }
+        file.kind = 'pdf'; // 이름이 .epub인 PDF도 제 칸에 둔다.
         file.pages = pdf.numPages;
         file.fingerprint = pdf.fingerprints[0];
         open = { file, doc };
@@ -159,6 +161,7 @@ async function openFile(id) {
     }
     open.file.opened = Date.now();
     await store.save(open.file);
+    setApp({ libFilter: open.book ? 'epub' : 'pdf' }); // 서재로 돌아가면 이 문서의 칸을 보인다.
     status('');
     if (!history.state?.reading) history.pushState({ reading: true }, '');
     await showReader(open.file.pos, open.file.pos?.original ?? true);
@@ -174,6 +177,7 @@ async function showReader(pos, original) {
   const current = open, mine = ++shows;
   const stale = () => mine !== shows || open !== current;
   current.reader?.hold(false);
+  const away = !reading(); // 서재에서 들어오는 길. 열어 둔 문서를 다시 여는 것도 여기 든다.
   screen(true);
   const book = current.book;
   $('title-name').textContent = titleOf(current);
@@ -205,46 +209,67 @@ async function showReader(pos, original) {
   }
   // 준비하는 동안 움직였을 수 있어 여기서 잰다. 아직 자리를 못 잡은 화면은 재지 않는다.
   pos ??= moving ? current.file.pos : current.reader?.anchor();
-  const old = current.reader;
-  current.reader = null;
   moving = true;
-  chrome.set({ mode: mode(original), bookmarked: false });
-  $('content').classList.toggle('pages', original);
-  $('content').classList.toggle('fit-page', original && app.fit === 'page');
-  $('content').classList.toggle('invert', original && app.invert);
-  applySettings();
-  const isPdf = original && !book;
-  pdfView(isPdf);
-  // 가로에서는 여백을 잘라 글자를 키운다.
-  const view = original ? { trim: app.trim || sideNow(), column: isPdf && current.file.view?.column ? current.file.columns || 0 : 0 } : viewsheet.current();
-  $('offer').hidden = true;
-  $('content').classList.toggle('book', !!book);
-  lockLandscape(isPdf && wantsLandscape(current.file));
-  paintTools(current);
-  paging.set((original ? app.flip : view.flip) === 'page');
-  if (!original) current.doc?.setShowMargins(!view.hideMargins);
-  // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
-  old?.destroy();
-  await document.fonts.ready;
-  if (stale()) return;
-  const drawn = () => {
-    if (current.doc) figures.mark(current.doc, $('content'));
-    notes.repaint();
+  // 서재에서 열 때는 첫 화면이 다 그려진 뒤에 서서히 보인다. 오래 걸리면 기다리지 않고 보인다.
+  const opening = away || !current.reader;
+  const appear = () => {
+    if (!$('content').style.opacity) return;
+    $('content').style.opacity = '';
+    fadeIn($('content'), 150);
   };
-  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, landing, stale, drawn: original ? null : drawn });
-  if (!reader) return;
-  current.reader = reader;
-  // 본문의 '그림 3' 따위를 누를 수 있게 문서의 설명을 찾아 둔다.
-  if (!original && current.doc) figures.watch(current.doc, () => open !== current, () => figures.mark(current.doc, $('content')));
-  // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
-  chrome.set({ ready: true });
-  chrome.jumped();
-  await reader.goTo(pos);
-  if (stale()) return;
-  moving = false;
-  showPageNumber();
-  poke();
-  if (isPdf) inspect(current).catch((e) => { if (open === current) console.error(e); });
+  if (opening) {
+    $('content').style.opacity = '0';
+    setTimeout(appear, 500);
+  }
+  // 화면을 바꾸는 일. 같은 문서 안에서 바꿀 때는 앞 화면에서 서서히 넘어간다.
+  const swap = async () => {
+    // 그 사이 다른 화면으로 갔으면 그만둔다. 앞 화면은 뒤의 일이 치운다.
+    if (stale() || !reading()) return;
+    const old = current.reader;
+    current.reader = null;
+    chrome.set({ mode: mode(original), bookmarked: false });
+    $('content').classList.toggle('pages', original);
+    $('content').classList.toggle('fit-page', original && app.fit === 'page');
+    $('content').classList.toggle('invert', original && app.invert);
+    applySettings();
+    const isPdf = original && !book;
+    pdfView(isPdf);
+    // 가로에서는 여백을 잘라 글자를 키운다.
+    const view = original ? { trim: app.trim || sideNow(), column: isPdf && current.file.view?.column ? current.file.columns || 0 : 0 } : viewsheet.current();
+    $('offer').hidden = true;
+    $('content').classList.toggle('book', !!book);
+    lockLandscape(isPdf && wantsLandscape(current.file));
+    paintTools(current);
+    paging.set((original ? app.flip : view.flip) === 'page');
+    if (!original) current.doc?.setShowMargins(!view.hideMargins);
+    // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
+    old?.destroy();
+    await document.fonts.ready;
+    if (stale()) return;
+    const drawn = () => {
+      if (current.doc) figures.mark(current.doc, $('content'));
+      notes.repaint();
+    };
+    const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, landing, stale, drawn: original ? null : drawn });
+    if (!reader) return;
+    current.reader = reader;
+    // 본문의 '그림 3' 따위를 누를 수 있게 문서의 설명을 찾아 둔다.
+    if (!original && current.doc) figures.watch(current.doc, () => open !== current, () => figures.mark(current.doc, $('content')));
+    // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
+    chrome.set({ ready: true });
+    chrome.jumped();
+    await reader.goTo(pos);
+    appear();
+    if (stale()) return;
+    moving = false;
+    showPageNumber();
+    poke();
+    if (isPdf) inspect(current).catch((e) => { if (open === current) console.error(e); });
+  };
+  // 리플로우와 원본을 오갈 때만 넘긴다. 같은 화면을 다시 만들 때(회전, 설정)는 바로 바꾼다.
+  // 가로로 보는 문서는 오갈 때 화면 방향이 함께 바뀌므로 폰의 회전에 맡긴다.
+  const fades = current.reader && current.reader.original !== original && !(!book && wantsLandscape(current.file));
+  await (fades ? crossfade(swap) : swap());
 }
 
 // ── 단 맞춤과 가로 보기 (PDF 원본) ──
@@ -351,6 +376,7 @@ async function addFile(blob, name, stored) {
 
 function fail(e) {
   console.error(e);
+  if (!$('home').hidden) library.keepScroll(); // 서재에서 실패하면 보던 자리에 그대로 둔다.
   closeFile();
   screen(false);
   applySettings();
@@ -1193,8 +1219,12 @@ library.init({
 });
 
 async function start() {
+  history.scrollRestoration = 'manual';
   history.replaceState(null, '', location.pathname);
-  await library.show('all');
+  // 마지막으로 읽은 문서의 칸에서 시작한다.
+  const [last] = await store.list();
+  setApp({ libFilter: last && library.isEpub(last) ? 'epub' : 'pdf' });
+  await library.show('home');
   for (const s of await store.inbox()) await addFile(s.blob, s.name, () => store.removeInbox(s.key));
   await onIncoming(addFile);
   if (params.get('shared') === 'fail') status('공유받은 파일을 저장하지 못했습니다.');

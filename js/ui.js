@@ -52,13 +52,13 @@ export function longPress(node, fn, end) {
 }
 
 // 아이콘만 있는 버튼. 이름은 화면 읽기 프로그램에 알려주고, 길게 누르면 보여준다.
-export function iconButton({ icon: name, label, run, current, pressed, cls }) {
+export function iconButton({ icon: name, text, label, run, current, pressed, cls }) {
   const b = el('button', cls);
   b.type = 'button';
   b.setAttribute('aria-label', label);
   if (current) b.setAttribute('aria-current', 'page');
   if (pressed != null) b.setAttribute('aria-pressed', String(pressed));
-  b.append(icon(name));
+  b.append(text ? el('span', 'slot', text) : icon(name));
   let tip = null;
   longPress(b, () => {
     tip = el('span', 'tip', label);
@@ -73,6 +73,43 @@ export function iconButton({ icon: name, label, run, current, pressed, cls }) {
   return b;
 }
 
+// ── 전환 효과 ──
+// 쪽 넘김에는 효과를 넣지 않는다. 기기에서 움직임 줄이기를 켜면 모두 끈다.
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// run이 화면을 바꾸는 동안 앞 화면을 두었다가 새 화면으로 서서히 넘긴다.
+// 오래 걸리는 일(글자 인식 따위)은 limit 뒤에 기다리지 않는다. 멈춘 것처럼 보이면 안 된다.
+export function crossfade(run, limit = 500) {
+  if (still() || !document.startViewTransition || document.hidden) return run();
+  let done;
+  const transition = document.startViewTransition(() => {
+    done = run();
+    return Promise.race([done, new Promise((resolve) => setTimeout(resolve, limit))]);
+  });
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+  return transition.updateCallbackDone.then(() => done);
+}
+
+export const fadeIn = (node, duration = 100) => { if (!still()) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration }); };
+
+// 고른 칸의 바탕(::before)이 앞서 고른 자리에서 미끄러져 온다.
+function slide(from, node) {
+  if (still() || !node) return;
+  const to = node.getBoundingClientRect();
+  if (!from.width || !to.width) return;
+  node.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px`, width: `${from.width}px` }, { translate: '0px 0px', width: `${to.width}px` }], { duration: 150, easing: 'ease-out', pseudoElement: '::before' });
+}
+// 여러 칸 중 하나를 고르는 자리(.seg)는 어디서 바꾸든 같게 움직인다.
+new MutationObserver((records) => {
+  for (const { target, oldValue } of records) {
+    if (oldValue !== 'true' || target.getAttribute('aria-pressed') !== 'false') continue;
+    const seg = target.closest('.seg');
+    // 창이 열리면서 맞춰 두는 선택은 움직이지 않는다.
+    if (seg && !seg.closest('dialog')?.getAnimations().length) slide(target.getBoundingClientRect(), seg.querySelector('[aria-pressed=true]'));
+  }
+}).observe(document.documentElement, { subtree: true, attributeFilter: ['aria-pressed'], attributeOldValue: true });
+
 // 아래 막대: 알약 모양 막대(items)와 떨어진 원형 버튼(round). info가 있으면 막대 앞쪽에 글을 둔다.
 export function dock({ items = [], round = null, info = null } = {}) {
   const pill = el('div', 'pill');
@@ -83,7 +120,11 @@ export function dock({ items = [], round = null, info = null } = {}) {
   pill.append(...items.map(iconButton));
   const parts = [pill];
   if (round) parts.push(iconButton({ ...round, cls: 'round' }));
+  const was = $('dock').querySelector('[aria-current]');
+  const from = was?.getBoundingClientRect(), name = was?.getAttribute('aria-label');
   $('dock').replaceChildren(...parts);
+  const now = $('dock').querySelector('[aria-current]');
+  if (from && now && now.getAttribute('aria-label') !== name) slide(from, now);
 }
 
 // 아래 시트: 쓸어내리거나 바깥을 누르면 닫는다. 안드로이드 뒤로 가기는 native.js가 맡는다.
@@ -121,10 +162,12 @@ export function sheet(dialog) {
     }
     e.preventDefault();
     pulled = Math.max(0, dy);
+    dialog.style.transition = 'none'; // 끄는 동안에는 손가락을 바로 따라간다.
     dialog.style.translate = `0 ${pulled}px`;
   }, { passive: false });
   const done = () => {
     from = null;
+    dialog.style.transition = '';
     dialog.style.translate = '';
     if (pulled > 80) shut();
     pulled = 0;

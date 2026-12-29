@@ -230,13 +230,19 @@ async function render() {
   watcher?.disconnect();
   watcher = null;
   const tabs = TABS[current.book ? 'epub' : 'pdf'];
-  $('toc-tabs').replaceChildren(...tabs.map(([key, label]) => {
-    const b = el('button', null, label);
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(key === tab));
-    b.addEventListener('click', () => { tab = key; render(); });
-    return b;
-  }));
+  // 버튼은 두고 선택만 바꾼다. 그래야 선택 표시가 다른 자리처럼 미끄러진다.
+  const bar = $('toc-tabs'), keys = tabs.map(([key]) => key).join();
+  if (bar.dataset.keys !== keys) {
+    bar.dataset.keys = keys;
+    bar.replaceChildren(...tabs.map(([key, label]) => {
+      const b = el('button', null, label);
+      b.type = 'button';
+      b.dataset.value = key;
+      b.addEventListener('click', () => { tab = key; render(); });
+      return b;
+    }));
+  }
+  for (const b of bar.children) b.setAttribute('aria-pressed', String(b.dataset.value === tab));
   $('toc-title').textContent = tabs.find(([key]) => key === tab)[1];
   $('toc-where').textContent = tab === 'pages' ? `${current.file.pages}쪽 중 ${current.file.pos?.page ?? 1}쪽` : '';
   const asked = tab;
