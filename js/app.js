@@ -23,7 +23,8 @@ import * as library from './library.js';
 import * as covers from './covers.js';
 import * as fulltext from './fulltext.js';
 import * as refs from './refs.js';
-import { enlargePaper } from './render.js';
+import * as figures from './figures.js';
+import { enlargePaper, previewNode, zoomable, openViewer } from './render.js';
 import { baseName } from './library.js';
 
 const asset = (p) => new URL(`../vendor/pdfjs/${p}`, import.meta.url).href;
@@ -205,9 +206,15 @@ async function showReader(pos, original) {
   old?.destroy();
   await document.fonts.ready;
   if (stale()) return;
-  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, stale, drawn: original ? null : notes.repaint });
+  const drawn = () => {
+    if (current.doc) figures.mark(current.doc, $('content'));
+    notes.repaint();
+  };
+  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, stale, drawn: original ? null : drawn });
   if (!reader) return;
   current.reader = reader;
+  // 본문의 '그림 3' 따위를 누를 수 있게 문서의 설명을 찾아 둔다.
+  if (!original && current.doc) figures.watch(current.doc, () => open !== current, () => figures.mark(current.doc, $('content')));
   // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
   chrome.set({ ready: true });
   chrome.jumped();
@@ -580,12 +587,14 @@ const openNotes = () => openList('주석', notes.notes().map((n) => toc.noteRow(
 })), '아직 주석이 없습니다. 글자를 길게 눌러 선택해 보세요.');
 
 // 내보내기 창: 만드는 동안 진행을 보이고, 끝나면 저장과 보내기 버튼을 내놓는다.
-let exported = null, making = 0;
-async function offer(name, make) {
+let exported = null, making = 0, handing = false;
+// more.size(blob)는 파일 크기를 보일 때, more.used()는 보내거나 저장했을 때 부른다.
+async function offer(name, make, more = {}) {
   const mine = ++making;
   const stopped = () => mine !== making || !$('export').open;
   const say = (text) => { if (!stopped()) $('export-name').textContent = text; };
   $('export-share').hidden = $('export-save').hidden = true;
+  $('export-size').textContent = '';
   $('export').showModal();
   say('만드는 중…');
   try {
@@ -597,11 +606,32 @@ async function offer(name, make) {
     $('export-save').href = exported;
     $('export-save').download = name;
     $('export-name').textContent = name;
+    $('export-size').textContent = more.size?.(made) ?? '';
     $('export-save').hidden = false;
     $('export-share').hidden = !(android || navigator.canShare?.({ files: [made] }));
-    $('export-share').onclick = () => (android ? exportFile(made, true) : navigator.share({ files: [made] })).catch((e) => { if (e.name !== 'AbortError') console.error(e); });
+    // 창이 열려 있으면 아래 알림이 가려져 창 안에 적는다.
+    const size = $('export-size').textContent;
+    const tell = (text) => { if (mine === making) $('export-size').textContent = text; };
+    const failed = (e) => {
+      if (e.name === 'AbortError') return;
+      console.error(e);
+      tell('내보내지 못했습니다. 저장 공간을 확인하세요.');
+    };
+    // 앱은 파일을 조각으로 넘긴다. 넘기는 중에 또 누르면 두 파일의 조각이 섞인다.
+    const hand = async (share) => {
+      if (handing) return tell('파일을 준비하는 중…');
+      handing = true;
+      if (made.size > 3e7) tell('파일을 준비하는 중…');
+      try {
+        await exportFile(made, share, more.used);
+        tell(size);
+      } finally {
+        handing = false;
+      }
+    };
+    $('export-share').onclick = () => (android ? hand(true) : navigator.share({ files: [made] }).then(() => more.used?.())).catch(failed);
     // APK의 WebView는 링크 내려받기를 지원하지 않아 저장 창을 직접 연다.
-    $('export-save').onclick = android ? (e) => { e.preventDefault(); exportFile(made, false).catch(console.error); } : null;
+    $('export-save').onclick = android ? (e) => { e.preventDefault(); hand(false).catch(failed); } : () => more.used?.();
   } catch (e) {
     console.error(e);
     say(`내보낼 수 없습니다: ${e.message}`);
@@ -810,6 +840,45 @@ $('content').addEventListener('click', (e) => {
   showReferences(cite.textContent).catch(console.error);
 });
 
+// ── 본문의 '그림 3', 'Table 2' ──
+let asked = 0;
+$('content').addEventListener('click', (e) => {
+  const ref = e.target.closest?.('.figref.on');
+  if (!ref || e.defaultPrevented || !open?.doc || !window.getSelection().isCollapsed) return;
+  e.preventDefault(); // 막대를 바꾸거나 쪽을 넘기지 않는다.
+  showFigure(ref.textContent).catch((err) => {
+    console.error(err);
+    toast('그림을 보이지 못했습니다.');
+  });
+});
+async function showFigure(ref) {
+  const current = open, mine = ++asked;
+  const gone = () => mine !== asked || open !== current || !reading() || !current.reader || current.reader.original;
+  const slow = setTimeout(() => toast('그림을 찾는 중…', 0), 300);
+  const urls = [];
+  let found, node;
+  try {
+    found = await figures.find(current.doc, ref);
+    if (found && !gone()) node = await previewNode(current.doc, found.page, found.block, urls, view);
+  } finally {
+    clearTimeout(slow);
+    if ($('toast').textContent === '그림을 찾는 중…') toast('');
+  }
+  const free = () => urls.forEach((u) => URL.revokeObjectURL(u));
+  if (!node || gone() || document.querySelector('dialog[open]')) return free();
+  $('figure-title').textContent = ref;
+  $('figure-body').replaceChildren(node);
+  $('figure-caption').textContent = found.block ? found.caption : `${found.caption}${found.caption ? ' ' : ''}(설명이 있는 쪽 전체입니다.)`;
+  $('figure-go').textContent = `${found.page}쪽으로 이동`;
+  // 표는 제 것의 '표 전체 보기'와 겹치지 않게 '크게 보기' 하나만 둔다.
+  $('figure-big').onclick = () => (node.matches('img') ? zoomable(node) : openViewer(node.querySelector('table').cloneNode(true), true));
+  $('figure-go').onclick = () => {
+    $('figure').close();
+    goReference({ page: found.page, text: found.caption || ref }).catch(console.error);
+  };
+  $('figure').showModal();
+  $('figure').addEventListener('close', free, { once: true });
+}
 // ── 원본 쪽을 두 번 두드려 크게 보기 (슬라이드의 작은 글씨) ──
 let tapped = null;
 $('content').addEventListener('click', (e) => {
@@ -916,7 +985,7 @@ $('goto-form').addEventListener('submit', () => { remember(); jump(Number($('got
 $('export-close').addEventListener('click', () => $('export').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
-for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask']) sheet($(id));
+for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask', 'figure']) sheet($(id));
 // 볼륨키로 넘기기. 스크롤 방식에서는 한 화면쯤 옮긴다.
 function turnKey(direction) {
   if (!reading() || !open?.reader || document.querySelector('dialog[open]')) return;
@@ -974,6 +1043,8 @@ library.init({
     if (await openFile(id) === 'ok' && find && reading() && open?.file.id === id) search.show(find);
   },
   changed: applySettings,
+  offer,
+  release: closeFile,
   // 서재에서 고친 것은 열어 둔 문서에도 반영해야 나중의 저장이 되돌리지 않는다.
   async edit(id, patch) {
     // 읽던 곳을 지웠으면 열어 둔 화면도 닫는다. 그러지 않으면 그 화면의 자리에서 다시 열린다.

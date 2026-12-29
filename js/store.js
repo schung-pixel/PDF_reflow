@@ -77,6 +77,32 @@ export async function add(blob, name) {
   });
 }
 
+// 백업에서 되돌린다. 한 번에 모두 쓰거나, 하나도 쓰지 않는다. 새로 넣은 문서의 id를 돌려준다.
+export async function restore(added, changed) {
+  const t = (await db()).transaction(['files', 'data'], 'readwrite');
+  const files = t.objectStore('files'), data = t.objectStore('data');
+  const ids = [];
+  const done = new Promise((resolve, reject) => {
+    t.oncomplete = () => resolve(ids);
+    t.onerror = t.onabort = () => reject(t.error ?? new Error('저장하지 못했습니다.'));
+  });
+  try {
+    for (const { record, blob } of added) {
+      const req = files.add(record);
+      req.onsuccess = () => { data.put(blob, req.result); ids.push(req.result); };
+    }
+    for (const { id, next } of changed) {
+      const req = files.get(id);
+      req.onsuccess = () => { if (req.result) files.put({ ...next(req.result), id }); };
+    }
+  } catch (e) {
+    done.catch(() => {});
+    t.abort();
+    throw e;
+  }
+  return done;
+}
+
 export const receive = (files) => tx(['inbox'], 'readwrite', (s) => files.forEach((f) => s('inbox').add({ name: f.name, blob: f })));
 
 // 공유받은 것은 저장에 성공한 뒤에 하나씩 지운다. 중간에 꺼져도 잃지 않는다.

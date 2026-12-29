@@ -20,7 +20,9 @@ export function onIncoming(add) {
   return window.pdfIncoming();
 }
 
-export async function exportFile(file, share) {
+// saved는 앱이 저장을 마쳤거나 받을 앱을 골랐을 때 부른다. 저장 창을 그냥 닫으면 부르지 않는다.
+export async function exportFile(file, share, saved) {
+  window.pdfSaved = saved ?? null;
   android.exportBegin(file.name);
   const step = 3 << 18; // 3의 배수라 조각마다 base64를 따로 풀 수 있다.
   for (let i = 0; i < file.size; i += step) {

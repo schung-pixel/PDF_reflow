@@ -1,6 +1,11 @@
 package io.github.schung_pixel.pdfreflow;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.view.WindowManager;
 import android.content.ClipData;
 import android.content.Intent;
@@ -52,6 +57,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "pdfreflow";
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK = 1, SAVE = 2;
+    private static final String CHOSEN = "io.github.schung_pixel.pdfreflow.CHOSEN";
 
     private FrameLayout root;
     private WebView web;
@@ -63,6 +69,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(chosen, new IntentFilter(CHOSEN), Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(chosen, new IntentFilter(CHOSEN));
         root = new FrameLayout(this);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -147,7 +155,8 @@ public class MainActivity extends Activity {
 
     static String mime(String name) {
         String lower = name.toLowerCase();
-        return lower.endsWith(".txt") ? "text/plain" : lower.endsWith(".epub") ? "application/epub+zip" : "application/pdf";
+        return lower.endsWith(".txt") ? "text/plain" : lower.endsWith(".epub") ? "application/epub+zip"
+                : lower.endsWith(".rbak") ? "application/octet-stream" : "application/pdf";
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {
@@ -203,6 +212,7 @@ public class MainActivity extends Activity {
                 try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     copy(in, out);
                     toast("저장했습니다.");
+                    saved();
                 } catch (IOException | RuntimeException e) {
                     Log.e(TAG, "저장 실패", e);
                     toast("저장하지 못했습니다.");
@@ -211,13 +221,34 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(chosen);
+        super.onDestroy();
+    }
+
+    // 내보낸 파일이 실제로 저장됐거나 받을 앱이 골라졌다.
+    private void saved() {
+        runOnUiThread(() -> web.evaluateJavascript("window.pdfSaved?.()", null));
+    }
+
+    private final BroadcastReceiver chosen = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            saved();
+        }
+    };
+
     private class Chooser extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (picking != null) picking.onReceiveValue(null);
             picking = callback;
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip"});
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            // 형식을 정하지 않은 입력(백업에서 복원)은 모든 파일을 보인다.
+            if (String.join("", params.getAcceptTypes()).contains("pdf")) {
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip"});
+            }
             startActivityForResult(i, PICK);
             return true;
         }
@@ -367,7 +398,9 @@ public class MainActivity extends Activity {
                     Intent send = new Intent(Intent.ACTION_SEND).setType(mime(exportFile.getName()))
                             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     send.setClipData(ClipData.newRawUri(null, uri));
-                    startActivity(Intent.createChooser(send, null));
+                    PendingIntent picked = PendingIntent.getBroadcast(MainActivity.this, 0, new Intent(CHOSEN).setPackage(getPackageName()),
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                    startActivity(Intent.createChooser(send, null, picked.getIntentSender()));
                 } else {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(mime(exportFile.getName())).putExtra(Intent.EXTRA_TITLE, exportFile.getName()), SAVE);

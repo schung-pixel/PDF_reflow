@@ -13,6 +13,8 @@ const APP = {
   tap: 'split', swipeLight: true,
   // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키의 역할(light, page, off).
   screen: null, volumeKeys: 'light', libSort: 'opened', pdfView: 'thumbs', epubView: 'simple',
+  // 백업에 문서 파일도 넣을지, 마지막으로 백업을 내보낸 때.
+  backupFiles: true, backedUp: 0,
 };
 const VIEW = {
   flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24,

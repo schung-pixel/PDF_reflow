@@ -242,6 +242,10 @@ button.round { flex: none; width: 56px; height: 56px; display: grid; place-items
 .sheet-bottom .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--sub); }
 .sheet-bottom hr { margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
+/* 누르면 다음으로 가는 줄 */
+.sheet-bottom button.row { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
+button.row .icon { flex: none; width: 18px; height: 18px; }
+#export-size { margin: 0 0 6px; }
 .notes .quote + .quote { margin-top: 8px; }
 .row .value { color: var(--sub); }
 /* 문서 정보: 긴 값은 줄을 바꾼다. */
@@ -405,9 +409,9 @@ td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .table-original { position: relative; display: block; min-height: 32px; margin: 0 0 4px auto; padding: 0; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
 .table-original::after { content: ''; position: absolute; inset: -8px 0; }
 /* 표는 PDF 리플로우와 EPUB이 같은 모양이다. 첫 줄이 머리줄이다. */
-#content :is(.table-box, .book-table) table { width: 100%; }
-#content :is(.table-box, .book-table) :is(td, th) { border: 0 solid var(--line); border-bottom-width: 1px; padding: 8px 10px; text-align: left; vertical-align: top; font-weight: inherit; }
-#content :is(.table-box, .book-table) :is(td, th).r0 { background: var(--table-head); font-weight: 700; }
+:is(#content, #figure-body) :is(.table-box, .book-table) table { width: 100%; }
+:is(#content, #figure-body) :is(.table-box, .book-table) :is(td, th) { border: 0 solid var(--line); border-bottom-width: 1px; padding: 8px 10px; text-align: left; vertical-align: top; font-weight: inherit; }
+:is(#content, #figure-body) :is(.table-box, .book-table) :is(td, th).r0 { background: var(--table-head); font-weight: 700; }
 :root #content:not(.pages) :is(.table-box, .book-table) :is(td, th) p { margin: 0; text-align: left; }
 /* 넓은 표를 옆으로 밀어도 어느 행인지 보이게 첫 열을 고정한다(js/render.js가 붙인다). */
 #content .table-scroll.pinned :is(td, th).c0 { position: sticky; left: 0; z-index: 1; min-width: 0 !important; max-width: 9em; background: var(--bg); }
@@ -471,13 +475,18 @@ section[data-page] { position: relative; }
 #files.cards .found-head { margin: 20px 4px 8px; font-size: 13px; color: var(--sub); }
 #files.cards .quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
 /* 누르면 참고문헌 항목을 보이는 [n] */
-.cite { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.cite, .figref.on { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+/* '그림 3'을 눌러 연 시트 */
+#figure-body img { display: block; max-width: 100%; max-height: 45dvh; margin: 0 auto; border: 1px solid var(--line); background: var(--paper); }
+#figure-body .table-box { margin: 0; }
+#figure-body .table-scroll { max-height: 45dvh; overflow: auto; }
+#figure-caption { margin: 10px 0 0; max-height: 6em; overflow-y: auto; }
 #zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); }
 #zoom-close { position: fixed; top: 10px; right: 10px; z-index: 1; }
 /* 어두운 본문(리플로우, EPUB): 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js).
    PDF 원본의 종이는 항상 흰색이고, 더보기의 야간 반전을 켠 때만 뒤집는다. */
-:root[data-theme=dark] #content:not(.pages) [data-tone=light], :root[data-theme=dark] #zoom [data-tone=light], #content.pages.invert canvas[data-tone=light] { filter: invert(.955) hue-rotate(180deg); }
-:root[data-theme=dark] #content:not(.pages) [data-tone=photo], :root[data-theme=dark] #zoom [data-tone=photo], #content.pages.invert canvas[data-tone=photo] { filter: brightness(.7); }
+:root[data-theme=dark] #content:not(.pages) [data-tone=light], :root[data-theme=dark] :is(#zoom, #figure) [data-tone=light], #content.pages.invert canvas[data-tone=light] { filter: invert(.955) hue-rotate(180deg); }
+:root[data-theme=dark] #content:not(.pages) [data-tone=photo], :root[data-theme=dark] :is(#zoom, #figure) [data-tone=photo], #content.pages.invert canvas[data-tone=photo] { filter: brightness(.7); }
 :root[data-theme=dark] figure button { background: var(--bg); }
 /* 뒤집은 쪽에서는 곱하기로 칠한 형광펜이 보이지 않는다. */
 #content.pages.invert canvas[data-tone=light] ~ .marks .mark.highlight, :root[data-theme=dark] #content:not(.pages) canvas[data-tone=light] ~ .marks .mark.highlight { mix-blend-mode: screen; opacity: .35; }

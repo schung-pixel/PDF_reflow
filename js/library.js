@@ -1,16 +1,17 @@
 // 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
-import { $, el, icon, dock, longPress, sheet, setSwitch, isOn } from './ui.js';
+import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast } from './ui.js';
 import { app, setApp, view } from './settings.js';
 import * as store from './store.js';
 import * as covers from './covers.js';
 import * as find from './find.js';
 import * as fulltext from './fulltext.js';
+import * as backup from './backup.js';
 
 let tab = 'all'; // all | search
 let files = [];
 let pictures = new Map(); // id → 저장해 둔 첫 쪽 그림이나 표지
 const urls = new Map(); // id → 그 그림의 주소
-let act = { open() {}, remove() {}, changed() {}, edit() {} };
+let act = { open() {}, remove() {}, changed() {}, edit() {}, offer() {}, release() {} };
 
 export const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '').normalize('NFC');
 export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -469,12 +470,119 @@ function paintSettings() {
   document.documentElement.toggleAttribute('data-left', app.leftHand);
   for (const b of $('app-theme').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.theme));
   press('epub-view', app.epubView);
+  setSwitch($('backup-files'), app.backupFiles);
+  $('backup-files-note').textContent = app.backupFiles ? '다른 폰에서 바로 이어 읽기' : '주석과 읽던 위치만 저장';
+  $('backup-last').textContent = app.backedUp ? `마지막 백업 ${day(app.backedUp)}` : '아직 만든 적 없음';
+}
+
+// ── 백업과 복원 ──
+function day(time) {
+  const d = new Date(time);
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+function makeBackup() {
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  const name = `리더_백업_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${backup.EXTENSION}`;
+  act.offer(name, async (say, stopped) => backup.make(app.backupFiles, (n, all) => say(`만드는 중… ${n}/${all}`), stopped), {
+    size: (blob) => bytes(blob.size),
+    used() {
+      setApp({ backedUp: Date.now() });
+      paintSettings();
+    },
+  });
+}
+
+let chosen = null, replace = false, restoring = false;
+function paintRestore() {
+  press('restore-mode', replace ? 'replace' : 'merge');
+  $('restore-note').textContent = replace ? '이 폰의 주석과 책갈피를 백업 것으로 바꿈' : '양쪽 주석을 모두 남김';
+}
+
+// 창이 열려 있으면 아래 알림이 가려진다. 오류는 창 안에 적는다.
+function showRestore(error) {
+  $('restore-mode').parentElement.hidden = $('restore-note').hidden = $('restore-go').hidden = !!error;
+  $('restore-cancel').textContent = error ? '닫기' : '취소';
+  if (error) $('restore-summary').textContent = `${error}서재는 그대로입니다.`;
+  if (!$('restore').open) $('restore').showModal();
+}
+
+async function pickBackup(file) {
+  try {
+    const list = await backup.inspect(file);
+    chosen = { file, list };
+    const s = backup.summary(list);
+    replace = false;
+    paintRestore();
+    $('restore-summary').textContent = `${day(s.made)} 백업, 문서 ${s.docs}개, 주석 ${s.notes}개${s.files < s.docs ? (s.files ? `, 문서 파일 ${s.files}개` : ', 문서 파일 없음') : ''}`;
+    showRestore();
+  } catch (e) {
+    console.error(e);
+    chosen = null;
+    // 브라우저가 내는 오류 문구는 영어라 보이지 않는다.
+    showRestore(e instanceof DOMException ? '백업 파일을 읽지 못했습니다. ' : `${e.message} `);
+  }
+}
+
+async function restoreBackup() {
+  if (!chosen || restoring) return;
+  restoring = true;
+  $('restore').dataset.busy = ''; // 쓰는 동안에는 바깥을 누르거나 끌어내려 닫지 못한다.
+  $('restore-go').disabled = $('restore-cancel').disabled = true;
+  const { file, list } = chosen;
+  let done;
+  try {
+    // 열어 둔 문서가 남아 있으면 그 낡은 기록이 되돌린 것을 덮을 수 있어 쓰기 전에 닫는다.
+    done = await backup.restore(file, list, replace, (n, all) => { $('restore-summary').textContent = `복원하는 중… ${n}/${all}`; }, act.release);
+  } catch (e) {
+    console.error(e);
+    const why = e.name === 'QuotaExceededError' ? '저장 공간이 부족합니다. ' : e instanceof DOMException ? '' : `${e.message} `;
+    showRestore(`복원하지 못했습니다. ${why}`);
+    return;
+  } finally {
+    restoring = false;
+    chosen = null;
+    delete $('restore').dataset.busy;
+    $('restore-go').disabled = $('restore-cancel').disabled = false;
+  }
+  $('restore').close();
+  $('lib-settings').close();
+  act.changed();
+  paintSettings();
+  await render();
+  covers.need(done.ids);
+  navigator.storage?.persist?.();
+  const skipped = done.skipped ? ` 파일이 없는 문서 ${done.skipped}개는 건너뛰었습니다. 그 문서를 추가한 뒤 다시 복원하세요.` : '';
+  toast(`복원했습니다. 새 문서 ${done.added}개, 있던 문서 ${done.changed}개.${skipped}`, done.skipped ? 8000 : 4000);
 }
 
 export function init(actions) {
   act = actions;
   sheet($('lib-settings'));
   sheet($('sort-sheet'));
+  sheet($('restore'));
+  $('backup-make').addEventListener('click', makeBackup);
+  $('backup-files').addEventListener('click', () => {
+    setApp({ backupFiles: !isOn($('backup-files')) });
+    paintSettings();
+  });
+  $('backup-open').addEventListener('click', () => $('backup-pick').click());
+  $('backup-pick').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = ''; // 같은 파일을 다시 골라도 읽는다.
+    if (file) pickBackup(file);
+  });
+  $('restore-mode').addEventListener('click', (e) => {
+    const value = e.target.dataset.value;
+    if (!value || restoring) return;
+    replace = value === 'replace';
+    paintRestore();
+  });
+  $('restore-cancel').addEventListener('click', () => $('restore').close());
+  // 쓰는 중에는 뒤로 가기로 닫지 않는다.
+  $('restore').addEventListener('cancel', (e) => { if (restoring) e.preventDefault(); });
+  $('restore-go').addEventListener('click', restoreBackup);
   longPress($('continue'), () => resumed && fileMenu(resumed));
   // 문서 종류와 보기는 골라 둔 것을 기억한다.
   for (const [group, key] of [['lib-filter', 'libFilter'], ['pdf-view', 'pdfView']]) {

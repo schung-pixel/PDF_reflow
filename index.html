@@ -153,7 +153,20 @@
   <div class="row"><span id="left-hand-name">왼손 모드<small>원형 버튼을 왼쪽으로 옮김</small></span><button id="left-hand" type="button" role="switch" class="switch" aria-labelledby="left-hand-name"></button></div>
   <div class="row stack"><span id="epub-view-name">EPUB 보기</span><span class="seg wide" id="epub-view" role="group" aria-labelledby="epub-view-name"><button type="button" data-value="simple">심플</button><button type="button" data-value="shelf">책장</button></span></div>
   <div class="row"><span>저장 공간</span><span id="storage" class="value"></span></div>
+  <hr>
+  <button id="backup-make" type="button" class="row"><span>백업 만들기<small id="backup-last"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <div class="row"><span id="backup-files-name">문서 파일도 넣기<small id="backup-files-note"></small></span><button id="backup-files" type="button" role="switch" class="switch" aria-labelledby="backup-files-name"></button></div>
+  <button id="backup-open" type="button" class="row"><span>백업에서 복원</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <input id="backup-pick" type="file" hidden>
+  <hr>
   <div class="row stack"><span id="app-theme-name">앱 테마</span><span class="seg wide" id="app-theme" role="group" aria-labelledby="app-theme-name"><button type="button" data-value="system">시스템</button><button type="button" data-value="light">라이트</button><button type="button" data-value="dark">다크</button></span></div>
+</dialog>
+<dialog id="restore" class="sheet-bottom" aria-labelledby="restore-title">
+  <h2 id="restore-title">백업에서 복원</h2>
+  <p id="restore-summary" role="status"></p>
+  <div class="row stack"><span id="restore-mode-name">같은 문서가 있으면</span><span class="seg wide" id="restore-mode" role="group" aria-labelledby="restore-mode-name"><button type="button" data-value="merge">합치기</button><button type="button" data-value="replace">바꾸기</button></span></div>
+  <p id="restore-note" class="hint"></p>
+  <div class="actions"><button id="restore-cancel" type="button">취소</button><button id="restore-go" type="button">복원</button></div>
 </dialog>
 <dialog id="more" class="sheet-bottom" aria-labelledby="more-title">
   <h2 id="more-title">더보기</h2>
@@ -203,6 +216,7 @@
 </dialog>
 <dialog id="export" class="sheet-bottom menu" aria-label="내보내기">
   <p id="export-name"></p>
+  <p id="export-size" class="hint"></p>
   <button id="export-share" type="button">다른 앱으로 보내기</button>
   <a id="export-save">파일로 저장</a>
   <button id="export-close" type="button">닫기</button>
@@ -224,6 +238,12 @@
     <form id="find-form" role="search"><label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="find-text" type="search" enterkeyhint="search" placeholder="찾을 말" aria-label="찾을 말" autocomplete="off"><span id="find-count" role="status"></span></label></form>
     <button id="find-close" type="button" class="round" aria-label="검색 닫기"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
+</dialog>
+<dialog id="figure" class="sheet-bottom" aria-labelledby="figure-title">
+  <h2 id="figure-title"></h2>
+  <div id="figure-body"></div>
+  <p id="figure-caption" class="hint"></p>
+  <div class="actions"><button id="figure-big" type="button">크게 보기</button><button id="figure-go" type="button"></button></div>
 </dialog>
 <dialog id="zoom">
   <button id="zoom-color" type="button">원래 색</button>

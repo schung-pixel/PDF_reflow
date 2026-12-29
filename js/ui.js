@@ -95,12 +95,13 @@ export function sheet(dialog) {
     show();
     dialog.focus({ preventScroll: true });
   };
+  const shut = () => { if (!('busy' in dialog.dataset)) dialog.close(); };
   // 길게 눌러 연 시트는 손을 뗄 때의 누르기가 바깥에 닿는다. 바깥에서 시작한 누르기만 닫는다.
   let outside = false;
   const above = (e) => e.target === dialog && e.clientY < dialog.getBoundingClientRect().top;
   dialog.addEventListener('pointerdown', (e) => { outside = above(e); });
   dialog.addEventListener('click', (e) => {
-    if (outside && above(e)) dialog.close();
+    if (outside && above(e)) shut();
     outside = false;
   });
   let from = null, pulled = 0;
@@ -125,7 +126,7 @@ export function sheet(dialog) {
   const done = () => {
     from = null;
     dialog.style.translate = '';
-    if (pulled > 80) dialog.close();
+    if (pulled > 80) shut();
     pulled = 0;
   };
   dialog.addEventListener('touchend', done);

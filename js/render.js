@@ -3,6 +3,7 @@ import { placeCells, pinsSecondColumn } from './reflow/pin.js';
 import { createPaper } from './page.js';
 import { tone } from './tone.js';
 import { fallbackReason } from './reflow/layout.js';
+import { REF, isCaption } from './figures.js';
 import * as ocr from './ocr/index.js';
 import { toast } from './ui.js';
 
@@ -16,11 +17,15 @@ const el = (tag, cls, text) => {
 // 참고문헌 번호: [3], [2, 5], [7–9]
 const CITE = /(\[\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*\])/;
 
-// cite면 [n]을 눌러 참고문헌을 볼 수 있게 감싼다. 글자는 그대로라 주석 위치는 달라지지 않는다.
-function fillRuns(node, runs, cite = false) {
+// '그림 3'처럼 가리키는 말을 감싼다. 설명이 있는 번호만 나중에 누를 수 있게 표시한다(figures.js).
+const figureRefs = (text) => text.split(REF).map((s, i) => (i % 2 ? el('span', 'figref', s) : document.createTextNode(s)));
+
+// cite면 [n]을 눌러 참고문헌을, refs면 '그림 3'을 눌러 그림을 볼 수 있게 감싼다. 글자는 그대로라 주석 위치는 달라지지 않는다.
+function fillRuns(node, runs, cite = false, refs = false) {
   for (const r of runs) {
+    const plain = (s) => (refs ? figureRefs(s) : [document.createTextNode(s)]);
     const parts = r.sup ? [el('sup', null, r.text.trim())] : r.sub ? [el('sub', null, r.text.trim())]
-      : (cite ? r.text.split(CITE) : [r.text]).map((s, i) => (i % 2 ? el('span', 'cite', s) : document.createTextNode(s))).filter((n) => n.textContent);
+      : (cite ? r.text.split(CITE) : [r.text]).flatMap((s, i) => (i % 2 ? [el('span', 'cite', s)] : plain(s))).filter((n) => n.textContent);
     if (r.bold && r.text.trim()) {
       const strong = el('b');
       strong.append(...parts);
@@ -67,7 +72,7 @@ function enlarged(img, scale) {
 }
 
 // fill이면 화면 높이를 채우도록 키워서 연다(원본 표).
-function zoomable(img, fill = false) {
+export function zoomable(img, fill = false) {
   const big = el('img');
   big.src = img.src;
   big.alt = img.alt;
@@ -261,6 +266,20 @@ function originalTable(pdf, num, b, urls) {
   return button;
 }
 
+// 시트에 띄울 그림이나 표. block이 없으면 그 쪽 전체를 그린다.
+export async function previewNode(doc, num, block, urls, view = {}) {
+  if (block?.type === 'table' && view.tables !== 'image') return renderTable(block.rows, num);
+  const rendered = await renderPage(doc.pdf, num, block ? 1800 : 1200);
+  const made = block ? cropOf(rendered, block) : rendered.canvas;
+  const img = el('img');
+  tone(made, img);
+  img.src = await toUrl(made, urls);
+  img.alt = block ? `${num}쪽의 ${block.type === 'table' || block.kind === 'table' ? '표' : '그림'}` : `원본 ${num}쪽`;
+  rendered.canvas.width = rendered.canvas.height = 0;
+  await img.decode().catch(() => {});
+  return img;
+}
+
 // 한 쪽의 블록을 화면 요소 목록으로 만든다.
 export async function renderBlocks(doc, num, urls, view = {}) {
   const blocks = await doc.page(num);
@@ -273,7 +292,12 @@ export async function renderBlocks(doc, num, urls, view = {}) {
   for (const b of blocks) {
     let node;
     if (b.type === 'heading') node = fillRuns(el(`h${b.level}`), b.runs);
-    else if (b.type === 'p') node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs, true);
+    else if (b.type === 'p') {
+      node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs, true, true);
+      // 설명 문단 앞머리의 자기 번호는 누르는 말이 아니다.
+      const text = node.textContent.trim(), own = node.querySelector('.figref');
+      if (own && isCaption(text) && text.replace(/^[<〈\[［【(]\s*/, '').startsWith(own.textContent)) own.replaceWith(own.textContent);
+    }
     else if (b.type === 'table' && view.tables !== 'image') {
       node = renderTable(b.rows, num);
       node.prepend(originalTable(doc.pdf, num, b, urls));
