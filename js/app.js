@@ -24,6 +24,7 @@ import * as covers from './covers.js';
 import * as fulltext from './fulltext.js';
 import * as refs from './refs.js';
 import * as figures from './figures.js';
+import * as columns from './columns.js';
 import { enlargePaper, previewNode, zoomable, openViewer } from './render.js';
 import { baseName } from './library.js';
 
@@ -37,7 +38,19 @@ let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
 let shows = 0;
 let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장하지 않는다.
 
-const top = () => $('bar').offsetHeight;
+// 가로로 든 휴대폰에서 PDF 원본을 볼 때는 막대를 옆에 세우고 본문 위에 겹친다.
+const SIDE = window.matchMedia('(orientation: landscape) and (max-height: 540px)');
+const root = document.documentElement;
+const sideNow = () => root.classList.contains('side');
+const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
+// 읽는 자리의 위쪽 끝. 원본의 쪽 넘김과 옆 막대에서는 위 막대 자리도 본문이 쓴다.
+// 원본 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
+let under = false;
+const top = () => (sideNow() || (paging.paged() && $('content').matches('.pages') && !under) ? safeTop() : $('bar').offsetHeight);
+const landing = () => {
+  under = !root.classList.contains('bars-off');
+  return top();
+};
 const reading = () => !$('content').hidden;
 const status = (text) => toast(text, 0);
 
@@ -45,7 +58,10 @@ function screen(on) {
   if (!on) {
     paging.set(false);
     lockLandscape(false);
+    pdfView(false);
+    $('offer').hidden = true;
   }
+  android?.reading?.(on);
   $('home').hidden = on;
   for (const id of ['bar', 'content']) $(id).hidden = !on;
   if (on) $('lib-search').hidden = true;
@@ -197,9 +213,14 @@ async function showReader(pos, original) {
   $('content').classList.toggle('fit-page', original && app.fit === 'page');
   $('content').classList.toggle('invert', original && app.invert);
   applySettings();
-  const view = original ? { trim: app.trim } : viewsheet.current();
+  const isPdf = original && !book;
+  pdfView(isPdf);
+  // 가로에서는 여백을 잘라 글자를 키운다.
+  const view = original ? { trim: app.trim || sideNow(), column: isPdf && current.file.view?.column ? current.file.columns || 0 : 0 } : viewsheet.current();
+  $('offer').hidden = true;
   $('content').classList.toggle('book', !!book);
-  lockLandscape(original && app.landscape);
+  lockLandscape(isPdf && wantsLandscape(current.file));
+  paintTools(current);
   paging.set((original ? app.flip : view.flip) === 'page');
   if (!original) current.doc?.setShowMargins(!view.hideMargins);
   // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
@@ -210,7 +231,7 @@ async function showReader(pos, original) {
     if (current.doc) figures.mark(current.doc, $('content'));
     notes.repaint();
   };
-  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, stale, drawn: original ? null : drawn });
+  const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, landing, stale, drawn: original ? null : drawn });
   if (!reader) return;
   current.reader = reader;
   // 본문의 '그림 3' 따위를 누를 수 있게 문서의 설명을 찾아 둔다.
@@ -223,6 +244,94 @@ async function showReader(pos, original) {
   moving = false;
   showPageNumber();
   poke();
+  if (isPdf) inspect(current).catch((e) => { if (open === current) console.error(e); });
+}
+
+// ── 단 맞춤과 가로 보기 (PDF 원본) ──
+// 문서마다 기억한다. 예전의 '가로 고정'을 켜 둔 사람은 그 값에서 시작한다.
+const wantsLandscape = (file) => file.view?.landscape ?? app.landscape;
+function pdfView(on) {
+  root.classList.toggle('pdf-view', on);
+  root.classList.toggle('side', on && SIDE.matches);
+}
+function paintTools(current = open) {
+  const pdf = current?.doc && root.classList.contains('pdf-view');
+  chrome.set({
+    side: sideNow(),
+    column: pdf && current.file.columns ? !!current.file.view?.column : null,
+    landscape: pdf ? !!wantsLandscape(current.file) : null,
+  });
+}
+function setView(current, patch) {
+  current.file.view = { ...current.file.view, ...patch };
+  store.save(current.file).catch(console.error);
+}
+
+// 처음 여는 문서는 2단인지, 가로로 긴 쪽인지 알아보고 아래에서 권한다.
+async function inspect(current) {
+  if (current.file.columns === undefined && !current.inspecting) {
+    current.inspecting = true;
+    const gone = () => open !== current;
+    const found = await columns.detect(current.doc.pdf, gone);
+    const first = gone() ? null : (await current.doc.pdf.getPage(1)).getViewport({ scale: 1 });
+    current.inspecting = false;
+    if (found === null || gone()) return;
+    current.file.columns = found;
+    current.file.wide = first.width > first.height * 1.2;
+    await store.save(current.file);
+  }
+  if (open !== current || !reading() || !root.classList.contains('pdf-view')) return;
+  paintTools();
+  suggest();
+}
+let offered = null;
+function suggest() {
+  const file = open.file, view = file.view ?? {};
+  offered = null;
+  if (!view.offered) {
+    if (file.columns && view.column === undefined) offered = { text: '2단 문서입니다', go: '단 맞춤', run: toggleColumn };
+    else if (file.wide && !wantsLandscape(file) && view.landscape === undefined && window.innerHeight > window.innerWidth) {
+      offered = { text: '가로로 긴 문서입니다', go: '가로 보기', run: toggleLandscape };
+    }
+  }
+  $('offer').hidden = !offered;
+  if (!offered) return;
+  $('offer-text').textContent = offered.text;
+  $('offer-go').textContent = offered.go;
+}
+$('offer-go').addEventListener('click', () => offered?.run());
+$('offer-close').addEventListener('click', () => {
+  $('offer').hidden = true;
+  if (open) setView(open, { offered: true });
+});
+
+async function toggleColumn() {
+  if (!open?.reader?.original) return;
+  const current = open, on = !current.file.view?.column;
+  let pos = current.reader.anchor();
+  // 껐다가 그 자리에서 다시 켜면 읽던 단으로 돌아간다.
+  const spot = current.columnSpot;
+  if (on && spot?.page === pos.page && Math.abs(spot.at - pos.at) < 0.15) pos = spot;
+  current.columnSpot = on ? null : pos;
+  setView(current, { column: on, offered: true });
+  await showReader(pos, true).catch(fail);
+}
+async function toggleLandscape() {
+  if (!open?.reader?.original) return;
+  const current = open, on = !wantsLandscape(current.file);
+  if (!await lockLandscape(on)) return toast('여기서는 화면을 가로로 돌릴 수 없습니다.');
+  if (open !== current) return;
+  setView(current, { landscape: on, offered: true });
+  $('offer').hidden = true;
+  paintTools();
+}
+
+// 단 맞춤에서 막대를 숨기면 지금 어느 단인지 작게 알린다.
+function paintColumn(page) {
+  const boxes = root.classList.contains('pdf-view') ? [...open.reader.section(page).querySelectorAll('.original[data-side]')] : [];
+  const line = top() + window.innerHeight * 0.3;
+  const side = boxes.find((b) => b.getBoundingClientRect().bottom > line)?.dataset.side;
+  $('column-mark').textContent = side === 'left' ? '왼쪽 단 1/2' : side === 'right' ? '오른쪽 단 2/2' : '';
 }
 
 async function addFile(blob, name, stored) {
@@ -275,6 +384,7 @@ function showPageNumber() {
   if (open.file.status && before && (before.page !== pos.page || (open.book && Math.abs((before.percent ?? 0) - pos.percent) > 1))) delete open.file.status;
   open.file.pos = pos;
   paintPosition();
+  paintColumn(pos.page);
   clearTimeout(timer);
   // 마지막 쪽이 늦게 그려질 수 있어 저장할 때 한 번 더 본다.
   timer = setTimeout(() => (!moving && !open?.file.pos?.end && atEnd() ? showPageNumber() : savePosition()), 400);
@@ -361,13 +471,24 @@ async function toggleMode() {
 }
 
 // 폰을 돌리면 접을 표가 달라진다. 주소창이 숨겨질 때도 resize가 오므로 폭이 바뀔 때만 한다.
-let width = window.innerWidth;
+let width = window.innerWidth, lying = window.innerWidth > window.innerHeight;
 window.addEventListener('resize', () => {
   if (window.innerWidth === width) return;
   width = window.innerWidth;
+  const turned = lying !== window.innerWidth > window.innerHeight;
+  lying = window.innerWidth > window.innerHeight;
   find.clear();
+  // 화면을 새로 짓는 중에 돌아가도 가로 배치는 맞춰 둔다.
+  if (open && !open.book && root.classList.contains('pdf-view')) {
+    pdfView(true);
+    paintTools();
+  }
   if (!open?.reader || !reading()) return;
   const pos = open.file.pos;
+  if (open.reader.original && !open.book && turned) {
+    const goal = aimed && performance.now() < aimed.until ? aimed.note : null;
+    return void rebuild(pos).then(() => goal && scrollToNote(goal));
+  }
   open.reader.refold();
   open.reader.goTo(pos);
 });
@@ -568,11 +689,19 @@ async function goNote(n) {
   }
   await toOriginal();
   await jump(n.page);
-  // 쪽 안에서 주석이 있는 높이로 옮긴다.
-  const paper = open?.reader?.section(n.page).querySelector('.mark')?.closest('.paper');
-  if (!paper) return;
-  const [, y] = paper.viewport.convertToViewportPoint(n.rects[0][0], n.rects[0][3]);
-  window.scrollBy(0, paper.getBoundingClientRect().top + y / paper.viewport.height * paper.clientHeight - top() - window.innerHeight * 0.25);
+  aimed = { note: n, until: performance.now() + 3000 };
+  scrollToNote(n);
+}
+
+// 쪽 안에서 주석이 있는 높이로 옮긴다. 단 맞춤에서는 주석이 보이는 영역의 종이를 고른다.
+let aimed = null; // 방금 옮겨 간 주석. 곧이어 화면이 돌아가면 다시 맞춘다.
+function scrollToNote(n) {
+  for (const paper of open?.reader?.section(n.page)?.querySelectorAll('.paper') ?? []) {
+    const at = paper.querySelector('.mark') && notes.showing(paper, n);
+    if (!at) continue;
+    window.scrollBy(0, paper.getBoundingClientRect().top + at.top * paper.clientHeight - landing() - window.innerHeight * 0.25);
+    return paging.reveal(paper.getBoundingClientRect().top + at.top * paper.clientHeight);
+  }
 }
 
 function openList(title, rows, empty) {
@@ -753,7 +882,7 @@ async function lockLandscape(on) {
     return true;
   }
   try {
-    await window.screen.orientation.lock('landscape');
+    await window.screen.orientation.lock('landscape-primary');
     return true;
   } catch {
     return false;
@@ -761,7 +890,10 @@ async function lockLandscape(on) {
 }
 function paintFit() {
   setSwitch($('trim'), app.trim);
-  setSwitch($('landscape'), app.landscape);
+  // 가로 화면과 단 맞춤은 늘 여백을 자르고 폭에 맞춘다. 그동안에는 고를 것이 없다.
+  const column = !!open?.file.view?.column && root.classList.contains('pdf-view');
+  $('trim').closest('.row').hidden = column || sideNow();
+  $('fit-mode').closest('.row').hidden = column;
   for (const b of $('flip-original').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.flip));
   for (const b of $('fit-mode').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.fit));
 }
@@ -770,13 +902,6 @@ $('trim').addEventListener('click', () => {
   setApp({ trim: !isOn($('trim')) });
   paintFit();
   if (pos) rebuild(pos);
-});
-$('landscape').addEventListener('click', async () => {
-  const on = !isOn($('landscape'));
-  const done = await lockLandscape(on);
-  setApp({ landscape: on && done });
-  paintFit();
-  if (!done) toast('여기서는 가로 고정을 할 수 없습니다.');
 });
 $('flip-original').addEventListener('click', (e) => {
   const value = e.target.dataset.value;
@@ -900,6 +1025,7 @@ paging.init({
   top,
   jumped: chrome.jumped,
   turned: () => { chrome.setBars(false); showPageNumber(); },
+  turning: () => { under = false; },
   light: {
     // 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
     enabled: () => app.swipeLight && (!!android || !$('content').matches('.pages')),
@@ -908,6 +1034,8 @@ paging.init({
   },
 });
 chrome.init({
+  column: toggleColumn,
+  landscape: toggleLandscape,
   toc: () => toc.show().catch(console.error),
   search: () => search.show(),
   view: viewsheet.show,
@@ -995,7 +1123,7 @@ function turnKey(direction) {
   window.scrollBy(0, direction * window.innerHeight * 0.85);
 }
 viewsheet.init({ open: () => open, reading, relayout, rebuild, turnKey });
-search.init({ open: () => open, pdfjs, top, jump, position: showPageNumber, remember });
+search.init({ open: () => open, pdfjs, top, jump, reveal: paging.reveal, position: showPageNumber, remember });
 toc.init({
   pdfjs,
   open: () => open,

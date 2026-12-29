@@ -314,6 +314,37 @@ function sideNotes(chunks, page, ctx) {
 
 // ---------- 쪽 전체 ----------
 
+// '단 맞춤'이 쓴다: 표와 그림을 뺀 글줄과, 그 글줄로 본 단 사이의 자리.
+export function columnLayout(page) {
+  const tables = findTables(page);
+  const boxes = [...tables, ...findFigures(page, tables)];
+  const items = page.items.filter((it) => !boxes.some((b) => inside(b, itemCenter(it), 2)));
+  const chunks = makeLines(items, 0.9, page.spaces);
+  return { chunks, boxes: [...boxes, ...clusters(page)], gutter: findGutter(chunks, page.width) };
+}
+
+// 그림으로 알아보지 못한 도형과 이미지도 잘리지 않게, 가까이 붙은 것끼리 묶는다.
+// 쪽 바탕과 단 사이의 긴 세로줄은 뺀다.
+function clusters(page) {
+  // 가로줄끼리는 옆으로 좁게 잇는다. 단 사이(14pt 안팎)를 건너 두 단의 괘선이 하나가 되지 않게 한다.
+  const flat = (e) => e.y1 - e.y0 < 2;
+  const near = (a, b) => {
+    const reach = flat(a) && flat(b) ? 10 : 16;
+    return a.x0 - b.x1 < reach && b.x0 - a.x1 < reach && a.y0 - b.y1 < 16 && b.y0 - a.y1 < 16;
+  };
+  const made = [];
+  for (const b of [...page.images, ...page.paths]) {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    if (w * h > page.width * page.height * 0.8 || (w < 3 && h > page.height * 0.3)) continue;
+    let box = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+    for (let i = made.length - 1; i >= 0; i--) {
+      if (near(made[i], box)) box = union(box, made.splice(i, 1)[0]);
+    }
+    made.push(box);
+  }
+  return made;
+}
+
 export function fallbackReason(page) {
   const text = page.items.map((i) => i.str).join('');
   const chars = text.replace(/\s/g, '').length;

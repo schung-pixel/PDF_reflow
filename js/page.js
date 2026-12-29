@@ -22,8 +22,26 @@ async function paint(page, canvas, targetWidth) {
   tone(canvas);
   next.width = next.height = 0;
 }
+// 한 영역만 가로 wide 픽셀로 그린다. 너무 긴 영역은 메모리를 생각해 줄인다.
+const MOST = 7e6; // 영역 하나의 픽셀 수 상한
+async function paintPart(page, canvas, part, wide) {
+  const base = page.getViewport({ scale: 1 });
+  const width = part.w * base.width, height = part.h * base.height;
+  const scale = Math.min(wide / width, Math.sqrt(MOST / (width * height)));
+  const viewport = page.getViewport({ scale, offsetX: -part.x * base.width * scale, offsetY: -part.y * base.height * scale });
+  const next = document.createElement('canvas');
+  next.width = Math.ceil(width * scale);
+  next.height = Math.ceil(height * scale);
+  await page.render({ canvas: next, viewport, intent: 'print' }).promise;
+  canvas.width = next.width;
+  canvas.height = next.height;
+  canvas.getContext('2d').drawImage(next, 0, 0);
+  tone(canvas);
+  next.width = next.height = 0;
+}
 
-const screenWidth = () => Math.min(1440, window.innerWidth * window.devicePixelRatio);
+// 가로로 든 화면은 더 넓어 그만큼 더 또렷하게 그린다.
+const screenWidth = () => Math.min(window.innerWidth > window.innerHeight ? 1920 : 1440, window.innerWidth * window.devicePixelRatio);
 // 쪽 폭이 바뀌면 글자층도 같은 비율로 맞춘다.
 const resize = new ResizeObserver((entries) => {
   for (const { target, contentRect } of entries) {
@@ -74,6 +92,13 @@ function unseenText(pdf, page) {
   return pages.get(page.pageNumber);
 }
 
+// 글 조각의 가운데가 영역 안에 있는지
+function within({ x, y, w, h }, viewport, it) {
+  const t = pdfjs.Util.transform(viewport.transform, it.transform);
+  const cx = (t[4] + it.width / 2) / viewport.width, cy = (t[5] - Math.hypot(t[2], t[3]) / 2) / viewport.height;
+  return cx >= x && cx <= x + w && cy >= y && cy <= y + h;
+}
+
 async function fillText(pdf, num, paper, visibleOnly) {
   const text = paper.querySelector('.textLayer');
   const run = (paper.textRun = (paper.textRun ?? 0) + 1);
@@ -91,6 +116,9 @@ async function fillText(pdf, num, paper, visibleOnly) {
       }
     }
     source ??= await page.getTextContent();
+    if (paper.region) {
+      source = { ...source, items: source.items.map((it) => (it.transform && !within(paper.region, paper.viewport, it) ? { ...it, str: '' } : it)) };
+    }
     const wait = () => (visibleOnly ? null : gate); // visibleOnly는 리플로우가 자리를 재려고 부르는 것이라 미루지 않는다.
     await wait();
     if (stale()) return;
@@ -161,21 +189,8 @@ function content(canvas) {
   return w > 0.94 || w < 0.3 ? null : { x, y, w, h };
 }
 
-export async function createPaper(pdf, num, trim = false) {
-  const page = await pdf.getPage(num);
-  const paper = document.createElement('div');
-  paper.className = 'paper';
-  paper.dataset.page = num;
-  paper.viewport = page.getViewport({ scale: 1 });
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `원본 ${num}쪽`);
-  await paint(page, canvas, screenWidth());
-  if (trim) {
-    paper.crop = content(canvas);
-    // 잘라낸 만큼 크게 보이므로 그만큼 또렷하게 다시 그린다.
-    if (paper.crop && paper.crop.w < 0.85) await paint(page, canvas, Math.min(2600, screenWidth() / paper.crop.w));
-  }
+// canvas만 있는 빈 쪽에 글자층과 주석 층을 얹는다.
+function finish(pdf, num, paper, canvas, sharpen) {
   const text = document.createElement('div');
   text.className = 'textLayer';
   const marks = document.createElement('div');
@@ -184,13 +199,58 @@ export async function createPaper(pdf, num, trim = false) {
   resize.observe(paper);
   paper.pdf = pdf;
   paper.textReady = fillText(pdf, num, paper);
-  paper.sharpen = async (scale) => {
-    const width = Math.min(2600, paper.clientWidth * window.devicePixelRatio * scale);
-    if (width > canvas.width * 1.15) await paint(await pdf.getPage(num), canvas, width);
-  };
+  paper.sharpen = sharpen;
   hooks.draw(paper);
   sharpenVisible();
   return paper;
+}
+function blank(page, num) {
+  const paper = document.createElement('div');
+  paper.className = 'paper';
+  paper.dataset.page = num;
+  paper.viewport = page.getViewport({ scale: 1 });
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', `원본 ${num}쪽`);
+  return [paper, canvas];
+}
+
+export async function createPaper(pdf, num, trim = false) {
+  const page = await pdf.getPage(num);
+  const [paper, canvas] = blank(page, num);
+  await paint(page, canvas, screenWidth());
+  if (trim) {
+    paper.crop = content(canvas);
+    // 잘라낸 만큼 크게 보이므로 그만큼 또렷하게 다시 그린다.
+    if (paper.crop && paper.crop.w < 0.85) await paint(page, canvas, Math.min(2600, screenWidth() / paper.crop.w));
+  }
+  return finish(pdf, num, paper, canvas, async (scale) => {
+    const width = Math.min(2600, paper.clientWidth * window.devicePixelRatio * scale);
+    if (width > canvas.width * 1.15) await paint(await pdf.getPage(num), canvas, width);
+  });
+}
+
+// 한 쪽을 영역마다 나눠 만든다(단 맞춤). canvas는 영역만 담는다.
+// 쪽의 좌표는 그대로라 주석과 검색은 통째로 볼 때와 같이 동작한다.
+export async function createParts(pdf, num, parts) {
+  const page = await pdf.getPage(num);
+  const made = [];
+  for (const part of parts) {
+    const [paper, canvas] = blank(page, num);
+    paper.classList.add('part');
+    paper.crop = paper.region = part; // part는 DOM의 내장 속성이라 쓰지 않는다.
+    // 같은 단에서 더 위나 아래에 다른 영역이 없으면 쪽의 위아래 여백도 이 영역의 몫이다.
+    const beside = parts.filter((o) => o !== part && (o.side === 'full' || part.side === 'full' || o.side === part.side));
+    paper.edge = { top: !beside.some((o) => o.y < part.y), bottom: !beside.some((o) => o.y > part.y) };
+    await paintPart(page, canvas, part, screenWidth());
+    Object.assign(canvas.style, { left: `${part.x * 100}%`, top: `${part.y * 100}%`, width: `${part.w * 100}%`, height: `${part.h * 100}%` });
+    paper.style.aspectRatio = `${paper.viewport.width} / ${paper.viewport.height}`;
+    made.push(finish(pdf, num, paper, canvas, async (scale) => {
+      const wide = Math.min(2600, paper.clientWidth * part.w * window.devicePixelRatio * scale);
+      if (wide > canvas.width * 1.15) await paintPart(await pdf.getPage(num), canvas, part, wide);
+    }));
+  }
+  return made;
 }
 
 // 두 손가락으로 확대하면 보이는 쪽만 더 또렷하게 다시 그린다. 확대한 채 움직여도 같다.

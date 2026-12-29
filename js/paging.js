@@ -5,16 +5,23 @@ import { openViewer } from './render.js';
 
 const BOTTOM = 24; // 화면 아래에 비워 두는 높이
 const EDGE = 24; // 화면 좌우 끝은 휴대폰의 뒤로 가기 몸짓에 맡긴다.
-let on = false, top = () => 0, jumped = () => {}, turned = () => {}, light = null; // { enabled(), range(), set(value, done) }
+let on = false, top = () => 0, jumped = () => {}, turned = () => {}, turning = () => {}, light = null; // { enabled(), range(), set(value, done) }
 let timer = 0;
 
-const bottom = () => window.innerHeight - BOTTOM;
+// PDF 원본은 아래를 비우지 않고 화면을 다 쓴다.
+const bottom = () => window.innerHeight - ($('content').matches('.pages') ? 0 : BOTTOM);
 const height = () => bottom() - top();
 const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.05;
 export const paged = () => on;
 
-// 장과 원본의 쪽은 새 화면에서 시작한다. 리플로우는 이어 붙인다.
-const breaks = () => ($('content').matches('.pages, .book') ? [...$('content').children].map((s) => s.getBoundingClientRect().top) : []);
+// 장과 원본의 쪽, 단 맞춤의 오른쪽 단은 새 화면에서 시작한다. 리플로우는 이어 붙인다.
+// 첫 장의 시작은 문서의 처음이라 나눌 자리가 아니다.
+// 왼쪽 단이 화면 반도 안 되면 오른쪽 단을 이어 보여 빈 화면이 생기지 않게 한다.
+const breaks = () => ($('content').matches('.pages, .book')
+  ? [...[...$('content').children].slice(1),
+    ...[...$('content').querySelectorAll('.original[data-side=right]')].filter((b) => b.previousElementSibling?.offsetHeight > height() * 0.5),
+  ].map((s) => s.getBoundingClientRect().top)
+  : []);
 
 // y 선에 걸친 것들: 글줄, 그림, 표의 줄
 function crossing(y) {
@@ -28,8 +35,13 @@ function crossing(y) {
     const walk = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const box = n.parentElement.getBoundingClientRect();
-      // 글층의 글자는 부모 칸을 벗어나 놓이므로 모두 본다.
-      if (!n.parentElement.closest('.textLayer') && (box.bottom < y - 1 || box.top > y + 1)) continue;
+      // 원본의 글층은 글자 조각의 상자를 본다. 안드로이드 글꼴은 글자 영역이 줄 간격보다 커서,
+      // 글자 영역으로 보면 줄마다 겹쳐 화면 끝이 첫 줄까지 올라간다.
+      if (n.parentElement.closest('.textLayer')) {
+        add(box);
+        continue;
+      }
+      if (box.bottom < y - 1 || box.top > y + 1) continue;
       range.selectNodeContents(n);
       for (const r of range.getClientRects()) add(r);
     }
@@ -116,11 +128,15 @@ export function turn(direction) {
     const end = pageEnd();
     const last = $('content').lastElementChild?.getBoundingClientRect().bottom ?? 0;
     if (last <= end + 8) return true; // 마지막 화면
-    move(end - top() < 8 ? height() : end - top());
+    const whole = end - top() < 8;
+    turning(); // 여기부터 새 화면이 시작하는 높이가 달라질 수 있다.
+    move(whole ? height() : end - top());
   } else {
     if (window.scrollY <= 0) return true;
-    let to = top() - height();
-    for (const y of breaks()) if (y < top() - 8 && y > to) to = y;
+    const from = top(); // 지금 화면의 첫 줄이 앞 화면의 끝이 된다.
+    turning();
+    let to = from - height();
+    for (const y of breaks()) if (y < from - 8 && y > to) to = y;
     move(to - top());
     const cut = crossing(top()).map((r) => r.bottom);
     if (cut.length && window.scrollY > 0) move(Math.max(...cut) - top());
@@ -128,6 +144,13 @@ export function turn(direction) {
   mask();
   turned();
   return true;
+}
+
+// 찾아간 자리(y)가 다음 화면에 가려지면 그 화면이 시작하는 곳부터 보인다.
+export function reveal(y) {
+  if (!on) return;
+  const start = Math.max(0, ...breaks().filter((b) => b > top() + 8 && b <= y));
+  if (start) move(start - top());
 }
 
 export function set(next) {
@@ -194,7 +217,7 @@ function slideLight() {
 }
 
 export function init(actions) {
-  ({ top, jumped, turned, light } = actions);
+  ({ top, jumped, turned, turning, light } = actions);
   slideLight();
   window.addEventListener('scroll', () => { if (on) refresh(120); }, { passive: true });
   window.addEventListener('resize', () => { if (on) refresh(); });

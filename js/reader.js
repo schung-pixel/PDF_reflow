@@ -1,14 +1,16 @@
 // 읽기 화면. 보고 있는 쪽 주변만 처리하고, 멀어진 쪽은 높이만 남기고 비운다.
-import { renderBlocks, renderOriginal, foldTables } from './render.js';
+import { renderBlocks, renderOriginal, renderParts, foldTables } from './render.js';
+import { regions } from './columns.js';
 import { balance } from './justify.js';
 import { holdText, dropPapers } from './page.js';
 
 const KEEP = 12; // 화면에 채워 두는 쪽 수
 const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
+const KEEP_COLUMNS = 5; // 단 맞춤은 두 배쯤 크게 그린다
 const AROUND = '1500px 0px';
 
 // book이 있으면 EPUB이고, 한 '쪽'은 한 장이다.
-export async function createReader({ root, doc, book, original, view = {}, top, stale, drawn }) {
+export async function createReader({ root, doc, book, original, view = {}, top, landing = top, stale, drawn }) {
   const count = book ? book.count : doc.pdf.numPages;
   const first = book ? null : (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
   if (stale()) return null; // 그사이 다른 화면을 열었으면 건드리지 않는다.
@@ -17,7 +19,8 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
   const sections = [];
   let dead = false, held = false, chain = Promise.resolve(), pumping = false, current = 1;
 
-  const height = original ? root.clientWidth * (first.height / first.width) : window.innerHeight * 1.2;
+  // view.column은 단 맞춤일 때의 단 사이 자리(쪽 폭에 대한 비율)다. 두 단을 이어 놓으면 세 배쯤 길다.
+  const height = original ? root.clientWidth * (first.height / first.width) * (view.column ? 3 : 1) : window.innerHeight * 1.2;
   root.replaceChildren();
   for (let n = 1; n <= count; n++) {
     const section = document.createElement('section');
@@ -30,12 +33,17 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
   // 한 번에 한 쪽씩만 처리한다.
   const run = (job) => (chain = chain.then(job).catch((e) => console.error(e)));
 
+  async function originalNodes(n, urls) {
+    const parts = view.column ? await regions(doc.pdf, n, view.column).catch((e) => console.error(e)) : null;
+    return parts ? renderParts(doc.pdf, n, parts) : [await renderOriginal(doc.pdf, n, urls, null, view.trim || !!view.column)];
+  }
+
   async function load(n) {
     if (dead || filled.has(n)) return;
     const section = sections[n - 1], urls = [];
     let nodes;
     try {
-      nodes = book ? await book.render(n, urls) : original ? [await renderOriginal(doc.pdf, n, urls, null, view.trim)] : await renderBlocks(doc, n, urls, view);
+      nodes = book ? await book.render(n, urls) : original ? await originalNodes(n, urls) : await renderBlocks(doc, n, urls, view);
     } catch (e) {
       if (dead) return;
       console.error(e);
@@ -65,7 +73,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     const far = [...filled.keys()].filter((n) => !wanted.has(n) && n !== current)
       .sort((a, b) => Math.abs(b - current) - Math.abs(a - current));
     for (const n of far) {
-      if (filled.size <= (original ? KEEP_ORIGINAL : KEEP)) break;
+      if (filled.size <= (view.column ? KEEP_COLUMNS : original ? KEEP_ORIGINAL : KEEP)) break;
       const section = sections[n - 1];
       section.style.minHeight = `${section.offsetHeight}px`;
       section.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 0; });
@@ -111,10 +119,25 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     const f = Math.min(1, Math.max(0, (edge - r.top) / (r.height || 1)));
     // at은 쪽 안의 높이 비율이다. 원본은 여백을 잘랐으면 보이는 부분에서 되돌려 센다.
     const at = original ? Number(node.dataset.top || 0) + f * Number(node.dataset.span || 1) : Number(node.dataset.at || 0);
-    return { page: lo + 1, i, f, at, original };
+    // x는 가로 위치다. 단 맞춤에서 같은 높이의 왼쪽 단과 오른쪽 단을 가린다.
+    return { page: lo + 1, i, f, at, original, ...(node.dataset.x && { x: Number(node.dataset.x) }) };
+  }
+
+  // 단 맞춤: 그 높이가 있는 영역. 두 단에 다 있으면 같은 쪽 단.
+  function part(nodes, pos) {
+    const at = pos.at || pos.f;
+    if (!at) return nodes[0]; // 쪽의 처음으로 가는 것은 읽는 순서의 첫 영역이다.
+    const top = (e) => Number(e.dataset.top || 0);
+    const has = (e) => at >= top(e) - 0.01 && at <= top(e) + Number(e.dataset.span || 1) + 0.01;
+    const gap = (e) => Math.abs(Number(e.dataset.x || 0.5) - (pos.x ?? 0));
+    const saved = pos.original ? nodes[pos.i] : null;
+    if (saved && has(saved) && (pos.x == null || gap(saved) < 0.1)) return saved;
+    return nodes.filter(has).sort((a, b) => gap(a) - gap(b))[0]
+      ?? nodes.reduce((best, e) => (Math.abs(top(e) - at) < Math.abs(top(best) - at) ? e : best));
   }
 
   async function goTo(pos) {
+    landing(); // 옮겨 갈 화면이 어디에서 시작할지 먼저 정한다.
     if (!pos) return window.scrollTo(0, 0);
     current = Math.min(count, pos.page);
     await run(() => load(current));
@@ -123,13 +146,18 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     const nodes = [...section.children].filter((c) => !c.classList.contains('hit'));
     let node = nodes[0] ?? section, f = pos.f;
     if (original) { // 원본으로: 쪽 안 높이 비율로. 예전에 저장한 원본 위치는 f만 있다.
+      if (nodes.length > 1) node = part(nodes, pos);
       f = pos.original && !pos.at ? pos.f : Math.min(1, Math.max(0, (pos.at - Number(node.dataset.top || 0)) / Number(node.dataset.span || 1)));
     } else if (pos.original === original) node = nodes[pos.i] ?? node;
     else { // 원본 → 리플로우: 그 높이에 있던 덩어리로
       const at = pos.at || pos.f;
-      for (const e of nodes) if (Number(e.dataset.at || 0) <= at + 0.02) node = e;
+      // 단 맞춤 원본에서 왔으면 같은 쪽 단의 덩어리를 고른다.
+      const same = pos.x > 0.55 ? (e) => e.dataset.x > 0.55 : pos.x < 0.45 ? (e) => !(e.dataset.x > 0.55) : () => true;
+      for (const e of nodes) if (same(e) && Number(e.dataset.at || 0) <= at + 0.02) node = e;
       f = 0;
     }
+    // 문서의 처음은 위 막대 아래에서 시작한다. 막대가 본문에 겹치는 화면에서도 첫 줄이 가리지 않게 한다.
+    if (current === 1 && f < 0.001 && node === section.firstElementChild) return window.scrollTo(0, 0);
     const r = node.getBoundingClientRect();
     window.scrollBy(0, r.top + r.height * f - top());
   }

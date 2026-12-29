@@ -1,6 +1,6 @@
 // 블록 목록을 화면 요소로 바꾼다. PDF에서 온 글은 textContent로만 넣는다.
 import { placeCells, pinsSecondColumn } from './reflow/pin.js';
-import { createPaper } from './page.js';
+import { createPaper, createParts } from './page.js';
 import { tone } from './tone.js';
 import { fallbackReason } from './reflow/layout.js';
 import { REF, isCaption } from './figures.js';
@@ -212,11 +212,10 @@ function readButton(pdf, num) {
 }
 
 // trim이면 쪽 둘레의 빈 곳을 화면 밖으로 내보낸다. data-top, data-span은 보이는 높이가 쪽의 어디부터 얼마인지다.
-export async function renderOriginal(pdf, num, urls, reason, trim = false) {
+// 쪽에서 잘라 낸 부분만 화면 폭에 맞춘다.
+function framed(paper) {
   const box = el('div', 'original');
   box.dataset.at = 0;
-  if (reason) box.append(el('div', 'note', `${reason}이라 원본을 표시합니다.`));
-  const paper = await createPaper(pdf, num, trim);
   const { width, height } = paper.viewport;
   const c = paper.crop;
   if (c) {
@@ -230,6 +229,22 @@ export async function renderOriginal(pdf, num, urls, reason, trim = false) {
   box.style.setProperty('--ratio', c ? (c.w * width) / (c.h * height) : width / height);
   box.append(paper);
   return box;
+}
+
+export async function renderOriginal(pdf, num, urls, reason, trim = false) {
+  const box = framed(await createPaper(pdf, num, trim));
+  if (reason) box.prepend(el('div', 'note', `${reason}이라 원본을 표시합니다.`));
+  return box;
+}
+
+// 단 맞춤: 영역마다 상자 하나. 읽는 순서대로 놓는다.
+export async function renderParts(pdf, num, parts) {
+  return (await createParts(pdf, num, parts)).map((paper) => {
+    const box = framed(paper);
+    box.dataset.side = paper.region.side;
+    box.dataset.x = paper.region.x + paper.region.w / 2;
+    return box;
+  });
 }
 
 // 그려 둔 쪽에서 블록 자리만 잘라낸다.
@@ -329,6 +344,7 @@ export async function renderBlocks(doc, num, urls, view = {}) {
       if (b.reason === '글자를 읽지 않은 쪽') node.querySelector('.note').append(readButton(doc.pdf, num));
     }
     node.dataset.at = (b.y ?? 0) / page.height;
+    node.dataset.x = ((b.x0 ?? 0) + page.width * 0.1) / page.width; // 단 맞춤 원본으로 갈 때 어느 단인지
     nodes.push(node);
   }
   if (rendered) rendered.canvas.width = rendered.canvas.height = 0;

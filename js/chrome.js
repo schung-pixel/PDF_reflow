@@ -2,7 +2,8 @@
 import { $, el, dock, onPage } from './ui.js';
 
 let act = {}; // app.js가 주는 동작
-const state = { mode: 'pdf', face: 'base', bookmarked: false, ready: false, info: null };
+// column, landscape는 켜짐 여부이고, 쓸 수 없으면 null. side는 막대를 옆에 세우는 가로 화면.
+const state = { mode: 'pdf', face: 'base', bookmarked: false, ready: false, info: null, side: false, column: null, landscape: null };
 let drawn = '';
 
 const root = document.documentElement;
@@ -32,7 +33,8 @@ function faces() {
     ? item(bookmarked ? 'bookmark-on' : 'bookmark', bookmarked ? '책갈피 해제' : '책갈피 추가', 'bookmark', { pressed: bookmarked })
     : item(mode === 'pdf' ? 'reflow' : 'page', mode === 'pdf' ? '리플로우로 전환' : '원본으로 전환', 'toggle');
   return {
-    items: [item('toc', '목차', 'toc'), item('search', '검색', 'search'),
+    items: [...(state.side ? viewTools().map((t) => item(t.icon, t.label, t.key, { pressed: t.on })) : []),
+      item('toc', '목차', 'toc'), item('search', '검색', 'search'),
       mode === 'pdf' ? item('fit', '화면 맞춤', 'fit') : item('aa', '보기 설정', 'view'),
       item('more', '더보기', 'more')],
     round,
@@ -40,14 +42,28 @@ function faces() {
   };
 }
 
+// 단 맞춤과 가로 보기. 세로에서는 위 막대에, 가로에서는 옆 막대의 맨 위에 둔다.
+const viewTools = () => (state.mode === 'pdf' ? [
+  { id: 'tool-column', icon: 'columns', label: '단 맞춤', key: 'column', on: state.column },
+  { id: 'tool-turn', icon: 'landscape', label: '가로 보기', key: 'landscape', on: state.landscape },
+].filter((t) => t.on != null) : []);
+
 // 같은 모양이면 다시 만들지 않는다. 스크롤할 때마다 버튼이 바뀌면 길게 누르기가 끊긴다.
 function draw() {
   if (!state.on) return;
-  const key = JSON.stringify([state.mode, state.face, state.bookmarked, state.ready, state.info]);
+  const key = JSON.stringify([state.mode, state.face, state.bookmarked, state.ready, state.info, state.side, state.column, state.landscape]);
   if (key === drawn) return;
   drawn = key;
   const face = faces();
   dock(face);
+  const shown = state.side ? [] : viewTools();
+  for (const id of ['tool-column', 'tool-turn']) {
+    const t = shown.find((v) => v.id === id);
+    $(id).hidden = !t;
+    if (t) $(id).setAttribute('aria-pressed', String(t.on));
+  }
+  // 고른 글이나 검색 결과의 막대는 글이 있어 가로로 눕힌 채 둔다.
+  root.classList.toggle('side-dock', state.side && state.face === 'base');
   $('seek').hidden = state.face === 'results' || state.face === 'select';
   if (face.ready === false && state.mode !== 'epub') $('dock').querySelector('.round').disabled = true;
 }
@@ -61,6 +77,7 @@ export function reading(on) {
     draw();
   } else {
     state.face = 'base';
+    root.classList.remove('side-dock');
     hideReturn();
   }
   setBars(true);
@@ -142,6 +159,9 @@ export function init(actions) {
     if (e.clientX < window.innerWidth * 0.2 || e.clientX > window.innerWidth * 0.8) return;
     setBars(!barsShown());
   });
+
+  $('tool-column').addEventListener('click', () => act.column());
+  $('tool-turn').addEventListener('click', () => act.landscape());
 
   const range = $('seek-range');
   range.addEventListener('input', () => {

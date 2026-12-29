@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private OutputStream writing;
     private File exportFile;
+    private boolean reading;
     private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
 
     @Override
@@ -177,6 +178,22 @@ public class MainActivity extends Activity {
         WindowInsetsController c = getWindow().getInsetsController();
         int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
+    }
+
+    // 읽는 동안에는 내비게이션 바만 숨긴다. 시계가 있는 상태 표시줄은 둔다. 가장자리를 밀면 잠깐 나온다.
+    private void bars() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (reading) c.hide(WindowInsets.Type.navigationBars());
+        else c.show(WindowInsets.Type.navigationBars());
+    }
+
+    // 다른 앱의 창(파일 고르기 따위)에 다녀오면 다시 숨긴다.
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && reading) bars();
     }
 
     // 볼륨키로 밝기 조절: 웹앱이 켜 둔 동안에만 가로챈다. 길게 누르면 반복해서 온다.
@@ -362,8 +379,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void reading(boolean on) {
+            runOnUiThread(() -> { reading = on; bars(); });
+        }
+
+        @JavascriptInterface
         public void landscape(boolean on) {
-            runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+            runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
         }
 
         @JavascriptInterface

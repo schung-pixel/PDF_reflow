@@ -142,7 +142,7 @@ function closest(section, found, { nth, before, after }) {
 }
 
 // 화면의 그 쪽에 찾은 말을 표시하고 그곳이 보이게 한다.
-export async function show(section, query, result, top) {
+export async function show(section, query, result, top, reveal) {
   clear();
   await Promise.all([...section.querySelectorAll('.paper')].map((p) => p.textReady));
   const found = ranges(section, query);
@@ -150,6 +150,7 @@ export async function show(section, query, result, top) {
   const target = closest(section, found, result);
   const box = target.getBoundingClientRect();
   window.scrollBy(0, box.top - top - window.innerHeight * 0.25);
+  reveal?.(target.getBoundingClientRect().top);
   // 리플로우와 EPUB은 글자에 바로 칠한다. 지금 보는 결과는 글자색과 바탕색을 뒤집는다.
   if (!section.querySelector('.textLayer') && globalThis.CSS?.highlights) {
     CSS.highlights.set('find', new Highlight(...found.filter((r) => r !== target)));

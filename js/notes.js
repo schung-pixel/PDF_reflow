@@ -58,6 +58,26 @@ function place(paper, [x1, y1, x2, y2]) {
   return { left: Math.min(a, c) / vp.width, top: Math.min(b, d) / vp.height, width: Math.abs(c - a) / vp.width, height: Math.abs(d - b) / vp.height };
 }
 
+// 여백을 자른 쪽이나 단 맞춤에서는 바깥 여백에 놓인 메모가 화면 밖이 된다. 보이는 곳의 가장자리로 옮겨 보인다.
+export function shown(paper, note, rect) {
+  const p = place(paper, rect), c = paper.crop;
+  if (!c || note.kind !== 'memo') return p;
+  const x = p.left + p.width / 2, y = p.top + p.height / 2;
+  const side = paper.region?.side, edge = paper.edge ?? { top: true, bottom: true };
+  if ((side === 'left' && x > 0.5) || (side === 'right' && x < 0.5)) return p; // 다른 단의 것이다.
+  if ((y < c.y && !edge.top) || (y > c.y + c.h && !edge.bottom)) return p; // 다른 영역의 것이다.
+  const within = (v, from, to) => Math.min(Math.max(v, from), to);
+  return { ...p, left: within(p.left, c.x, c.x + c.w - p.width), top: within(p.top, c.y, c.y + c.h - p.height) };
+}
+// 그 주석이 이 종이의 보이는 곳에 있는가
+export function showing(paper, note) {
+  if (!note.rects?.[0]) return null;
+  const p = shown(paper, note, note.rects[0]), c = paper.region;
+  if (!c) return p;
+  const x = p.left + p.width / 2, y = p.top + p.height / 2;
+  return x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h ? p : null;
+}
+
 // 화면 사각형 → PDF 좌표 사각형
 function toPdf(paper, box) {
   const vp = paper.viewport, r = paper.getBoundingClientRect();
@@ -71,7 +91,7 @@ function draw(paper) {
   const nodes = [];
   for (const note of list().filter((n) => n.page === Number(paper.dataset.page))) {
     for (const rect of note.rects) {
-      const p = place(paper, rect);
+      const p = shown(paper, note, rect);
       const mark = document.createElement('div');
       mark.className = `mark ${note.kind}${note.comment && note.kind !== 'memo' ? ' noted' : ''}`;
       if (note.color) mark.dataset.color = note.color;
@@ -135,8 +155,16 @@ function readSelection() {
     byPage.get(paper).push({ left: rect.left, right: rect.right, top, bottom, height });
   }
   const text = unmark(sel.toString()).replace(/\s+/g, ' ').trim();
-  if (byPage.size) pending = { text, pages: [...byPage].map(([paper, rects]) => ({ page: Number(paper.dataset.page), rotate: paper.viewport.rotation, rects: mergeLines(rects).map((r) => toPdf(paper, r)) })) };
-  else {
+  if (byPage.size) {
+    // 단 맞춤에서는 한 쪽이 여러 장으로 나뉘어 있다. 단을 넘겨 고른 것도 쪽마다 주석 하나다.
+    const pages = new Map();
+    for (const [paper, rects] of byPage) {
+      const page = Number(paper.dataset.page);
+      if (!pages.has(page)) pages.set(page, { page, rotate: paper.viewport.rotation, rects: [] });
+      pages.get(page).rects.push(...mergeLines(rects).map((r) => toPdf(paper, r)));
+    }
+    pending = { text, pages: [...pages.values()] };
+  } else {
     const found = isReflow() ? reflow.selected(sel.getRangeAt(0)) : [];
     if (!found.length) return hideBar();
     pending = { text, reflow: found };
@@ -284,7 +312,7 @@ function tap(e) {
   }
   const slack = 4 / r.width;
   const hit = list().filter((n) => n.page === page).reverse().find((n) => n.rects.some((rect) => {
-    const p = place(paper, rect);
+    const p = shown(paper, n, rect);
     return x >= p.left - slack && x <= p.left + p.width + slack && y >= p.top - slack && y <= p.top + p.height + slack;
   }));
   if (hit) { e.preventDefault(); edit(hit); }

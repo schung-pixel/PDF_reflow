@@ -89,7 +89,7 @@ async function go(n) {
   await ctx.jump(result.page);
   if (ctx.open() !== current || index !== n) return;
   chrome.jumped();
-  await find.show(current.reader.section(result.page), query, result, ctx.top());
+  await find.show(current.reader.section(result.page), query, result, ctx.top(), ctx.reveal);
   ctx.position();
 }
 export const step = (d) => go((index + d + results.length) % results.length);
