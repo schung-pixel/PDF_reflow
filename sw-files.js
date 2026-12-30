@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '3b320cd2c410';
+export const VERSION = 'b2ff4975c355';
 export const FILES = [
 "./",
 "index.html",
@@ -408,9 +408,9 @@ export const HASHES = {
 "index.html": "6dacea0992a53469",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
 "css/app.css": "36ba7de30aeb65fc",
-"js/app.js": "eb3205d9c1399f2a",
+"js/app.js": "9b33fb08aeb23ea9",
 "js/awake.js": "54993cd5f5ab8be5",
-"js/backup.js": "dc187ea175a3e478",
+"js/backup.js": "c4116a16a8b0641c",
 "js/booknotes.js": "1ca343e6818dcaa5",
 "js/boot.js": "4118f6692575b6ef",
 "js/chrome.js": "1895867f9c8514c3",
@@ -428,7 +428,7 @@ export const HASHES = {
 "js/library.js": "2c4dd1d3261dcccd",
 "js/locate.js": "302944e3bfb9b361",
 "js/marks.js": "8d4182b3aa8755ee",
-"js/native.js": "206c0b60e52276fc",
+"js/native.js": "54450ebbfdc277f7",
 "js/notes.js": "0f636f1005923bcb",
 "js/ocr/index.js": "684dbf52f7534d95",
 "js/ocr/merge.js": "dc5b50d389b0c318",
@@ -442,8 +442,8 @@ export const HASHES = {
 "js/reader.js": "6f249c5751e39d38",
 "js/reflow/document.js": "a6b9f040e56030fe",
 "js/reflow/extract.js": "5c390af8f5e67101",
-"js/reflow/graphics.js": "4a70be6da280d873",
-"js/reflow/layout.js": "cde807886ebda3f0",
+"js/reflow/graphics.js": "f9912b4393b50702",
+"js/reflow/layout.js": "931c282b622ef1f4",
 "js/reflow/pin.js": "f92052ae3e9fa573",
 "js/reflow/spacing.js": "ddccffd62ca4e806",
 "js/refs.js": "20f03de2bf5feafa",
@@ -452,7 +452,7 @@ export const HASHES = {
 "js/sentence.js": "b7bdea218ef7e8e4",
 "js/settings.js": "00c3480faae2092f",
 "js/split.js": "a504019bd9ddef14",
-"js/store.js": "99c00c5263527aee",
+"js/store.js": "a1b0c7aa39b5e63b",
 "js/symbols.js": "3c27ba80594f614a",
 "js/toc.js": "4ab16bc67363e832",
 "js/tone.js": "55d999ffbec35813",
