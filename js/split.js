@@ -1,6 +1,6 @@
 // 사전이 나누지 않는 단어에 줄바꿈 자리를 넣는 규칙. 넣은 표시는 눈에 안 보이고, 글을 읽는 곳에서는 뺀다.
-export const SHY = '\u00ad', ZWSP = '\u200b';
-export const unmark = (s) => s.replace(/[\u00ad\u200b]/g, '');
+export const SHY = '\u00ad', ZWSP = '\u200b', JOIN = '\u2060'; // JOIN: 여기서는 줄을 바꾸지 않는다
+export const unmark = (s) => s.replace(/[\u00ad\u200b\u2060]/g, '');
 
 const VOWEL = /[aeiouy]/i;
 // 함께 소리 나서 가르지 않는 글자 쌍
@@ -23,12 +23,11 @@ function syllables(word) {
   return out;
 }
 
-// 한글은 앞뒤로 두 음절 이상 남는 곳에서만 자른다. 그래서 세 음절 이하 단어는 자르지 않는다.
-const hangul = (word) => word.slice(0, 2) + [...word.slice(2, -1)].map((c) => ZWSP + c).join('') + word.slice(-1);
-export const koreanBreaks = (token) => token.replace(/[가-힣]{4,}/g, hangul)
-  .replace(/([가-힣])\(/g, `$1${ZWSP}(`); // 괄호 앞은 단어를 자르는 것이 아니다.
+// 괄호 안의 종목코드(여섯 자리). 앞뒤로 두 자리는 남기고 하이픈 없이 나눈다.
+export const CODE = /(\(A?)(\d{6})(?!\d)/;
+const digits = (_, open, code) => open + code.slice(0, 2) + [...code.slice(2, 5)].join(ZWSP) + code.slice(5);
 
 // 공백 없는 덩어리 하나. 인터넷 주소는 관례대로 구두점 뒤에서 하이픈 없이 나눈다.
 export const breakable = (token) => (/\/|www\./i.test(token)
   ? token.replace(/[/.?&=_-](?=.)/g, `$&${ZWSP}`)
-  : koreanBreaks(token.replace(/[A-Za-z]{7,}/g, syllables)));
+  : token.replace(new RegExp(CODE, 'g'), digits).replace(/[A-Za-z]{7,}/g, syllables));

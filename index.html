@@ -43,6 +43,7 @@
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></symbol>
   <symbol id="i-bookmark-on" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z" fill="currentColor"/></symbol>
   <symbol id="i-highlighter" viewBox="0 0 24 24"><path d="M14.500 4 20 9.500 11.500 18H6v-5.500zM11.500 7l5.500 5.500M4 21h16"/></symbol>
+  <symbol id="i-underline" viewBox="0 0 24 24"><path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/></symbol>
   <symbol id="i-memo" viewBox="0 0 24 24"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5M9 9h6M9 13h3"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8h.010"/></symbol>
@@ -82,6 +83,7 @@
 </form>
 <nav id="dock" aria-label="아래 막대"></nav>
 <p id="toast" role="status"></p>
+<div id="pick" role="toolbar" aria-label="고른 글 표시" hidden><button type="button" class="dot" data-act="highlight" data-value="yellow" aria-label="노랑 형광펜"></button><button type="button" class="dot" data-act="highlight" data-value="green" aria-label="초록 형광펜"></button><button type="button" class="dot" data-act="highlight" data-value="blue" aria-label="파랑 형광펜"></button><button type="button" class="dot" data-act="highlight" data-value="pink" aria-label="분홍 형광펜"></button><span class="rule" data-act="rule"></span><button type="button" data-act="underline" aria-label="밑줄"><svg class="icon" aria-hidden="true"><use href="#i-underline"/></svg></button><button type="button" data-act="memo" aria-label="메모"><svg class="icon" aria-hidden="true"><use href="#i-memo"/></svg></button><button type="button" data-act="copy" aria-label="복사"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
 <p id="busy" role="status"></p>
 <main id="content" hidden></main>
 <div id="above" hidden>
@@ -95,31 +97,34 @@
 <div id="dim" aria-hidden="true"></div>
 <div id="light-bar" aria-hidden="true" hidden><output></output><span class="track"><i></i></span><svg class="icon"><use href="#i-sun"/></svg></div>
 <dialog id="settings" class="sheet-bottom" aria-label="보기 설정">
-  <div data-panel="main">
-    <div class="sheet-head"><h2>보기 설정</h2><button type="button" class="link" data-open="detail">자세히 <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
+  <div id="view-top">
+    <div id="view-tabs" class="seg wide tabs" role="group" aria-label="보기 설정 갈래"><button type="button" data-open="text">글자</button><button type="button" data-open="screen">화면</button><button type="button" data-open="control">조작</button></div>
+  </div>
+  <div data-panel="text">
+    <div class="row"><span>글꼴</span><button type="button" class="link" data-open="font" aria-label="글꼴 고르기"><span id="font-name"></span> <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
+    <div class="row"><span id="weight-name">굵기</span><span class="seg" data-key="weight" role="group" aria-labelledby="weight-name"><button type="button" data-value="light">얇게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="bold">굵게</button></span></div>
+    <div class="row"><span>글자 크기</span><span class="step" data-step="size"><button type="button" aria-label="글자 작게">−</button><output></output><button type="button" aria-label="글자 크게">+</button></span></div>
+    <div class="row"><span>줄 간격</span><span class="step" data-step="line"><button type="button" aria-label="줄 간격 줄이기">−</button><output></output><button type="button" aria-label="줄 간격 늘리기">+</button></span></div>
+    <div class="row"><span>문단 간격</span><span class="step" data-step="para"><button type="button" aria-label="문단 간격 줄이기">−</button><output></output><button type="button" aria-label="문단 간격 늘리기">+</button></span></div>
+  </div>
+  <div data-panel="screen" hidden>
+    <div class="row"><span id="theme-name">테마</span><span class="swatches" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto" data-swatch="auto-light">자동</button><button type="button" data-value="white" data-swatch="white">흰색</button><button type="button" data-value="paper" data-swatch="paper">종이</button><button type="button" data-value="black" data-swatch="black">검은색</button></span></div>
+    <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
+    <div class="row"><span>좌우 여백</span><span class="step" data-step="side"><button type="button" aria-label="좌우 여백 줄이기">−</button><output></output><button type="button" aria-label="좌우 여백 늘리기">+</button></span></div>
+    <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
+    <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
+    <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
+    <div class="row reflow-only"><span id="figures-name">그림 크기</span><span class="seg" data-key="figures" role="group" aria-labelledby="figures-name"><button type="button" data-value="small">작게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="large">크게</button></span></div>
+  </div>
+  <div data-panel="control" hidden>
     <div class="row"><span id="flip-name">넘김 방식</span><span class="seg" data-key="flip" role="group" aria-labelledby="flip-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
     <div class="row tap-row"><span id="tap-name">누르는 자리</span><span class="seg tap-seg" role="group" aria-labelledby="tap-name"><button type="button" data-value="split">이전과 다음</button><button type="button" data-value="next">둘 다 다음</button></span></div>
-    <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
-    <div class="row"><span id="theme-name">테마</span><span class="swatches" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto" data-swatch="auto-light">자동</button><button type="button" data-value="white" data-swatch="white">흰색</button><button type="button" data-value="paper" data-swatch="paper">종이</button><button type="button" data-value="black" data-swatch="black">검은색</button></span></div>
-    <div class="row"><span>글자 크기</span><span class="step" data-step="size"><button type="button" aria-label="글자 작게">가</button><output></output><button type="button" aria-label="글자 크게">가</button></span></div>
     <hr class="hand-rule">
     <div class="row swipe-row"><span id="swipe-name">밀어서 밝기 조절<small>화면 왼쪽을 위아래로</small></span><button type="button" role="switch" class="switch swipe-light" aria-labelledby="swipe-name"></button></div>
     <div class="row volume-row" hidden><span id="volume-name">볼륨키</span><span class="seg volume-seg" role="group" aria-labelledby="volume-name"><button type="button" data-value="light">밝기</button><button type="button" data-value="page">쪽 넘김</button><button type="button" data-value="off">끔</button></span></div>
   </div>
-  <div data-panel="detail" hidden>
-    <div class="sheet-head"><h2>보기 설정 자세히</h2><button type="button" class="link" data-open="main">이전</button></div>
-    <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
-    <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
-    <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
-    <div class="row reflow-only"><span id="figures-name">그림 크기</span><span class="seg" data-key="figures" role="group" aria-labelledby="figures-name"><button type="button" data-value="small">작게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="large">크게</button></span></div>
-    <div class="row"><span>글꼴</span><button type="button" class="link" data-open="font" aria-label="글꼴 고르기"><span id="font-name"></span> <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></div>
-    <div class="row"><span id="weight-name">굵기</span><span class="seg" data-key="weight" role="group" aria-labelledby="weight-name"><button type="button" data-value="light">얇게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="bold">굵게</button></span></div>
-    <div class="row"><span>좌우 여백</span><span class="step" data-step="side"><button type="button" aria-label="좌우 여백 줄이기">−</button><output></output><button type="button" aria-label="좌우 여백 늘리기">+</button></span></div>
-    <div class="row"><span>문단 간격</span><span class="step" data-step="para"><button type="button" aria-label="문단 간격 줄이기">−</button><output></output><button type="button" aria-label="문단 간격 늘리기">+</button></span></div>
-    <div class="row"><span>줄 간격</span><span class="step" data-step="line"><button type="button" aria-label="줄 간격 줄이기">−</button><output></output><button type="button" aria-label="줄 간격 늘리기">+</button></span></div>
-  </div>
   <div data-panel="font" hidden>
-    <div class="sheet-head"><h2>글꼴</h2><button type="button" class="link" data-open="detail">이전</button></div>
+    <div class="sheet-head"><h2>글꼴</h2><button type="button" class="link" data-open="text">이전</button></div>
     <div class="fonts" data-key="font">
     <h3>고딕체</h3>
     <small>한글 영문 혼용</small>
@@ -241,7 +246,7 @@
 <dialog id="toc" class="sheet-bottom" aria-labelledby="toc-title">
   <div class="sheet-head"><h2 id="toc-title">목차</h2><span id="toc-where" class="value"></span></div>
   <div id="toc-body"></div>
-  <div id="toc-tabs" class="seg wide" role="group" aria-label="목차 보기"></div>
+  <div id="toc-tabs" class="seg wide tabs" role="group" aria-label="목차 보기"></div>
 </dialog>
 <dialog id="find" aria-labelledby="find-title">
   <h2 id="find-title">본문 검색</h2>

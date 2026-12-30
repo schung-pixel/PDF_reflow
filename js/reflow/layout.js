@@ -1,5 +1,5 @@
 // 글자의 위치와 크기로 읽는 순서, 제목, 문단, 각주를 판단한다.
-import { findTables, findFigures, buildGrid, buildColumnGrid, inside, itemCenter, union } from './graphics.js';
+import { findTables, findFigures, buildGrid, buildColumnGrid, chartAround, inside, itemCenter, union } from './graphics.js';
 
 const HANGUL = /[가-힣]/;
 const CJK_NO_SPACE = /[\u3040-\u30ff\u4e00-\u9fff]/;
@@ -378,7 +378,7 @@ export function layoutPage(page, ctx) {
   }
 
   for (const t of tables) {
-    const mine = items.filter((it) => inside(t, itemCenter(it), 2));
+    let mine = items.filter((it) => inside(t, itemCenter(it), 2));
     if (!mine.some((i) => i.str.trim())) continue;
     let rows = buildGrid(t, mine, (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
     if (t.hRulesOnly) rows = buildColumnGrid(makeLines(mine, 0.9, page.spaces), (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
@@ -388,8 +388,11 @@ export function layoutPage(page, ctx) {
       const split = lines.filter((l) => lines.some((o) => o !== l && Math.abs(o.y - l.y) < 2)).length;
       if (split < lines.length * 0.4) continue;
     }
+    const chart = rows ? null : chartAround(page, t);
+    if (chart) mine = items.filter((it) => inside(chart, itemCenter(it), 2));
     items = items.filter((it) => !mine.includes(it));
-    const box = { x0: t.x0 - 2, y0: t.y0 - 2, x1: t.x1 + 2, y1: t.y1 + 2 };
+    const area = chart ?? t;
+    const box = { x0: area.x0 - 2, y0: area.y0 - 2, x1: area.x1 + 2, y1: area.y1 + 2 };
     blocksFromGraphics.push(rows ? { type: 'table', rows, ...box } : { type: 'figure', kind: 'table', ...box });
   }
 

@@ -103,7 +103,8 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
 
   // 화면 맨 위에 걸린 것: 쪽, 그 쪽의 몇째 덩어리, 그 안의 높이 비율.
   function anchor() {
-    const edge = top();
+    // 맨 위에서는 위 막대가 첫 줄을 덮고 있어도 문서의 처음을 읽는 자리로 본다.
+    const edge = window.scrollY ? top() : 0;
     let lo = 0, hi = count - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -136,8 +137,9 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       ?? nodes.reduce((best, e) => (Math.abs(top(e) - at) < Math.abs(top(best) - at) ? e : best));
   }
 
-  async function goTo(pos) {
-    landing(); // 옮겨 갈 화면이 어디에서 시작할지 먼저 정한다.
+  // keep: 같은 화면을 다시 만들며 읽던 자리로 돌아올 때. 새로 옮겨 가는 것이 아니다.
+  async function goTo(pos, keep) {
+    if (!keep) landing(); // 옮겨 갈 화면이 어디에서 시작할지 먼저 정한다.
     if (!pos) return window.scrollTo(0, 0);
     current = Math.min(count, pos.page);
     await run(() => load(current));

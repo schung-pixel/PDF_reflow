@@ -1,6 +1,9 @@
 // 주석: 형광펜, 밑줄, 취소선, 메모. 원본 쪽 위에 표시하고 파일 기록에 저장한다.
 // 리플로우에서 남긴 것도 원본 좌표를 찾아 저장한다(js/locate.js). 좌표는 PDF 좌표라 화면 크기가 달라져도 제자리에 있고, PDF로 내보낼 때 그대로 쓴다.
 import { unmark } from './split.js';
+import { wordRange, wordText } from './words.js';
+import { initPick, showPick, hidePick } from './pick.js';
+import { holding } from './press.js';
 import { onDraw } from './page.js';
 import { textRects, mergeLines, letters } from './marks.js';
 import * as book from './booknotes.js';
@@ -18,7 +21,7 @@ let persist = () => {};
 let pending = null; // 지금 선택한 글자
 let placing = false;
 let pdfOf = () => null;
-let onState = () => {}; // 'select' | 'place' | null
+let onState = () => {}; // 'place' | null
 
 export function useFile(next, save) {
   file = next;
@@ -114,39 +117,42 @@ function change(mutate) {
   redraw();
 }
 
-// ── 글자를 선택하면 아래 막대가 바뀐다 ──
+// ── 글자를 선택하면 곁에 팝업이 뜬다 ──
 function hideBar() {
-  if (pending) onState(null);
   pending = null;
+  hidePick();
 }
-export const selectedText = () => pending?.text ?? '';
-export function unselect() {
+function unselect() {
   window.getSelection().removeAllRanges();
   hideBar();
 }
-export async function copy() {
-  await navigator.clipboard.writeText(unmark(window.getSelection().toString())).catch(console.error);
-  unselect();
-}
-// 형광펜을 남긴다. 메모는 형광펜에 글을 붙인 것이다.
-export async function highlight(withMemo) {
+// 팝업의 단추. 메모는 형광펜에 글을 붙인 것이다.
+async function act(name, color) {
   if (!pending) return;
-  const note = await mark('highlight');
-  if (withMemo && note) edit(note);
+  if (name === 'copy') {
+    await navigator.clipboard.writeText(pending.copy).catch(console.error);
+    return unselect();
+  }
+  if (color) setApp({ hlColor: color }); // 다음 형광펜(메모)도 이 색
+  const note = await mark(name === 'underline' ? 'underline' : 'highlight');
+  if (name === 'memo' && note) edit(note);
 }
 
 function readSelection() {
+  if (holding()) return; // 길게 누른 낱말이 문장으로 넓어진 뒤에 읽는다.
   const sel = window.getSelection();
   if (!sel.rangeCount || sel.isCollapsed) return hideBar();
+  // 낱말 중간에서 끊어 골라도 낱말 전체를 쓴다.
+  const range = wordRange(sel.getRangeAt(0));
   if (isBook()) {
-    const found = book.selected(sel.getRangeAt(0));
+    const found = book.selected(range);
     if (!found.length) return hideBar();
-    pending = { text: unmark(sel.toString()).replace(/\s+/g, ' ').trim(), pages: found };
-    onState('select');
+    pending = { text: unmark(wordText(sel)).replace(/\s+/g, ' ').trim(), copy: unmark(wordText(sel)), pages: found };
+    showPick(range, canMark());
     return;
   }
   const byPage = new Map();
-  for (const { node, rect } of textRects(sel.getRangeAt(0))) {
+  for (const { node, rect } of textRects(range)) {
     const paper = node.parentElement?.closest('.textLayer')?.parentElement;
     if (!paper) continue;
     if (!byPage.has(paper)) byPage.set(paper, []);
@@ -154,7 +160,7 @@ function readSelection() {
     const { top, bottom, height } = node.parentElement.getBoundingClientRect();
     byPage.get(paper).push({ left: rect.left, right: rect.right, top, bottom, height });
   }
-  const text = unmark(sel.toString()).replace(/\s+/g, ' ').trim();
+  const text = unmark(wordText(sel)).replace(/\s+/g, ' ').trim();
   if (byPage.size) {
     // 단 맞춤에서는 한 쪽이 여러 장으로 나뉘어 있다. 단을 넘겨 고른 것도 쪽마다 주석 하나다.
     const pages = new Map();
@@ -165,11 +171,12 @@ function readSelection() {
     }
     pending = { text, pages: [...pages.values()] };
   } else {
-    const found = isReflow() ? reflow.selected(sel.getRangeAt(0)) : [];
+    const found = isReflow() ? reflow.selected(range) : [];
     if (!found.length) return hideBar();
     pending = { text, reflow: found };
   }
-  onState('select');
+  pending.copy = unmark(wordText(sel));
+  showPick(range, true);
 }
 
 // 리플로우에서 고른 글자를 원본 쪽의 좌표로. 못 찾으면 빈 목록.
@@ -347,6 +354,7 @@ export function initNotes(getPdf, state) {
   pdfOf = getPdf;
   onState = state;
   let timer = 0;
+  initPick((name, color) => act(name, color).catch(console.error));
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
     timer = setTimeout(readSelection, 250);

@@ -1,6 +1,7 @@
 // 한 쪽에서 글자, 그림, 선을 화면 좌표(왼쪽 위가 원점, 단위 pt)로 뽑아낸다.
 // DOM에 의존하지 않으므로 Node에서도 시험할 수 있다.
 import { inside, union } from './graphics.js';
+import { symbolTable, symbols } from '../symbols.js';
 
 // pdf.js가 준 글 조각 하나를 가리키는 값
 export const textKey = (it) => `${it.transform[4]},${it.transform[5]},${it.str}`;
@@ -23,13 +24,25 @@ export async function extractPage(page, pdfjs) {
     return fontInfo.get(id);
   };
 
+  const tables = new Map();
+  const tableOf = (id) => {
+    if (!tables.has(id)) {
+      let table = null;
+      try { table = page.commonObjs.has(id) ? symbolTable(page.commonObjs.get(id)?.name || '') : null; } catch { /* 글꼴 정보가 없으면 그대로 */ }
+      tables.set(id, table);
+    }
+    return tables.get(id);
+  };
+
   let items = [];
   for (const it of text.items) {
     if (typeof it.str !== 'string') continue;
     const t = Util.transform(viewport.transform, it.transform);
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
     // 낱말 사이의 제어 문자는 빈칸을 그렇게 적은 것이다. 나머지는 버린다.
-    const str = it.str.replace(/(?<=\S)[\u0000-\u0008\u000b-\u001f]+(?=[^\s\u0000-\u001f])/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
+    let str = it.str.replace(/(?<=\S)[\u0000-\u0008\u000b-\u001f]+(?=[^\s\u0000-\u001f])/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
+    const table = tableOf(it.fontName);
+    if (table) str = symbols(str, table);
     if (!str || !size) continue;
     // 세로쓰기 워터마크처럼 기울어진 글자는 리플로우에서 뺀다.
     if (Math.abs(Math.atan2(t[1], t[0])) > 0.1) continue;
@@ -245,6 +258,7 @@ function segmentsOf(data, m, stroke) {
   const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const segs = [];
   let curved = false, closed = false, slants = 0, straights = 0, moves = 0; // 비스듬한 마디(곡선 포함)와 곧은 마디의 수, 끊긴 조각 수
+  let lines = 0, tilted = 0; // 직선 마디의 수와 그중 조금이라도 기운 마디의 수
   let cur = null, start = null;
   const line = (p, q) => {
     const dx = Math.abs(p[0] - q[0]), dy = Math.abs(p[1] - q[1]);
@@ -252,6 +266,8 @@ function segmentsOf(data, m, stroke) {
     else if (dx <= 1 && dy > 2) segs.push({ h: false, p: (p[0] + q[0]) / 2, a: Math.min(p[1], q[1]), b: Math.max(p[1], q[1]) });
     else if (dx > 2 && dy > 2) { curved = true; slants++; }
     straights = segs.length;
+    lines++;
+    if (dx > 0.05 && dy > 0.05) tilted++;
   };
   for (let i = 0; i < data.length;) {
     const op = data[i++];
@@ -262,5 +278,6 @@ function segmentsOf(data, m, stroke) {
     else if (op === 4) { closed = true; if (stroke && cur && start) line(cur, start); cur = start; }
     else break;
   }
-  return { segs, curved, closed, slants, straights, moves };
+  const looped = !!cur && !!start && Math.hypot(cur[0] - start[0], cur[1] - start[1]) < 2; // 출발한 자리로 돌아온 테두리
+  return { segs, curved, closed, slants, straights, moves, lines, tilted, looped };
 }

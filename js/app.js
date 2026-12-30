@@ -1,5 +1,7 @@
 // 화면: 파일 목록, 읽기, 보기 설정.
 import { unmark } from './split.js';
+import { wordText } from './words.js';
+import { initPress } from './press.js';
 import { android, onIncoming, exportFile } from './native.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import { ReflowDocument } from './reflow/document.js';
@@ -45,13 +47,16 @@ const sideNow = () => root.classList.contains('side');
 // 화면 방향을 돌려 보고 안 되는 곳이면 참. 가로 화면에도 리플로우 단추를 남긴다.
 let fixed = false;
 const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
-// 읽는 자리의 위쪽 끝. 원본의 쪽 넘김과 옆 막대에서는 위 막대 자리도 본문이 쓴다.
-// 원본 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
+// 읽는 자리의 위쪽 끝. 위 막대는 본문에 겹치므로 숨어 있으면 상태 표시줄 바로 아래다.
+// 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
 let under = false;
-const top = () => (sideNow() || (paging.paged() && $('content').matches('.pages') && !under) ? safeTop() : $('bar').offsetHeight);
+const barAbove = () => !sideNow() && (paging.paged() ? under : chrome.barsShown());
+const offset = (above) => (above ? $('bar').offsetHeight : safeTop());
+// 쪽 넘김의 문서 처음은 밀어낼 윗글이 없어 막대 자리를 비우지 않는다. 비우면 첫 줄이 가려진다.
+const top = () => offset(barAbove() && !(paging.paged() && !window.scrollY));
 const landing = () => {
-  under = !root.classList.contains('bars-off');
-  return top();
+  under = chrome.barsShown();
+  return offset(barAbove());
 };
 const reading = () => !$('content').hidden;
 const status = (text) => toast(text, 0);
@@ -183,6 +188,8 @@ async function showReader(pos, original) {
   current.reader?.hold(false);
   const away = !reading(); // 서재에서 들어오는 길. 열어 둔 문서를 다시 여는 것도 여기 든다.
   screen(true);
+  // 문서는 막대를 숨긴 채로 연다. 화면 가운데를 누르면 나온다.
+  if (away || !current.reader) chrome.setBars(false);
   const book = current.book;
   $('title-name').textContent = titleOf(current);
   $('title-where').textContent = '';
@@ -248,7 +255,7 @@ async function showReader(pos, original) {
     if (!original) current.doc?.setShowMargins(!view.hideMargins);
     // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
     old?.destroy();
-    await document.fonts.ready;
+    await (original ? null : readingFont()); // 원본 화면은 PDF에 든 글꼴을 쓴다.
     if (stale()) return;
     const drawn = () => {
       if (current.doc) figures.mark(current.doc, $('content'));
@@ -262,7 +269,7 @@ async function showReader(pos, original) {
     // 글자를 인식하는 동안에도 원본으로 돌아갈 수 있게 버튼을 먼저 켠다.
     chrome.set({ ready: true });
     chrome.jumped();
-    await reader.goTo(pos);
+    await reader.goTo(pos, !away);
     appear();
     if (stale()) return;
     moving = false;
@@ -326,10 +333,12 @@ function suggest() {
   }
   $('offer').hidden = !offered;
   if (!offered) return;
+  $('offer').classList.add('fresh'); // 읽기 시작하면 막대와 함께 숨는다.
   $('offer-text').textContent = offered.text;
   $('offer-go').textContent = offered.go;
 }
 $('offer-go').addEventListener('click', () => offered?.run());
+for (const type of ['pointerdown', 'wheel']) $('content').addEventListener(type, () => $('offer').classList.remove('fresh'), { passive: true });
 $('offer-close').addEventListener('click', () => {
   $('offer').hidden = true;
   if (open) setView(open, { offered: true });
@@ -527,26 +536,34 @@ window.addEventListener('resize', () => {
     return void rebuild(pos).then(() => goal && scrollToNote(goal));
   }
   open.reader.refold();
-  open.reader.goTo(pos);
+  open.reader.goTo(pos, true);
 });
 
-// 시스템 메뉴나 단축키로 복사할 때도 줄바꿈 표시는 뺀다.
+// 시스템 메뉴나 단축키로 복사할 때도 낱말 단위로 넓히고 줄바꿈 표시는 뺀다.
 document.addEventListener('copy', (e) => {
-  const text = window.getSelection().toString();
-  if (unmark(text) === text) return;
-  e.clipboardData.setData('text/plain', unmark(text));
+  const selection = window.getSelection(), text = unmark(wordText(selection));
+  if (text === selection.toString()) return;
+  e.clipboardData.setData('text/plain', text);
   e.preventDefault();
 });
 
 // ── 보기 설정 ──
 const applySettings = () => viewsheet.apply();
+// 읽는 글꼴만 기다린다. 글꼴 목록을 열면 다른 글꼴도 읽기 시작해서, document.fonts.ready는 큰 글꼴까지 다 기다린다.
+function readingFont() {
+  const { fontFamily, fontWeight } = getComputedStyle($('content'));
+  const heading = getComputedStyle(document.documentElement).getPropertyValue('--wh').trim();
+  return Promise.all([fontWeight, heading].map((w) => document.fonts.load(`${w} 16px ${fontFamily}`, '가나다 Aa').catch(() => {})));
+}
 // 화면 모양을 바꿔도 읽던 곳이 그대로 보이게 한다.
 async function relayout(pos) {
   find.clear();
   void $('content').offsetHeight;
-  await document.fonts.ready;
+  await readingFont();
   open?.reader?.refold();
-  await open?.reader?.goTo(pos);
+  chrome.jumped(); // 설정을 바꿔 생긴 움직임은 손으로 넘긴 것이 아니다.
+  await open?.reader?.goTo(pos, true);
+  chrome.jumped();
 }
 // 본문을 새로 만들어야 하는 설정(표 표시, 머리말 숨김, 여백 자르기 따위)
 const rebuild = (pos) => showReader(pos, open.reader?.original ?? false).catch(fail);
@@ -555,8 +572,27 @@ const rebuild = (pos) => showReader(pos, open.reader?.original ?? false).catch(f
 const jump = async (page) => {
   chrome.jumped();
   await open?.reader?.show(Math.min(Math.max(1, page), open.file.pages));
+  clearStart();
   showPageNumber();
 };
+// 문서 맨 처음으로 옮겨 가면 첫 줄이 위 막대에 가린다. 막대를 숨긴다.
+function clearStart() {
+  if (window.scrollY || chrome.face() !== 'base') return;
+  chrome.setBars(false);
+  dropUnder();
+}
+// 쪽 넘김에서 막대 자리를 비워 둔 화면이면 다시 전체를 쓴다.
+function dropUnder() {
+  if (!under) return;
+  under = false;
+  paging.refresh(0);
+}
+// 문서 맨 처음의 검색 결과는 더 내릴 수 없어 위 막대에 가린다. 그때만 위 막대를 비킨다.
+function uncover(rect) {
+  const hidden = !!rect && !sideNow() && chrome.barsShown() && rect.top < $('bar').offsetHeight;
+  chrome.yieldBar(hidden);
+  if (hidden) dropUnder();
+}
 // 옮기기 전 자리를 기억해 '이전 위치로'를 보인다. keep이면 닫을 때까지 남긴다.
 function remember(keep, wait) {
   const current = open;
@@ -568,6 +604,7 @@ function remember(keep, wait) {
     visit = null;
     chrome.jumped();
     await current.reader?.goTo(pos);
+    clearStart();
     showPageNumber();
   }, keep, wait);
 }
@@ -606,7 +643,8 @@ async function goChapter(chapter, anchor) {
   if (open !== current || !current.reader) return;
   const section = current.reader.section(chapter);
   const node = anchor ? [...section.querySelectorAll('[data-anchor]')].find((e) => e.dataset.anchor === anchor) : null;
-  if (node) window.scrollBy(0, node.getBoundingClientRect().top - top() - 8);
+  if (node) window.scrollBy(0, node.getBoundingClientRect().top - landing() - 8);
+  clearStart();
   showPageNumber();
   return node ?? section; // 도착한 곳
 }
@@ -703,7 +741,7 @@ async function pageLead(current, num) {
 }
 
 // 주석 자리를 화면 위에서 조금 내려온 곳에 보인다.
-const showRange = (range) => window.scrollBy(0, range.getBoundingClientRect().top - top() - window.innerHeight * 0.25);
+const showRange = (range) => window.scrollBy(0, range.getBoundingClientRect().top - landing() - window.innerHeight * 0.25);
 async function goNote(n) {
   const current = open;
   if (!current?.reader) return;
@@ -713,6 +751,7 @@ async function goNote(n) {
     if (open !== current) return;
     const range = notes.rangeOf(n);
     if (range) showRange(range);
+    clearStart();
     return showPageNumber();
   }
   // 리플로우에서 그 자리를 보여 줄 수 있으면 화면을 바꾸지 않는다.
@@ -721,6 +760,7 @@ async function goNote(n) {
     const range = notes.rangeOf(n);
     if (range) {
       showRange(range);
+      clearStart();
       return showPageNumber();
     }
   }
@@ -960,6 +1000,7 @@ $('fit-mode').addEventListener('click', (e) => {
 });
 
 // 표시를 누르는 처리는 chrome보다 먼저 등록한다. 눌렀으면 쪽을 넘기지 않는다.
+initPress();
 notes.initNotes(() => open?.doc?.pdf, (state) => {
   if (state) chrome.setFace(state);
   else if (search.active()) search.restore(); // 검색 결과를 보던 중이면 그 막대로 돌아간다.
@@ -1083,16 +1124,6 @@ chrome.init({
   // '둘 다 다음'이면 왼쪽을 눌러도 다음 쪽이다.
   turn: (d) => paging.turn(app.tap === 'next' ? 1 : d),
   bookmark: toggleBookmark,
-  canMark: notes.canMark,
-  highlight: () => notes.highlight(false),
-  memo: () => notes.highlight(true),
-  copy: notes.copy,
-  unselect: notes.unselect,
-  searchSelection: () => {
-    const text = notes.selectedText().replace(/\s+/g, ' ').trim();
-    notes.unselect();
-    search.show(text);
-  },
   previous: () => search.step(-1),
   next: () => search.step(1),
   endSearch: search.end,
@@ -1107,7 +1138,8 @@ chrome.init({
     chrome.jumped();
     await open.reader.goTo({ page: chapter, i: 0, f: 0, at: 0, original: false });
     const r = open.reader?.section(chapter).getBoundingClientRect();
-    if (r) window.scrollBy(0, r.top + fraction * Math.max(0, r.height - window.innerHeight + top()) - top());
+    if (r) window.scrollBy(0, r.top + fraction * Math.max(0, r.height - window.innerHeight + top()) - landing());
+    clearStart();
     showPageNumber();
   },
 });
@@ -1155,13 +1187,14 @@ for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask', 'f
 // 볼륨키로 넘기기. 스크롤 방식에서는 한 화면쯤 옮긴다.
 function turnKey(direction) {
   if (!reading() || !open?.reader || document.querySelector('dialog[open]')) return;
+  $('offer').classList.remove('fresh');
   if (paging.turn(direction) || paging.paged()) return;
   chrome.jumped();
   chrome.setBars(false);
   window.scrollBy(0, direction * window.innerHeight * 0.85);
 }
 viewsheet.init({ open: () => open, reading, relayout, rebuild, turnKey });
-search.init({ open: () => open, pdfjs, top, jump, reveal: paging.reveal, position: showPageNumber, remember });
+search.init({ open: () => open, pdfjs, top: landing, jump, reveal: paging.reveal, uncover, position: showPageNumber, remember });
 toc.init({
   pdfjs,
   open: () => open,
@@ -1173,7 +1206,9 @@ toc.init({
     remember();
     chrome.jumped();
     await current.reader?.goTo(b);
-    if (open === current) showPageNumber();
+    if (open !== current) return;
+    clearStart();
+    showPageNumber();
   },
   add: () => { addBookmark(open); paintPosition(); },
   lead: (num) => pageLead(open, num),

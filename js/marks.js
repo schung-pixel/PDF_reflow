@@ -1,6 +1,7 @@
 // 화면에서 글자의 위치를 찾는 공통 도구.
 
 import { unmark } from './split.js';
+import { symbols } from './symbols.js';
 
 // root 안의 글자를 빈칸 없이 이어 붙이고, 각 글자가 어느 노드의 몇째인지 기억한다.
 export function letters(root, skip) {
@@ -21,7 +22,7 @@ export function letters(root, skip) {
 }
 
 // 빈칸 글자를 제어 문자(U+0001 따위)로 적은 PDF가 있어, 그것도 빈칸으로 본다. 길이는 바꾸지 않는다.
-export const readable = (s) => s.replace(/[\u0000-\u001f]/g, ' ');
+export const readable = (s) => symbols(s.replace(/[\u0000-\u001f]/g, ' '));
 export const readableContent = (content) => ({ ...content, items: content.items.map((i) => (i.str ? { ...i, str: readable(i.str) } : i)) });
 export const compact = (s) => readable(unmark(s)).replace(/\s+/g, '').toLowerCase();
 

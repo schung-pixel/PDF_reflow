@@ -15,15 +15,6 @@ export const setBars = (on) => root.classList.toggle('bars-off', !on);
 function faces() {
   const { mode, face, bookmarked, ready, info } = state;
   const item = (icon, label, key, more) => ({ icon, label, run: () => act[key](), ...more });
-  if (face === 'select') {
-    return {
-      items: [
-        ...(act.canMark() ? [item('highlighter', '형광펜', 'highlight'), item('memo', '메모', 'memo')] : []),
-        item('copy', '복사', 'copy'), item('search', '고른 글 검색', 'searchSelection'),
-      ],
-      round: item('x', '선택 취소', 'unselect'),
-    };
-  }
   if (face === 'place') return { info: el('span', 'info', '메모할 곳을 누르세요'), round: item('x', '메모 그만두기', 'stopPlacing') };
   if (face === 'results') {
     const text = el('span', 'info');
@@ -64,14 +55,15 @@ function draw() {
     $('tool-turn').setAttribute('aria-label', turn.label);
     $('tool-turn').querySelector('use').setAttribute('href', `#i-${turn.icon}`);
   }
-  // 고른 글이나 검색 결과의 막대는 글이 있어 가로로 눕힌 채 둔다.
+  // 검색 결과나 안내의 막대는 글이 있어 가로로 눕힌 채 둔다.
   root.classList.toggle('side-dock', state.side && state.face === 'base');
-  $('seek').hidden = state.face === 'results' || state.face === 'select';
+  $('seek').hidden = state.face === 'results';
   if (face.round && face.ready === false && state.mode !== 'epub') $('dock').lastElementChild.disabled = true;
 }
 
 export function reading(on) {
   state.on = on;
+  yieldBar(false);
   drawn = '';
   for (const id of ['above', 'seek']) $(id).hidden = !on;
   if (on) {
@@ -82,8 +74,11 @@ export function reading(on) {
     root.classList.remove('side-dock');
     hideReturn();
   }
-  setBars(true);
+  // 보기를 바꿀 때는 막대를 그대로 둔다. 서재에서 문서를 열 때 숨기는 것은 app.js가 한다.
+  if (!on) setBars(true);
 }
+// 위 막대만 잠깐 비킨다(그 밑의 글을 더 내릴 수 없을 때).
+export const yieldBar = (on) => $('bar').classList.toggle('yield', on);
 
 export function set(patch) {
   Object.assign(state, patch);
@@ -91,6 +86,7 @@ export function set(patch) {
 }
 export const face = () => state.face;
 export function setFace(next, info = null) {
+  yieldBar(false);
   state.face = next;
   state.info = info;
   if (next !== 'base') setBars(true);
@@ -138,13 +134,12 @@ export function init(actions) {
   const touch = () => { touched = performance.now(); };
   for (const type of ['touchmove', 'touchend', 'wheel', 'keydown']) window.addEventListener(type, touch, { passive: true });
   window.addEventListener('scroll', () => {
-    const y = window.scrollY, dy = y - lastY;
-    lastY = y;
+    const dy = window.scrollY - lastY;
+    lastY = window.scrollY;
     if (!state.on || state.face !== 'base' || performance.now() < quiet || performance.now() - touched > 2500) return;
-    // 같은 방향으로 조금 넘게 움직였을 때만 바꾼다.
+    // 아래로 조금 넘게 내렸을 때 숨긴다. 올리거나 맨 위에 닿아도 다시 띄우지 않는다(가운데를 눌러 띄운다).
     run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
-    if (y < 8 || run < -24) setBars(true);
-    else if (run > 24) setBars(false);
+    if (run > 24) setBars(false);
   }, { passive: true });
 
   // 화면 가운데를 누르면 막대를 보이거나 숨긴다.
@@ -154,7 +149,8 @@ export function init(actions) {
   document.addEventListener('click', (e) => {
     if (!state.on || !onPage(e.target)) return;
     if (had || !window.getSelection().isCollapsed || state.face !== 'base' || e.defaultPrevented) return;
-    if (e.target.closest('button, a, input, [data-go], figure') || document.querySelector('dialog[open]')) return;
+    // 누르면 하는 일이 있는 것만 뺀다. 그림까지 빼면 그림만 있는 책에서 막대를 띄울 수 없다.
+    if (e.target.closest('button, a, input, [data-go]') || document.querySelector('dialog[open]')) return;
     // 쪽 넘김에서는 왼쪽과 오른쪽을 눌러 넘긴다.
     const side = e.clientX < window.innerWidth * 0.3 ? -1 : e.clientX > window.innerWidth * 0.7 ? 1 : 0;
     if (side && act.turn(side)) return;

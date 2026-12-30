@@ -22,6 +22,9 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.os.SystemClock;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -65,6 +68,7 @@ public class MainActivity extends Activity {
     private OutputStream writing;
     private File exportFile;
     private boolean reading;
+    private boolean touching, wantLift; // 손가락이 화면에 있는지, 떼면 웹앱에 알릴지
     private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
 
     @Override
@@ -194,6 +198,24 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && reading) bars();
+    }
+
+    // 길게 누른 손가락을 떼는 때를 웹앱에 알려 준다(js/press.js). 화면 쪽 터치는 낱말이 선택될 때 끊긴다.
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) touching = true;
+        boolean done = super.dispatchTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            touching = false;
+            if (wantLift) lifted();
+        }
+        return done;
+    }
+
+    private void lifted() {
+        wantLift = false;
+        web.post(() -> web.evaluateJavascript("window.pdfLifted?.()", null));
     }
 
     // 볼륨키로 밝기 조절: 웹앱이 켜 둔 동안에만 가로챈다. 길게 누르면 반복해서 온다.
@@ -371,6 +393,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public double systemBrightness() {
             return Math.min(1, Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255.0);
+        }
+
+        // 길게 누른 손가락을 떼면 window.pdfLifted를 부른다.
+        @JavascriptInterface
+        public void lift() {
+            runOnUiThread(() -> {
+                if (touching) wantLift = true;
+                else lifted();
+            });
+        }
+
+        // 웹앱의 그 자리를 한 번 누른 것처럼 한다. 앱이 넓힌 선택에 손잡이를 다시 띄우는 데 쓴다.
+        @JavascriptInterface
+        public void tap(double x, double y) {
+            runOnUiThread(() -> {
+                if (touching) return;
+                long now = SystemClock.uptimeMillis();
+                touch(now, MotionEvent.ACTION_DOWN, (float) x, (float) y);
+                web.postDelayed(() -> touch(now, MotionEvent.ACTION_UP, (float) x, (float) y), 40);
+            });
+        }
+
+        private void touch(long down, int action, float x, float y) {
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            web.dispatchTouchEvent(event);
+            event.recycle();
         }
 
         @JavascriptInterface

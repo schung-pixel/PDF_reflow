@@ -122,15 +122,19 @@ async function change(key, value) {
 }
 
 const panel = (name) => {
-  for (const p of $('settings').querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
-  $('settings').classList.toggle('tall', name !== 'main');
-  $('settings').scrollTop = 0;
+  for (const p of $('settings').querySelectorAll('[data-panel]')) {
+    p.hidden = p.dataset.panel !== name;
+    p.scrollTop = 0;
+  }
+  $('settings').scrollTop = 0; // 가로 화면에서는 창 전체가 스크롤된다.
+  $('view-top').hidden = name === 'font'; // 글꼴 고르기는 제 머리와 '이전'을 쓴다.
+  for (const b of $('view-tabs').children) b.setAttribute('aria-pressed', String(b.dataset.open === name));
 };
 
 export function show() {
   // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이다.
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
-  panel('main');
+  panel('text');
   paint(current());
   $('settings').showModal();
 }

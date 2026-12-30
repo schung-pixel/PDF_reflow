@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '1e57e29c6a70';
+export const VERSION = 'a43018c35a9a';
 export const FILES = [
 "./",
 "index.html",
@@ -34,6 +34,8 @@ export const FILES = [
 "js/ocr/table.js",
 "js/page.js",
 "js/paging.js",
+"js/pick.js",
+"js/press.js",
 "js/reader.js",
 "js/reflow/document.js",
 "js/reflow/extract.js",
@@ -44,13 +46,16 @@ export const FILES = [
 "js/refs.js",
 "js/render.js",
 "js/search.js",
+"js/sentence.js",
 "js/settings.js",
 "js/split.js",
 "js/store.js",
+"js/symbols.js",
 "js/toc.js",
 "js/tone.js",
 "js/ui.js",
 "js/viewsheet.js",
+"js/words.js",
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",

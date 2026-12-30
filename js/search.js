@@ -3,7 +3,7 @@ import { $, el } from './ui.js';
 import * as find from './find.js';
 import * as chrome from './chrome.js';
 
-let ctx; // { open(), top(), jump(page), position(), remember() }
+let ctx; // { open(), top(), jump(page), reveal(y), uncover(rect), position(), remember() }
 let results = [], index = -1, query = '';
 let turn = 0, running = false;
 // 찾는 중에 닫으면 남은 쪽의 인식은 그만둔다.
@@ -89,7 +89,9 @@ async function go(n) {
   await ctx.jump(result.page);
   if (ctx.open() !== current || index !== n) return;
   chrome.jumped();
-  await find.show(current.reader.section(result.page), query, result, ctx.top(), ctx.reveal);
+  const rect = await find.show(current.reader.section(result.page), query, result, ctx.top(), ctx.reveal);
+  if (ctx.open() !== current || index !== n) return;
+  ctx.uncover(rect);
   ctx.position();
 }
 export const step = (d) => go((index + d + results.length) % results.length);

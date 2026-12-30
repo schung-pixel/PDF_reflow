@@ -151,13 +151,14 @@ export async function show(section, query, result, top, reveal) {
   const box = target.getBoundingClientRect();
   window.scrollBy(0, box.top - top - window.innerHeight * 0.25);
   reveal?.(target.getBoundingClientRect().top);
+  const shown = target.getBoundingClientRect(); // 지금 보는 결과의 자리
   // 리플로우와 EPUB은 글자에 바로 칠한다. 지금 보는 결과는 글자색과 바탕색을 뒤집는다.
   if (!section.querySelector('.textLayer') && globalThis.CSS?.highlights) {
     CSS.highlights.set('find', new Highlight(...found.filter((r) => r !== target)));
     const current = new Highlight(target);
     current.priority = 1;
     CSS.highlights.set('find-current', current);
-    return;
+    return shown;
   }
   const base = section.getBoundingClientRect();
   for (const range of found) {
@@ -168,4 +169,5 @@ export async function show(section, query, result, top, reveal) {
       section.append(hit);
     }
   }
+  return shown;
 }
