@@ -54,35 +54,37 @@ function ruleSegments(page) {
   return segs;
 }
 
-// 칸마다 끊어 그은 가로줄은 하나로 잇는다. 4pt 넘게 벌어지면 따로 그은 줄로 보되,
-// 이으면 다른 높이의 줄과 양 끝이 똑같아지는 것은 같은 줄이 끊긴 것이다.
+// 칸마다 끊어 그은 가로줄은 하나로 잇는다. 4pt 넘게 벌어지면 따로 그은 줄로 보되, 한쪽이 칸 하나만 한
+// 토막이고 이으면 다른 높이의 줄과 양 끝이 똑같아지는 것은 같은 줄이 끊긴 것이다.
+// 넓은 토막끼리는 잇지 않는다. 2단 문서의 나란한 두 표가 하나가 된다.
 function joinRules(segs) {
   const out = segs.filter((s) => !s.h);
-  const flat = segs.filter((s) => s.h).sort((a, b) => a.p - b.p || a.a - b.a);
-  const rows = [];
-  for (const s of flat) {
-    if (rows.length && s.p - rows[rows.length - 1][0].p <= 0.6) rows[rows.length - 1].push(s);
-    else rows.push([s]);
+  let last = null;
+  for (const s of segs.filter((s) => s.h).sort((a, b) => a.p - b.p || a.a - b.a)) {
+    if (last && s.p - last.p <= 0.6) { last.row.push(s); continue; }
+    last = { p: s.p, row: [s] };
+    out.push(last);
   }
-  const joined = rows.map((row) => {
+  const rows = out.map((o) => {
+    if (!o.row) return [o];
     const parts = [];
-    for (const s of row.sort((a, b) => a.a - b.a)) {
-      const last = parts[parts.length - 1];
-      if (last && s.a - last.b <= 4) last.b = Math.max(last.b, s.b);
+    for (const s of o.row.sort((a, b) => a.a - b.a)) {
+      const end = parts[parts.length - 1];
+      if (end && s.a - end.b <= 4) end.b = Math.max(end.b, s.b);
       else parts.push({ ...s });
     }
     return parts;
   });
-  const whole = (a, b) => joined.some((parts) => parts.some((s) => Math.abs(s.a - a) <= 2 && Math.abs(s.b - b) <= 2));
-  for (const parts of joined) {
+  const whole = (a, b) => rows.some((parts) => parts.some((s) => s.h && Math.abs(s.a - a) <= 2 && Math.abs(s.b - b) <= 2));
+  return rows.flatMap((parts) => {
     for (let i = 1; i < parts.length; i++) {
-      if (parts[i].a - parts[i - 1].b > 12 || !whole(parts[i - 1].a, parts[i].b)) continue;
-      parts[i - 1].b = parts[i].b;
+      const [left, right] = [parts[i - 1], parts[i]];
+      if (!right.h || right.a - left.b > 12 || Math.min(left.b - left.a, right.b - right.a) > 90 || !whole(left.a, right.b)) continue;
+      left.b = right.b;
       parts.splice(i--, 1);
     }
-    out.push(...parts);
-  }
-  return out;
+    return parts;
+  });
 }
 
 const segBox = (s) => (s.h ? { x0: s.a, x1: s.b, y0: s.p, y1: s.p } : { x0: s.p, x1: s.p, y0: s.a, y1: s.b });

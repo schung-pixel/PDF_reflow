@@ -266,11 +266,28 @@ function joinPageNumbers(lines) {
 }
 
 // 1단 쪽에서 그림 옆에 놓인 것들의 읽는 순서를 잡는다. 그림의 자리는 그대로 두고 순서 값(at)만 정한다.
-function orderBesideFigures(elements, page) {
+function orderBesideFigures(elements, page, bodySize) {
   const figures = elements.filter((e) => e.type === 'figure');
   const lines = elements.filter((e) => e.type === 'line');
   const center = (e) => (e.x0 + e.x1) / 2;
-  // 나란한 두 그림은 저마다 제목, 그림, 출처를 이어서 읽는다.
+  // 나란한 두 그림은 저마다 제목, 그림, 출처를 이어서 읽는다. 둘레의 본문과 다음 제목은 건드리지 않는다.
+  const text = (l) => plain(l.runs).trim();
+  const next = (a, b) => b.y0 - a.y1 < b.size * 0.6; // 바로 이어지는 줄
+  // 그림 제목: '도표 1.'처럼 번호가 붙었거나 굵은 줄. 그 줄부터 그림까지(부제 포함)를 함께 옮긴다.
+  const isTitle = (l) => CAPTION.test(text(l)) || (l.runs.every((r) => r.bold || !r.text.trim()) && !/[.다]$/.test(text(l)));
+  const titleLines = (near) => {
+    let from = near.findLastIndex(isTitle);
+    if (from < 0) return [];
+    while (from > 0 && isTitle(near[from - 1]) && next(near[from - 1], near[from])) from--;
+    return near.slice(from);
+  };
+  // 그림 아래는 출처나 설명, 또는 본문보다 작은 글씨로 시작해 같은 크기로 이어지는 줄만 그림의 것이다.
+  const noteLines = (under) => {
+    if (!under.length || !(NOTE_LINE.test(text(under[0])) || CAPTION.test(text(under[0])) || under[0].size < bodySize * 0.95)) return [];
+    let end = 1;
+    while (end < under.length && Math.abs(under[end].size - under[end - 1].size) < 0.5 && next(under[end - 1], under[end])) end++;
+    return under.slice(0, end);
+  };
   const paired = new Set();
   for (const a of figures) {
     const narrow = (f) => f.x1 - f.x0 < page.width * 0.55;
@@ -281,8 +298,8 @@ function orderBesideFigures(elements, page) {
     const own = (f) => {
       const side = lines.filter((l) => l.at == null && (f === a ? l.x1 <= middle + 8 : l.x0 >= middle - 8));
       return {
-        above: side.filter((l) => l.y > f.y0 - 40 && l.y <= f.y0 + 2).sort((p, q) => p.y - q.y),
-        below: side.filter((l) => l.y0 >= f.y1 - 2 && l.y0 < f.y1 + 30).sort((p, q) => p.y - q.y),
+        above: titleLines(side.filter((l) => l.y > f.y0 - 40 && l.y <= f.y0 + 2).sort((p, q) => p.y - q.y)),
+        below: noteLines(side.filter((l) => l.y0 >= f.y1 - 2 && l.y0 < f.y1 + 30).sort((p, q) => p.y - q.y)),
       };
     };
     const [left, right] = [own(a), own(b)];
@@ -295,9 +312,11 @@ function orderBesideFigures(elements, page) {
   // 그림 옆의 짧은 설명은 그림이 가운데를 끊지 않게 그림 앞에 모아 읽는다.
   for (const f of figures) {
     if (paired.has(f) || f.x1 - f.x0 < page.width * 0.4) continue;
-    const beside = lines.filter((l) => l.at == null && l.x1 <= f.x0 + 2 && l.x1 - l.x0 < page.width * 0.25 &&
-      l.y > f.y0 - l.size * 1.5 && l.y0 < f.y1).sort((p, q) => p.y - q.y);
-    beside.forEach((l, i) => { l.at = f.y0 - 1 + i * 0.001; });
+    const beside = lines.filter((l) => l.at == null && l.x1 <= f.x0 + 2 && l.y > f.y0 - l.size * 1.5 && l.y0 < f.y1).sort((p, q) => p.y - q.y);
+    // 그림 옆에 넓은 줄이 있으면 그림을 감싸 흐르는 본문이다. 문단 끝의 짧은 줄을 떼어 내지 않는다.
+    const wide = (l) => l.x1 - l.x0 >= page.width * 0.25;
+    if (beside.some((l) => wide(l) && l.y0 > f.y0 && l.y1 < f.y1)) continue;
+    beside.filter((l) => !wide(l)).forEach((l, i) => { l.at = f.y0 - 1 + i * 0.001; });
   }
 }
 
@@ -518,7 +537,7 @@ export function layoutPage(page, ctx) {
     ...blocksFromGraphics,
   ];
 
-  if (gutter == null) orderBesideFigures(elements, page);
+  if (gutter == null) orderBesideFigures(elements, page, ctx.bodySize);
 
   const out = [];
   const notes = [];
