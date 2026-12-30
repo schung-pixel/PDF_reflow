@@ -1,6 +1,6 @@
 // 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
 import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn } from './ui.js';
-import { app, setApp, view } from './settings.js';
+import { app, setApp } from './settings.js';
 import * as store from './store.js';
 import * as covers from './covers.js';
 import * as find from './find.js';
@@ -12,6 +12,7 @@ let tab = 'home'; // home | search
 const slot = () => (app.libFilter === 'epub' ? 'epub' : 'pdf');
 const offsets = { pdf: 0, epub: 0 };
 const sortKey = () => (slot() === 'epub' ? 'epubSort' : 'libSort');
+const viewKey = () => (slot() === 'epub' ? 'epubView' : 'pdfView');
 let onScreen = slot(); // 지금 그려 둔 칸. 고른 칸(slot)은 문서를 열면 화면보다 먼저 바뀐다.
 // 서재를 떠나기 전에 부른다.
 export const keepScroll = () => { if (tab === 'home') offsets[onScreen] = window.scrollY; };
@@ -75,8 +76,8 @@ function bar(percent) {
 function picture(f, shape) {
   const box = el('span', isEpub(f) ? 'pic of-book' : 'pic');
   const cover = pictures.get(f.id);
-  if (!cover) return box; // 만드는 중
-  if (cover.image) {
+  if (!cover && !isEpub(f)) return box; // 만드는 중
+  if (cover?.image) {
     const img = el('img');
     img.alt = '';
     img.src = urlOf(cover);
@@ -84,9 +85,9 @@ function picture(f, shape) {
     // 표지와 가로로 긴 쪽(발표자료)은 자르지 않고 전체를 넣는다.
     if (shape && (isEpub(f) || cover.ratio < 1)) box.classList.add('whole');
     else if (shape) img.style.translate = `0 ${-100 * shift(cover.band, shape / cover.ratio)}%`;
-  } else if (isEpub(f)) {
+  } else if (isEpub(f)) { // 그림이 없거나 만드는 중인 책은 제목을 적은 표지
     const made = el('span', 'nocover');
-    made.append(el('b', null, nameOf(f)), el('small', null, cover.author ?? ''));
+    made.append(el('b', null, nameOf(f)), el('small', null, cover?.author ?? ''));
     made.setAttribute('aria-hidden', 'true'); // 이름은 옆의 글이나 단추 이름이 알려준다.
     box.append(made);
   }
@@ -129,62 +130,13 @@ const BUILD = {
   thumbs: (f) => [picture(f, 31 / 88), text(el('span', 'name', nameOf(f)), el('span', 'meta', detail(f)))],
   compact: (f) => [el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
   grid: (f) => [picture(f, 1 / 1.414), el('span', 'name', nameOf(f)), el('span', 'meta', detail(f))],
-  covers: (f) => [picture(f, 1.5), el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
-  // 선반 위에 선 책. 읽는 중이면 선반 앞면에 읽은 만큼을 보인다.
-  shelf: (f) => {
-    const stand = el('span', 'stand'), cover = picture(f), front = el('span', 'front');
-    const made = pictures.get(f.id);
-    const ratio = made?.image ? made.ratio : 1.5;
-    // 자르지 않고 2:3 자리에 맞춘다. 더 길쭉한 표지는 너비를 줄인다.
-    cover.style.width = `${Math.min(1, 1.5 / ratio) * 100}%`;
-    cover.style.aspectRatio = String(1 / ratio);
-    stand.append(cover);
-    if (state(f) === 'reading') front.append(bar(percent(f)));
-    return [stand, front];
-  },
+  covers: (f) => [picture(f, 1.5), el('span', 'meta', short(f))], // EPUB 격자. 제목은 표지에 있다.
 };
 function entry(f, layout) {
-  const b = opener(f, layout === 'shelf' ? 'on-shelf' : 'entry');
+  const b = opener(f, 'entry');
   b.append(...BUILD[layout](f));
-  if (layout === 'shelf') b.setAttribute('aria-label', `${nameOf(f)}, ${short(f)}`); // 표지만 보인다.
+  if (layout === 'covers') b.setAttribute('aria-label', `${nameOf(f)}, ${short(f)}`); // 이름이 화면에 없다.
   return b;
-}
-
-// ── 책장 ──
-const SHELVES = [['reading', '읽는 중'], ['new', '안 읽음'], ['done', '다 읽음']];
-const opened = new Set(); // '전체 보기'로 펼친 선반
-const scrolls = new Map(); // 선반마다 옆으로 넘긴 자리
-function shelf(key, label, books) {
-  const section = el('section', 'shelf');
-  const head = el('div', 'shelf-head');
-  head.append(el('h2', null, label));
-  const all = opened.has(key);
-  if (books.length > 3) {
-    const more = el('button', 'link', all ? '접기' : '전체 보기');
-    more.type = 'button';
-    more.setAttribute('aria-expanded', String(all));
-    more.setAttribute('aria-label', `${label} ${more.textContent}`);
-    more.addEventListener('click', async () => {
-      opened[all ? 'delete' : 'add'](key);
-      await render();
-      $('shelves').querySelector(`[data-shelf="${key}"] .link`)?.focus({ preventScroll: true });
-    });
-    head.append(more);
-  }
-  section.dataset.shelf = key;
-  section.append(head);
-  // 펼치면 세 권마다 선반을 하나 더 놓는다.
-  const step = all ? 3 : books.length;
-  for (let i = 0; i < books.length; i += step) {
-    const board = el('div', 'board'), row = el('div', 'books');
-    row.append(...books.slice(i, i + step).map((f) => place(f, (f) => entry(f, 'shelf'))));
-    row.dataset.row = `${key}-${i}`;
-    row.classList.toggle('more', !all && books.length > 3);
-    row.addEventListener('scroll', () => scrolls.set(row.dataset.row, row.scrollLeft), { passive: true });
-    board.append(row);
-    section.append(board);
-  }
-  return section;
 }
 
 // 검색 결과
@@ -290,8 +242,8 @@ const SORTS = {
   name: ['이름순', (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko', { numeric: true })],
 };
 
-// 보기 방식마다의 아이콘과 이름
-const VIEWS = { thumbs: ['thumbs', '그림 목록'], compact: ['lines', '촘촘히'], grid: ['grid', '격자'], simple: ['grid', '심플'], shelf: ['books', '책장'] };
+// 보기 방식마다의 아이콘과 이름. PDF와 EPUB이 따로 골라 둔다.
+const VIEWS = { thumbs: ['thumbs', '그림 목록'], compact: ['lines', '촘촘히'], grid: ['grid', '격자'] };
 
 const press = (group, value) => {
   for (const b of $(group).children) b.setAttribute('aria-pressed', String(b.dataset.value === value));
@@ -309,34 +261,27 @@ export async function render() {
   // 설정은 서재가 비어 있어도 열 수 있어야 한다(백업 복원). 보기는 문서가 있을 때만 고른다.
   $('home-top').hidden = searching;
   $('view-open').hidden = !files.length;
-  $('pdf-view').hidden = slot() !== 'pdf';
-  $('epub-view').hidden = slot() !== 'epub';
   // 지은이를 아직 적지 않은 예전 PDF 그림은 다시 만든다.
   covers.need(files.filter((f) => !pictures.has(f.id) || (!isEpub(f) && pictures.get(f.id).author === undefined)).map((f) => f.id));
   if (searching) return showResults();
 
   onScreen = slot();
-  press('pdf-view', app.pdfView);
-  press('epub-view', app.epubView);
-  const [drawn, way] = VIEWS[slot() === 'pdf' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'simple'];
+  // 예전에 EPUB에서 고른 심플과 책장은 격자로 연다.
+  const chosen = VIEWS[app[viewKey()]] ? app[viewKey()] : 'grid';
+  press('view-by', chosen);
+  const [drawn, way] = VIEWS[chosen];
   $('view-icon').setAttribute('href', `#i-${drawn}`);
   $('view-open').setAttribute('aria-label', `보기: ${way}`);
   const sort = app[sortKey()];
   $('sort-name').textContent = SORTS[sort][0];
   $('sort').setAttribute('aria-label', `정렬: ${SORTS[sort][0]}`);
   const shown = files.filter((f) => isEpub(f) === (slot() === 'epub'));
-  const layout = slot() === 'pdf' ? app.pdfView : app.epubView === 'shelf' ? 'shelf' : 'covers';
-  // 책장에서는 '읽는 중' 선반이 이어 읽기를 대신한다.
-  const last = layout === 'shelf' ? null : shown.find((f) => f.pos);
+  const layout = slot() === 'epub' && chosen === 'grid' ? 'covers' : chosen; // EPUB 격자는 세 권씩 표지만
+  const last = shown.find((f) => f.pos);
   resume(last);
   const listed = shown.filter((f) => f !== last).sort(SORTS[sort][1]);
   $('files').className = `as-${layout}`; // 목차의 .thumbs 같은 이름과 겹치지 않게 한다.
-  $('files').replaceChildren(...(layout === 'shelf' ? [] : listed.map((f) => item(place(f, (f) => entry(f, layout))))));
-  $('shelves').hidden = layout !== 'shelf' || !shown.length;
-  $('shelves').replaceChildren(...(layout !== 'shelf' ? [] : SHELVES.map(([key, label]) => [key, label, listed.filter((f) => state(f) === key)])
-    .filter(([, , books]) => books.length).map((s) => shelf(...s))));
-  for (const row of $('shelves').querySelectorAll('.books')) row.scrollLeft = scrolls.get(row.dataset.row) ?? 0;
-  document.documentElement.dataset.shelf = view.theme === 'paper' ? 'paper' : '';
+  $('files').replaceChildren(...listed.map((f) => item(place(f, (f) => entry(f, layout)))));
   $('none').hidden = !files.length || shown.length > 0;
   $('none').textContent = `${slot() === 'epub' ? 'EPUB' : 'PDF'} 파일이 없습니다.`;
   $('recent-terms').hidden = true;
@@ -425,8 +370,6 @@ function showResults() {
   $('continue').hidden = true;
   $('none').hidden = !q || found.length > 0;
   $('none').textContent = '맞는 문서가 없습니다. 본문 검색은 두 글자부터 합니다.';
-  $('shelves').hidden = true;
-  $('shelves').replaceChildren();
   placed = [];
   $('files').className = 'cards';
   $('files').replaceChildren(...found.map((f) => {
@@ -479,7 +422,7 @@ async function pick(value) {
   drawDock();
   await render();
   window.scrollTo(0, offsets[value]);
-  for (const id of ['continue', 'files', 'shelves', 'none']) fadeIn($(id));
+  for (const id of ['continue', 'files', 'none']) fadeIn($(id));
 }
 
 function go(next) {
@@ -636,14 +579,12 @@ export function init(actions) {
   // 화면을 돌리거나 뒤의 목록이 밀리면 단추와 어긋나므로 닫는다.
   for (const type of ['resize', 'scroll']) window.addEventListener(type, () => { if (menu.open) menu.close(); }, { passive: true });
   // 보기는 골라 둔 것을 기억한다.
-  for (const [group, key] of [['pdf-view', 'pdfView'], ['epub-view', 'epubView']]) {
-    $(group).addEventListener('click', (e) => {
-      const value = e.target.closest('button')?.dataset.value;
-      if (!value) return;
-      setApp({ [key]: value });
-      render();
-    });
-  }
+  $('view-by').addEventListener('click', (e) => {
+    const value = e.target.closest('button')?.dataset.value;
+    if (!value) return;
+    setApp({ [viewKey()]: value });
+    render();
+  });
   $('sort').addEventListener('click', () => {
     press('sort-by', app[sortKey()]);
     $('sort-sheet').showModal();

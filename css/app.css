@@ -57,7 +57,6 @@
   --cover: #56697A; --cover-ink: #FFFFFF;
   /* 서재의 아래 막대와 오른쪽 위 묶음 */
   --dock-bg: #FFFFFF; --dock-line: #CFCFC8; --dock-sel: #ECECE7; --dock-sel-line: #96968E; --dock-ink: #161616; --dock-dim: #6A6A63; --top-bg: #FFFFFF; --top-line: #CFCFC8;
-  --wall-1: #FBF6F0; --wall-2: #EFE6DC; --shelf-1: #EBD6B4; --shelf-2: #DCC19A; --shelf-top: #F3E3C8; --shelf-line: #C6A77B; --shelf-ink: #5B3A17; --shelf-bar: #8A5A2B; --shelf-bar-bg: #FFF8EC;
   color-scheme: light;
 }
 :root[data-theme=white], [data-swatch=white], [data-swatch=auto-light] { --bg: #FFFFFF; }
@@ -66,7 +65,6 @@
   --on: #F2F2EF; --on-ink: #0B0B0B; --off: #4A4A4A; --knob: #F2F2EF; --knob-ink: #0B0B0B; --sheet-btn: #0F0F0F; --mark: #5C4A00; --mark-green: #1F4D2B; --mark-blue: #1D3F66; --mark-pink: #5E2440; --select: #44536B; --table-head: #242424; --heading: #93CFB0;
   --cover: #34414D; --cover-ink: #F2F2EF;
   --dock-bg: #151515; --dock-line: #444444; --dock-sel: #2D2D2D; --dock-sel-line: #818181; --dock-ink: #F0EFEB; --dock-dim: #C2C2B6; --top-bg: #2D2D2D; --top-line: #3C3C3C;
-  --wall-1: #1D1815; --wall-2: #120E0C; --shelf-1: #5E3F2B; --shelf-2: #432B1D; --shelf-top: #6B4A33; --shelf-line: #2A1A11; --shelf-ink: #EBD3B4; --shelf-bar: #D9A866; --shelf-bar-bg: #24170F;
   color-scheme: dark;
 }
 :root[data-theme=paper], [data-swatch=paper] {
@@ -75,8 +73,6 @@
   --cover: #7A5C3A; --cover-ink: #FBF3E2;
   color-scheme: light;
 }
-/* 서재의 책장은 앱 테마(라이트, 다크)를 따르고, 라이트에서 읽기 테마로 종이를 골랐으면 종이색이다. */
-:root[data-theme=light][data-shelf=paper] { --wall-1: #F6EBD6; --wall-2: #E8D8B9; --shelf-1: #E0C797; --shelf-2: #CBAC76; --shelf-top: #EFDDB9; --shelf-line: #AE8C56; --shelf-ink: #4F3512; --shelf-bar: #7A4A1C; --shelf-bar-bg: #FBF3E2; }
 /* 테마와 상관없는 색: 원본 종이, 원본 위의 표시, 뒤를 어둡게 하는 막 */
 :root { --paper: #FFFFFF; --ink-red: #D32F2F; --ink-note: #B28704; --hl-original: #FFDE21; --hl-green: #7BE36B; --hl-blue: #6EC1FF; --hl-pink: #FF8FC0; --hit-original: #FF9800; --memo: #FFC400; --memo-line: #7A5C00; --dim: rgb(0 0 0 / .55); --shade: #000000; }
 /* 종이 질감은 읽는 본문의 바탕에만 쓴다. 가로 화면의 여백까지 깔고 본문과 함께 스크롤된다. 막대와 시트는 단색이다. */
@@ -191,7 +187,7 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 .entry { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; touch-action: pan-y; }
 .entry .text { flex: 1; min-width: 0; }
 :is(.as-thumbs, .as-compact) li + li { border-top: 1px solid var(--line); }
-:is(.as-thumbs, .as-compact) .name, .as-covers .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.as-thumbs, .as-compact) .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .as-thumbs .entry { min-height: 48px; padding: 0 4px; }
 .as-thumbs .pic { flex: none; width: 88px; height: 31px; border-radius: 4px; }
 .as-thumbs .nocover { justify-content: center; padding: 2px 6px; line-height: 1.25; }
@@ -212,31 +208,10 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 .as-grid .pic.of-book { aspect-ratio: 1; }
 .as-grid .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-size: 14px; line-height: 1.4; }
 .as-covers .pic { aspect-ratio: 2 / 3; border-radius: 6px; }
-.as-covers .name { margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.as-covers .meta { margin-top: 6px; }
 :is(.as-grid, .as-covers) .meta { font-size: 12px; }
 #empty { margin: 0; padding: 22px; }
 #none { margin: 0 8px; }
-/* ── 책장 ── 벽 위에 떠 있는 선반. 한 선반에 세 권이 보이고 나머지는 옆으로 넘긴다. */
-body:has(> #home:not([hidden]) > #shelves:not([hidden]))::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(var(--wall-1), var(--wall-2)); }
-.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 4px 0; }
-#home .shelf-head h2 { margin: 0; font-size: 14px; font-weight: 700; color: var(--shelf-ink); }
-.shelf-head .link { font-size: 13px; color: var(--shelf-ink); }
-.board { position: relative; margin-bottom: 16px; }
-.board::after { content: ''; position: absolute; left: -6px; right: -6px; bottom: 0; height: 20px; border-top: 3px solid var(--shelf-top); border-bottom: 1px solid var(--shelf-line); background: linear-gradient(var(--shelf-1), var(--shelf-2)); box-shadow: 0 6px 10px color-mix(in srgb, var(--shade) 22%, transparent); }
-.books { position: relative; z-index: 1; display: flex; gap: 20px; padding: 10px 10px 0; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 10px; scrollbar-width: none; }
-.books::-webkit-scrollbar { display: none; }
-/* 본문의 #content.book(EPUB)과 겹치지 않는 이름을 쓴다. */
-.on-shelf { display: flex; flex: 0 0 calc((100% - 40px) / 3); flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; scroll-snap-align: start; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-/* 옆에 책이 더 있으면 다음 책이 조금 보이게 좁힌다. */
-.books.more .on-shelf { flex-basis: calc((100% - 60px) / 3.35); }
-.stand { display: flex; align-items: flex-end; justify-content: center; width: 100%; aspect-ratio: 2 / 3; }
-/* 왼쪽 아래로 그림자, 책등 쪽에 얇은 음영. */
-.stand .pic { flex: none; border: 0; border-radius: 2px 3px 0 0; box-shadow: -4px 3px 6px color-mix(in srgb, var(--shade) 32%, transparent); }
-.stand .pic img { height: 100%; object-fit: cover; }
-.stand .pic::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 30%, transparent), color-mix(in srgb, var(--paper) 22%, transparent) 60%, transparent); }
-.front { display: flex; align-items: center; height: 20px; padding: 2px 6px 0; }
-.front .progress { flex: 1; margin: 0; background: var(--shelf-bar-bg); }
-.front .progress span { background: var(--shelf-bar); }
 .hint { font-size: 13px; color: var(--sub); }
 #recent-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { position: relative; height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: transparent; font-size: 13px; }
@@ -262,8 +237,7 @@ button.round { flex: none; width: 56px; height: 56px; display: grid; place-items
 #dock.home .pill button { height: 52px; border-radius: 26px; color: var(--dock-dim); }
 #dock.home .pill button[aria-current] { color: var(--dock-ink); }
 #dock.home .pill button[aria-current]::before { border: 1px solid var(--dock-sel-line); background: var(--dock-sel); }
-body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; height: calc(108px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--fade, var(--bg)) 85%); pointer-events: none; }
-#home:has(> #shelves:not([hidden])) { --fade: var(--wall-2); }
+body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; height: calc(108px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 85%); pointer-events: none; }
 #dock button, #dock .pill { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 /* 고른 글 곁의 팝업(js/pick.js) */
 #pick { position: fixed; z-index: 5; width: max-content; transform-origin: 0 0; display: flex; align-items: center; height: 52px; padding: 0 6px; border: 1px solid var(--line); border-radius: 26px; background: var(--card); box-shadow: 0 4px 14px #0003; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -274,6 +248,11 @@ body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fix
 #pick .dot[data-value=green]::before { background: var(--mark-green); }
 #pick .dot[data-value=blue]::before { background: var(--mark-blue); }
 #pick .dot[data-value=pink]::before { background: var(--mark-pink); }
+/* 어두운 화면에서는 본문에 칠하는 색이 갈색처럼 보여 구별이 어렵다. 고르는 동그라미만 원본 보기에 칠하는 밝은 색으로 보인다. */
+:root[data-theme=dark] #pick .dot::before { background: var(--hl-original); }
+:root[data-theme=dark] #pick .dot[data-value=green]::before { background: var(--hl-green); }
+:root[data-theme=dark] #pick .dot[data-value=blue]::before { background: var(--hl-blue); }
+:root[data-theme=dark] #pick .dot[data-value=pink]::before { background: var(--hl-pink); }
 #pick .rule { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
 .tip { position: fixed; z-index: 9; padding: 6px 12px; border-radius: 14px; background: var(--on); color: var(--on-ink); font-size: 13px; line-height: 1.4; white-space: nowrap; }
 .searchbar { bottom: var(--kb, 0px); }
