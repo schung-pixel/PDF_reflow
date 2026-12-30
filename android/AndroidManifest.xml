@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 인터넷 권한을 두지 않는다. PDF와 읽은 글은 기기 밖으로 나갈 수 없다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.schung_pixel.pdfreflow">
-  <application android:label="PDF 리플로우" android:icon="@mipmap/app" android:allowBackup="false" android:largeHeap="true" android:enableOnBackInvokedCallback="false">
+  <application android:label="Read" android:icon="@mipmap/app" android:allowBackup="false" android:largeHeap="true" android:enableOnBackInvokedCallback="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
         android:theme="@style/App" android:windowSoftInputMode="adjustResize"
         android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale">

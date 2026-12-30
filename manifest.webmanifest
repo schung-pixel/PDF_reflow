@@ -1,6 +1,6 @@
 {
-  "name": "PDF 리플로우",
-  "short_name": "PDF 보기",
+  "name": "Read",
+  "short_name": "Read",
   "lang": "ko",
   "id": "./",
   "start_url": "./",
