@@ -3,6 +3,7 @@ package io.github.schung_pixel.pdfreflow;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.os.Build;
@@ -11,6 +12,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -346,7 +348,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    // 홈 화면 아이콘: AndroidManifest.xml의 activity-alias 하나만 켠다. 처음 것은 brush_r.
+    private static final List<String> ICONS = Arrays.asList("cut_book", "drawn_book", "brush_r", "lines", "bookmark", "highlight_r", "marker_r", "marker_book");
+
+    private ComponentName iconAlias(String key) {
+        return new ComponentName(this, getPackageName() + ".Icon_" + key);
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public String icon() {
+            for (String key : ICONS) {
+                if (getPackageManager().getComponentEnabledSetting(iconAlias(key)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return key;
+            }
+            return "brush_r";
+        }
+
+        @JavascriptInterface
+        public void setIcon(String chosen) {
+            if (!ICONS.contains(chosen)) return;
+            PackageManager pm = getPackageManager();
+            // 새 것을 먼저 켠다. 아이콘이 하나도 없는 순간이 생기지 않게 한다.
+            pm.setComponentEnabledSetting(iconAlias(chosen), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            for (String key : ICONS) {
+                if (!key.equals(chosen)) pm.setComponentEnabledSetting(iconAlias(key), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            }
+        }
+
         @JavascriptInterface
         public String incoming() {
             JSONArray list = new JSONArray();

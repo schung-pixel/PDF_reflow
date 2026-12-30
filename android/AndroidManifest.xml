@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 인터넷 권한을 두지 않는다. PDF와 읽은 글은 기기 밖으로 나갈 수 없다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.schung_pixel.pdfreflow">
-  <application android:label="Read" android:icon="@mipmap/app" android:allowBackup="false" android:largeHeap="true" android:enableOnBackInvokedCallback="false">
+  <application android:label="Read" android:icon="@mipmap/icon_brush_r" android:allowBackup="false" android:largeHeap="true" android:enableOnBackInvokedCallback="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
         android:theme="@style/App" android:windowSoftInputMode="adjustResize"
         android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale">
-      <intent-filter>
-        <action android:name="android.intent.action.MAIN"/>
-        <category android:name="android.intent.category.LAUNCHER"/>
-      </intent-filter>
       <!-- 다른 앱에서 PDF를 누르면 이 앱이 목록에 뜬다. -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW"/>
@@ -25,6 +21,65 @@
         <data android:mimeType="application/epub+zip"/>
       </intent-filter>
     </activity>
+    <activity android:name=".Start" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+        android:taskAffinity="" android:excludeFromRecents="true"/>
+    <!-- 홈 화면의 아이콘. 앱에서 고르면 하나만 켠다(MainActivity의 ICONS와 같아야 한다). -->
+    <activity-alias android:name=".Icon_cut_book" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_cut_book" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_drawn_book" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_drawn_book" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_brush_r" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_brush_r" android:enabled="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_lines" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_lines" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_bookmark" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_bookmark" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_highlight_r" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_highlight_r" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_marker_r" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_marker_r" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".Icon_marker_book" android:targetActivity=".Start" android:exported="true"
+        android:icon="@mipmap/icon_marker_book" android:enabled="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
     <provider android:name=".ExportProvider" android:authorities="io.github.schung_pixel.pdfreflow.export"
         android:exported="false" android:grantUriPermissions="true"/>
   </application>

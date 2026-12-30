@@ -2,6 +2,7 @@
 import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn } from './ui.js';
 import { app, setApp } from './settings.js';
 import * as store from './store.js';
+import { android } from './native.js';
 import * as covers from './covers.js';
 import * as find from './find.js';
 import * as fulltext from './fulltext.js';
@@ -451,6 +452,12 @@ function paintSettings() {
   setSwitch($('left-hand'), app.leftHand);
   document.documentElement.toggleAttribute('data-left', app.leftHand);
   for (const b of $('app-theme').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.theme));
+  // 홈 화면 아이콘은 설치형 앱에서만 바꿀 수 있다. 웹 앱은 설치한 뒤에는 바뀌지 않는다.
+  if (android?.setIcon) {
+    $('app-icon-row').hidden = false;
+    const now = android.icon();
+    for (const b of $('app-icon').children) b.setAttribute('aria-pressed', String(b.dataset.value === now));
+  }
   setSwitch($('backup-files'), app.backupFiles);
   $('backup-files-note').textContent = app.backupFiles ? '다른 폰에서 바로 이어 읽기' : '주석과 읽던 위치만 저장';
   $('backup-last').textContent = app.backedUp ? `마지막 백업 ${day(app.backedUp)}` : '아직 만든 적 없음';
@@ -607,6 +614,12 @@ export function init(actions) {
     setApp({ theme: value });
     paintSettings();
     act.changed();
+  });
+  $('app-icon').addEventListener('click', (e) => {
+    const value = e.target.closest('button')?.dataset.value;
+    if (!value) return;
+    android.setIcon(value);
+    paintSettings();
   });
   $('lib-text').addEventListener('input', showResults);
   $('lib-search').addEventListener('submit', (e) => {

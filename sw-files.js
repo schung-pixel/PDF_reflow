@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '6e42d5b68635';
+export const VERSION = 'bc2acf3931ec';
 export const FILES = [
 "./",
 "index.html",
@@ -56,6 +56,14 @@ export const FILES = [
 "js/ui.js",
 "js/viewsheet.js",
 "js/words.js",
+"icons/app/bookmark.svg",
+"icons/app/brush_r.svg",
+"icons/app/cut_book.svg",
+"icons/app/drawn_book.svg",
+"icons/app/highlight_r.svg",
+"icons/app/lines.svg",
+"icons/app/marker_book.svg",
+"icons/app/marker_r.svg",
 "icons/icon-192.png",
 "icons/icon-512.png",
 "icons/icon-maskable-512.png",
