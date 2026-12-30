@@ -25,13 +25,15 @@ function faces() {
     ? item(bookmarked ? 'bookmark-on' : 'bookmark', bookmarked ? '책갈피 해제' : '책갈피 추가', 'bookmark', { pressed: bookmarked })
     : item(mode === 'pdf' ? 'reflow' : 'page', mode === 'pdf' ? '리플로우로 전환' : '원본으로 전환', 'toggle');
   const { column } = state, turn = turnButton();
+  // 옆 막대에서는 뒤로 버튼을 맨 위에 둔다. 왼쪽 위에 따로 두면 첫 줄이 가린다.
+  const back = { icon: 'back', label: '목록으로', run: () => $('back').click(), cls: 'rail-back' };
   return {
     items: [item('toc', '목차', 'toc'), item('search', '검색', 'search'),
       ...(mode === 'pdf' && column != null ? [item(column ? 'columns-on' : 'columns', '단 맞춤', 'column', { pressed: column })] : []),
       mode === 'pdf' ? item('fit', '화면 맞춤', 'fit') : item('aa', '보기 설정', 'view'),
       item('more', '더보기', 'more')],
     // 가로의 옆 막대에서는 리플로우 대신 방향 단추를 막대 바로 위에 둔다.
-    lead: state.side && turn ? item(turn.icon, turn.label, 'landscape') : null,
+    lead: state.side ? [back, ...(turn ? [item(turn.icon, turn.label, 'landscape', { cls: 'turn' })] : [])] : null,
     // 화면을 돌릴 수 없는 곳에서는 세로로 갈 길이 없으므로 리플로우를 남긴다.
     round: state.side && !state.fixed ? null : round,
     ready,
@@ -40,6 +42,16 @@ function faces() {
 
 // 방향 단추(PDF 원본). 세로에서는 위 막대의 오른쪽 끝, 가로에서는 옆 막대 위에 둔다.
 const turnButton = () => (state.mode === 'pdf' && state.turn ? { icon: state.turn, label: state.turn === 'portrait' ? '세로 보기' : '가로 보기' } : null);
+
+// 옆 막대가 비좁으면(낮은 화면, 리플로우 단추까지 있을 때) 뒤로 버튼은 왼쪽 위에 그대로 둔다.
+function fitRail() {
+  const back = $('dock').querySelector('.rail-back');
+  if (back) back.hidden = false;
+  const roomy = !!back && root.classList.contains('side-dock')
+    && [...$('dock').querySelectorAll('.pill button')].every((b) => b.offsetHeight >= 44);
+  if (back) back.hidden = !roomy;
+  root.classList.toggle('side-back', roomy);
+}
 
 // 같은 모양이면 다시 만들지 않는다. 스크롤할 때마다 버튼이 바뀌면 길게 누르기가 끊긴다.
 function draw() {
@@ -57,6 +69,7 @@ function draw() {
   }
   // 검색 결과나 안내의 막대는 글이 있어 가로로 눕힌 채 둔다.
   root.classList.toggle('side-dock', state.side && state.face === 'base');
+  fitRail();
   $('seek').hidden = state.face === 'results';
   if (face.round && face.ready === false && state.mode !== 'epub') $('dock').lastElementChild.disabled = true;
 }
@@ -71,7 +84,7 @@ export function reading(on) {
     draw();
   } else {
     state.face = 'base';
-    root.classList.remove('side-dock');
+    root.classList.remove('side-dock', 'side-back');
     hideReturn();
   }
   // 보기를 바꿀 때는 막대를 그대로 둔다. 서재에서 문서를 열 때 숨기는 것은 app.js가 한다.
@@ -167,6 +180,7 @@ export function init(actions) {
   });
 
   $('tool-turn').addEventListener('click', () => act.landscape());
+  window.addEventListener('resize', fitRail);
 
   const range = $('seek-range');
   range.addEventListener('input', () => {

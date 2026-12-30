@@ -66,7 +66,8 @@ export function iconButton({ icon: name, text, label, run, current, pressed, cls
     document.body.append(tip);
     const r = b.getBoundingClientRect(), w = tip.offsetWidth;
     tip.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2))}px`;
-    tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
+    const above = r.top - tip.offsetHeight - 8;
+    tip.style.top = `${above < 8 ? r.bottom + 8 : above}px`; // 맨 위 단추는 아래에 보인다.
   }, () => setTimeout(() => tip?.remove(), 600));
   // 눌러도 고른 글자가 풀리지 않게 한다.
   b.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -121,7 +122,7 @@ export function dock({ items = [], round = null, info = null, lead = null, cls =
   }
   pill.append(...items.map(iconButton));
   const parts = [pill];
-  if (lead) parts.unshift(iconButton({ ...lead, cls: 'round' }));
+  if (lead) parts.unshift(...[lead].flat().map((b) => iconButton({ ...b, cls: b.cls ? `round ${b.cls}` : 'round' })));
   if (round) parts.push(iconButton({ ...round, cls: 'round' }));
   const was = $('dock').querySelector('[aria-current]');
   const from = was?.getBoundingClientRect(), name = was?.getAttribute('aria-label');

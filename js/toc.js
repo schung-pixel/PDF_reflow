@@ -1,4 +1,4 @@
-// 목차 시트: 목차, 쪽 미리보기, 책갈피(PDF) 또는 목차, 책갈피, 하이라이트(EPUB). 탭은 시트 맨 아래.
+// 목차 시트: 목차, 쪽 미리보기, 책갈피(PDF) 또는 목차, 책갈피, 주석(EPUB). 탭은 시트 맨 아래.
 import { $, el, sheet } from './ui.js';
 import { KINDS, notes as allNotes } from './notes.js';
 import { ReflowDocument } from './reflow/document.js';
@@ -11,7 +11,7 @@ const outlines = new WeakMap();
 
 const TABS = {
   pdf: [['toc', '목차'], ['pages', '쪽 미리보기'], ['marks', '책갈피']],
-  epub: [['toc', '목차'], ['marks', '책갈피'], ['notes', '하이라이트']],
+  epub: [['toc', '목차'], ['marks', '책갈피'], ['notes', '주석']],
 };
 
 function row(label, side, onClick, { depth = 0, current = false } = {}) {
@@ -228,7 +228,7 @@ export function noteRow(n, where, onClick) {
   return li;
 }
 const highlights = (current) => list('notes', allNotes().map((n) => noteRow(n, current.book.label(n.page), () => { $('toc').close(); ctx.note(n); })),
-  '아직 하이라이트가 없습니다. 글자를 길게 눌러 선택해 보세요.');
+  '아직 주석이 없습니다. 글자를 길게 눌러 선택해 보세요.');
 
 async function render() {
   const current = ctx.open();

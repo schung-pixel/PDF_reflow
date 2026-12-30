@@ -711,19 +711,18 @@ async function travel(link) {
   const node = await goChapter(Number(chapter), anchor.join('#'));
   if (open === current && from && node && 'note' in link.dataset) visit = { file: current.file, pos: from, node, top: node.getBoundingClientRect().top };
 }
-// 주석 번호를 누르면 읽던 자리에서 내용을 보이고, 원하면 그 자리로 간다(PDF의 참고문헌 미리보기와 같은 모양).
+// 각주 번호를 누르면 읽던 자리에서 내용을 보이고, 원하면 그 자리로 간다(PDF의 참고문헌 미리보기와 같은 모양).
 function showNote(marker, parts, link) {
   const li = el('li'), b = el('button');
   b.type = 'button';
-  b.append(...parts.map((t) => el('span', 'quote', t)), el('small', null, '주석 위치로 이동'));
+  b.append(...parts.map((t) => el('span', 'quote', t)), el('small', null, '각주 위치로 이동'));
   b.addEventListener('click', () => { $('list').close(); travel(link).catch(console.error); });
   li.append(b);
-  openList(marker ? `주석 ${marker}` : '주석', [li]);
+  openList(marker ? `각주 ${marker}` : '각주', [li]);
 }
 // 주석을 읽는 동안 다시 눌린 것은 버린다. 겹치면 '이전 위치로'가 주석 자리를 가리키게 된다.
 let followPending = false;
-const follow = async (e) => {
-  const link = e.target.closest?.('[data-go]');
+const follow = async (e, link = e.target.closest?.('[data-go]')) => {
   if (!link || !open?.book || followPending) return;
   followPending = true;
   try {
@@ -1156,6 +1155,30 @@ paging.init({
     range: viewsheet.lightRange,
     set: viewsheet.lightTo,
   },
+});
+
+// 각주 번호는 작아서, 번호 둘레(가로세로 32px)의 누름도 번호로 받는다. 링크, 표시, 그림처럼
+// 다른 것이 받는 누름은 건드리지 않게 본문의 누르기 처리 가운데 마지막에 둔다.
+const NOTE_REACH = 32;
+let chosen = false; // 누르기 전에 고른 글이 있었는가. 그 누름은 고르기를 푸는 것이다.
+$('content').addEventListener('pointerdown', () => { chosen = !window.getSelection().isCollapsed; });
+$('content').addEventListener('click', (e) => {
+  if (!open?.book || e.defaultPrevented || e.turns || !e.clientX || chosen || !window.getSelection().isCollapsed) return;
+  if (e.target.closest('a, button, input, textarea, figure, img, svg, .shrunk, [data-go]')) return;
+  let link = null, best = Infinity;
+  for (const note of (e.target.closest('section') ?? $('content')).querySelectorAll('[data-note]')) {
+    // 줄이 바뀐 링크는 줄마다 따로 잰다. 전체를 감싼 네모에는 본문 글자도 들어간다.
+    for (const r of note.getClientRects()) {
+      const dx = Math.abs(e.clientX - (r.left + r.right) / 2), dy = Math.abs(e.clientY - (r.top + r.bottom) / 2);
+      if (dx > Math.max(r.width, NOTE_REACH) / 2 || dy > Math.max(r.height, NOTE_REACH) / 2) continue;
+      // 번호가 붙어 있으면 누른 곳에 더 가까운 것
+      const gap = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+      if (gap < best) [link, best] = [note, gap];
+    }
+  }
+  if (!link) return;
+  e.preventDefault(); // 막대를 바꾸거나 쪽을 넘기지 않는다.
+  follow(e, link);
 });
 chrome.init({
   column: toggleColumn,

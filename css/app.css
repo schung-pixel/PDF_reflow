@@ -139,7 +139,7 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 방향 단추의 그림은 휴대폰과 화살표가 함께 있어 크게 그린다. 화면에 보이는 선 굵기는 다른 아이콘과 같다. */
-#tool-turn .icon, #dock:not(.home) > .round:first-child .icon { width: 31px; height: 31px; stroke-width: 1.35; }
+#tool-turn .icon, #dock .round.turn .icon { width: 31px; height: 31px; stroke-width: 1.35; }
 /* ── 서재 ── */
 #home { max-width: 40rem; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 #home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px 8px; min-height: 48px; }
@@ -295,6 +295,9 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 .facts .row { min-height: 40px; }
 .facts .row > span:first-child { flex: none; }
 .facts .value { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.facts .row.long { display: block; padding: 8px 0; }
+.facts .row.long > span:first-child { display: block; margin-bottom: 2px; font-size: 12px; color: var(--sub); }
+.facts .row.long .value { display: block; text-align: left; color: inherit; }
 .row.stack { display: block; padding-top: 14px; }
 .row.stack .seg { margin-top: 12px; }
 /* 앱 아이콘 고르기(설치형 앱): 한 줄에 네 개. 고른 것은 색 고르기처럼 굵은 테두리를 두른다. */
@@ -643,7 +646,9 @@ section[data-page] { position: relative; }
 }
 /* 가로: 위 막대는 뒤로 가기만 남기고, 아래 막대는 옆에 세운다. 둘 다 본문 위에 겹친다. */
 :root.side #bar { height: calc(56px + env(safe-area-inset-top)); background: transparent; pointer-events: none; }
-:root.side #bar #back { width: 40px; height: 40px; pointer-events: auto; }
+:root.side #bar #back { position: relative; width: 40px; height: 40px; pointer-events: auto; }
+:root.side #bar #back::after { content: ''; position: absolute; inset: -5px; }
+:root.side-back #bar #back { display: none; }
 :root.side #title { visibility: hidden; }
 :root.side[data-left] #bar { padding-left: calc(84px + env(safe-area-inset-left)); }
 :root.side-dock #dock { left: auto; right: 0; top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); flex-direction: column; justify-content: center; gap: 8px; width: auto; margin: 0; padding: 0 max(12px, env(safe-area-inset-right)) 0 0; }
@@ -653,8 +658,9 @@ section[data-page] { position: relative; }
 :root.side-dock #dock .round { width: 56px; height: 56px; flex: none; }
 :root.side-dock.bars-off #dock { translate: 120px 0; }
 :root.side-dock.bars-off[data-left] #dock { translate: -120px 0; }
-:root.side-dock #above { bottom: calc(4px + env(safe-area-inset-bottom)); max-width: none; gap: 4px; padding: 0 84px 0 16px; }
+:root.side-dock #above { bottom: calc(6px + env(safe-area-inset-bottom)); max-width: none; gap: 4px; padding: 0 84px 0 16px; }
 :root.side-dock[data-left] #above { padding: 0 16px 0 84px; }
 :root.side #seek { height: 36px; }
-:root.side #seek-from { height: 36px; }
-:root.side #seek-range { height: 36px; }
+:root.side #seek-from { height: 48px; margin-block: -7px; }
+:root.side #seek-range { height: 48px; margin: -7px 0; }
+:root.side #seek :focus-visible { outline-offset: -6px; } /* 초점 테두리는 누르는 곳이 아니라 막대 크기로 */

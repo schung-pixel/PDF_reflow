@@ -197,7 +197,18 @@ function showInfo(file) {
     return row;
   }));
   $('info').showModal();
+  stackLong();
 }
+// 한 줄에 안 들어가는 값은 이름 아래에 왼쪽부터 쓴다. 창이 열려 있어야 줄 수를 알 수 있다.
+function stackLong() {
+  for (const row of $('info-rows').children) {
+    row.classList.remove('long'); // 한 줄 모양에서 다시 잰다.
+    const range = document.createRange();
+    range.selectNodeContents(row.lastChild);
+    row.classList.toggle('long', range.getClientRects().length > 1);
+  }
+}
+window.addEventListener('resize', () => { if ($('info').open) stackLong(); });
 function rename(file) {
   $('rename-text').value = nameOf(file);
   $('rename-form').onsubmit = () => {
