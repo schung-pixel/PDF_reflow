@@ -94,15 +94,30 @@ export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => {
   for (const key of [id, coverKey(id), textKey(id)]) s('data').delete(key);
 });
 
-// 이름과 크기가 같으면 이미 있는 것을 돌려준다.
+// 맥에서 만든 한글 파일 이름은 자모가 풀려 있어(NFD), 같은 이름도 다르게 보일 수 있다.
+export const nameKey = (name) => name.normalize('NFC');
+const STEP = 1 << 20;
+async function sameBytes(a, b) {
+  if (a.size !== b.size) return false;
+  for (let at = 0; at < a.size; at += STEP) {
+    const [x, y] = await Promise.all([a.slice(at, at + STEP).arrayBuffer(), b.slice(at, at + STEP).arrayBuffer()]);
+    if (indexedDB.cmp(x, y) !== 0) return false;
+  }
+  return true;
+}
+
+// 이름, 크기, 내용이 모두 같으면 이미 있는 것을 돌려준다. 이름과 크기만 같은 것은 다른 문서다.
 export async function add(blob, name) {
-  const found = (await list()).find((f) => f.name === name && f.size === blob.size);
-  if (found) return { id: found.id, fresh: false };
+  for (const f of await list()) {
+    if (f.size !== blob.size || nameKey(f.name) !== nameKey(name)) continue;
+    const old = await data(f.id);
+    if (old && await sameBytes(old, blob)) return { id: f.id, fresh: false };
+  }
   const bytes = await blob.arrayBuffer();
   const type = new Uint8Array(bytes, 0, 2).join() === '80,75' ? 'application/epub+zip' : 'application/pdf';
   return again(async () => {
     const t = (await db()).transaction(['files', 'data'], 'readwrite');
-    const req = t.objectStore('files').add({ name, size: blob.size, opened: Date.now() });
+    const req = t.objectStore('files').add({ name: nameKey(name), size: blob.size, opened: Date.now() });
     req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type }), req.result);
     return new Promise((resolve, reject) => {
       t.oncomplete = () => resolve({ id: req.result, fresh: true });

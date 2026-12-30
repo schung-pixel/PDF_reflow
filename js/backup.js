@@ -131,7 +131,31 @@ function merged(old, record, replace) {
   return next;
 }
 
-const keyOf = (r) => `${r.size}/${r.name}`;
+const keyOf = (r) => `${r.size}/${store.nameKey(r.name)}`;
+
+// 백업의 문서가 이 폰의 어느 것인지 찾는다. 파일이 담겨 있으면 내용까지 같아야 하고,
+// 없으면 이름과 크기로 고른다. 한 번 고른 것은 다시 고르지 않는다.
+async function matcher(here) {
+  const left = new Map();
+  for (const r of [...here].sort((a, b) => a.id - b.id)) left.set(keyOf(r), [...(left.get(keyOf(r)) ?? []), r.id]);
+  const hashes = new Map();
+  const hashOf = async (id) => {
+    if (!hashes.has(id)) {
+      const blob = await store.data(id);
+      hashes.set(id, blob ? await hash(blob) : null);
+    }
+    return hashes.get(id);
+  };
+  return async (record, doc) => {
+    const ids = left.get(keyOf(record)) ?? [];
+    for (const [i, id] of ids.entries()) {
+      if (doc.size !== undefined && await hashOf(id) !== doc.sha256) continue;
+      ids.splice(i, 1);
+      return id;
+    }
+    return undefined;
+  };
+}
 
 // 문서를 모두 확인한 다음에 한꺼번에 쓴다. 어디서 실패하든 서재는 그대로다.
 export async function restore(file, list, replace, say, ready) {
@@ -141,12 +165,13 @@ export async function restore(file, list, replace, say, ready) {
   }
   await ready?.(); // 열린 문서를 닫는 일처럼 쓰기 직전에 할 일.
   const here = await store.list();
-  const found = new Map(here.map((r) => [keyOf(r), r.id]));
+  const match = await matcher(here);
   const added = [], changed = [];
   let skipped = 0;
-  for (const { record, size, at } of list.docs) {
+  for (const doc of list.docs) {
+    const { record, size, at } = doc;
     const { id: _, ...rest } = record;
-    const id = found.get(keyOf(rest));
+    const id = await match(rest, doc);
     if (id !== undefined) changed.push({ id, next: (old) => merged(old, rest, replace) });
     else if (size !== undefined) {
       const epub = new Uint8Array(await file.slice(at, at + 2).arrayBuffer()).join() === '80,75';
