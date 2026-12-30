@@ -6,6 +6,8 @@ import { probe } from './page.js';
 export const SKIP = 'button, .page-mark, .note, .textLayer';
 const AROUND = 40; // 같은 말이 여러 번 나올 때 가려내려고 앞뒤로 보는 글자 수
 const ENOUGH = 0.85; // 고른 글자 가운데 이만큼은 찾아야 저장한다
+// 예전에 바꾸지 않고 저장한 기호 글자. 지금 화면에는 다른 글자로 보이므로 그 자리는 어떤 글자든 맞는 것으로 본다.
+const RAW = /[\ue000-\uf8ff\u{f0000}-\u{10fffd}]/u;
 
 const sections = () => [...document.querySelectorAll('#content section[data-page]')].filter((s) => s.firstChild);
 
@@ -151,18 +153,20 @@ export function inReflow(notes) {
   const read = new Map();
   for (const section of sections()) read.set(Number(section.dataset.page), letters(section, SKIP).text);
   for (const note of notes) {
-    const want = compact(note.at?.key ?? note.text ?? '');
-    if (!want) continue; // 원본 화면에서 놓은 메모는 글이 없어 여기 보이지 않는다.
+    const saved = note.at?.key ?? note.text ?? '';
+    if (!compact(saved)) continue; // 원본 화면에서 놓은 메모는 글이 없어 여기 보이지 않는다.
+    const like = new RegExp(`(?=(${saved.split(RAW).map((s) => compact(s).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('.')}))`, 'gu');
     for (const page of note.at ? [note.at.page] : [note.page, note.page - 1]) {
       const text = read.get(page);
       if (text == null) continue;
-      let start = note.at?.start;
-      if (start == null || text.slice(start, start + want.length) !== want) {
-        const found = places(text, want);
+      const found = [...text.matchAll(like)];
+      let hit = found.find((m) => m.index === note.at?.start);
+      if (!hit) {
         if (!found.length || (!note.at && found.length > 1)) continue;
-        start = found.sort((a, b) => Math.abs(a - (note.at?.start ?? 0)) - Math.abs(b - (note.at?.start ?? 0)))[0];
+        const from = note.at?.start ?? 0;
+        hit = found.sort((a, b) => Math.abs(a.index - from) - Math.abs(b.index - from))[0];
       }
-      out.push({ kind: note.kind, color: note.color, comment: note.comment, page, start, end: start + want.length, of: note });
+      out.push({ kind: note.kind, color: note.color, comment: note.comment, page, start: hit.index, end: hit.index + hit[1].length, of: note });
       break;
     }
   }

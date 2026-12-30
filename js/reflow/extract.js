@@ -1,7 +1,7 @@
 // 한 쪽에서 글자, 그림, 선을 화면 좌표(왼쪽 위가 원점, 단위 pt)로 뽑아낸다.
 // DOM에 의존하지 않으므로 Node에서도 시험할 수 있다.
 import { inside, union } from './graphics.js';
-import { symbolTable, symbols } from '../symbols.js';
+import { fontTables, shown } from '../symbols.js';
 
 // pdf.js가 준 글 조각 하나를 가리키는 값
 export const textKey = (it) => `${it.transform[4]},${it.transform[5]},${it.str}`;
@@ -24,15 +24,7 @@ export async function extractPage(page, pdfjs) {
     return fontInfo.get(id);
   };
 
-  const tables = new Map();
-  const tableOf = (id) => {
-    if (!tables.has(id)) {
-      let table = null;
-      try { table = page.commonObjs.has(id) ? symbolTable(page.commonObjs.get(id)?.name || '') : null; } catch { /* 글꼴 정보가 없으면 그대로 */ }
-      tables.set(id, table);
-    }
-    return tables.get(id);
-  };
+  const tableOf = fontTables(page);
 
   let items = [];
   for (const it of text.items) {
@@ -41,8 +33,7 @@ export async function extractPage(page, pdfjs) {
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
     // 낱말 사이의 제어 문자는 빈칸을 그렇게 적은 것이다. 나머지는 버린다.
     let str = it.str.replace(/(?<=\S)[\u0000-\u0008\u000b-\u001f]+(?=[^\s\u0000-\u001f])/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
-    const table = tableOf(it.fontName);
-    if (table) str = symbols(str, table);
+    str = shown(str, tableOf(it.fontName));
     if (!str || !size) continue;
     // 세로쓰기 워터마크처럼 기울어진 글자는 리플로우에서 뺀다.
     if (Math.abs(Math.atan2(t[1], t[0])) > 0.1) continue;

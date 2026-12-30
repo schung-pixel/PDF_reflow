@@ -4,6 +4,7 @@ import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as ocr from './ocr/index.js';
 import { tone } from './tone.js';
 import { readableContent } from './marks.js';
+import { named } from './symbols.js';
 
 const hooks = { draw: () => {} };
 export const onDraw = (fn) => { hooks.draw = fn; };
@@ -119,6 +120,7 @@ async function fillText(pdf, num, paper, visibleOnly) {
     if (paper.region) {
       source = { ...source, items: source.items.map((it) => (it.transform && !within(paper.region, paper.viewport, it) ? { ...it, str: '' } : it)) };
     }
+    source = await named(page, source);
     const wait = () => (visibleOnly ? null : gate); // visibleOnly는 리플로우가 자리를 재려고 부르는 것이라 미루지 않는다.
     await wait();
     if (stale()) return;

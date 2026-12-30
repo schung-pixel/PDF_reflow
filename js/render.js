@@ -352,8 +352,9 @@ export async function renderBlocks(doc, num, urls, view = {}) {
     else if (b.type === 'p') {
       node = fillRuns(el('p', [b.small && 'small', b.bullet && 'bullet'].filter(Boolean).join(' ')), b.runs, true, true);
       // 설명 문단 앞머리의 자기 번호는 누르는 말이 아니다.
-      const text = node.textContent.trim(), own = node.querySelector('.figref');
-      if (own && isCaption(text) && text.replace(/^[<〈\[［【(]\s*/, '').startsWith(own.textContent)) own.replaceWith(own.textContent);
+      const text = node.textContent.trim(), own = node.querySelector('.figref'), titled = isCaption(text);
+      if (titled && text.length < 160) node.classList.add('caption');
+      if (own && titled && text.replace(/^[<〈\[［【(]\s*/, '').startsWith(own.textContent)) own.replaceWith(own.textContent);
     }
     else if (b.type === 'table' && view.tables !== 'image') {
       node = renderTable(b.rows, num);

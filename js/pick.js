@@ -2,8 +2,10 @@
 import { $ } from './ui.js';
 import { textRects } from './marks.js';
 import { barsShown } from './chrome.js';
+import { android } from './native.js';
 
-const GAP = 8, HANDLE = 28, MENU = 60; // HANDLE은 휴대폰의 선택 손잡이, MENU는 휴대폰의 기본 선택 메뉴 높이
+// HANDLE은 휴대폰의 선택 손잡이, MENU는 휴대폰의 기본 선택 메뉴 높이. 앱(APK)은 본문에서 기본 메뉴를 띄우지 않는다.
+const GAP = 8, HANDLE = 28, MENU = android?.ownMenu ? 0 : 60;
 let range = null;
 
 export function initPick(run) {

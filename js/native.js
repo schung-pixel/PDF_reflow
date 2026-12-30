@@ -42,8 +42,15 @@ if (android) {
   };
   new MutationObserver(paint).observe(document.documentElement, { attributes: true });
   paint();
-  // 뒤로 가기: 열린 창을 먼저 닫고, 읽는 중이면 목록으로. 처리했으면 true.
+  // 본문에서 글을 고를 때는 앱의 팝업만 띄운다. 입력 칸과 다른 창에서는 휴대폰의 기본 메뉴를 둔다.
+  document.addEventListener('pointerdown', (e) => android.ownMenu?.(!!e.target.closest?.('#content, #pick') && !e.target.closest('input, textarea')), true);
+  // 뒤로 가기: 글을 고른 중이면 선택만 풀고, 열린 창을 먼저 닫고, 읽는 중이면 목록으로. 처리했으면 true.
   window.pdfBack = () => {
+    const selection = window.getSelection();
+    if (!selection.isCollapsed) {
+      selection.removeAllRanges();
+      return true;
+    }
     const dialog = [...document.querySelectorAll('dialog[open]')].pop();
     if (dialog) {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();

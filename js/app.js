@@ -44,6 +44,8 @@ let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장�
 const SIDE = window.matchMedia('(orientation: landscape) and (max-height: 540px)');
 const root = document.documentElement;
 const sideNow = () => root.classList.contains('side');
+// 가로로 쓰던 넓은 쪽이 남아 있으면 세로로 돌아온 순간의 window.innerWidth가 그대로라, 화면 크기는 뿌리 요소에서 읽는다.
+const viewLying = () => root.clientWidth > root.clientHeight;
 // 화면 방향을 돌려 보고 안 되는 곳이면 참. 가로 화면에도 리플로우 단추를 남긴다.
 let fixed = false;
 const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
@@ -85,6 +87,7 @@ const titleOf = (current) => current.file.title || current.book?.title?.normaliz
 
 async function closeFile() {
   leaveVisit();
+  notes.flushNote(); // 다른 문서를 열어도 쓰던 메모가 남는다.
   const old = open;
   open = null;
   notes.useFile(null, () => {});
@@ -297,7 +300,7 @@ function paintTools(current = open) {
   chrome.set({
     side: sideNow(),
     column: pdf && current.file.columns ? !!current.file.view?.column : null,
-    turn: pdf ? (window.innerWidth > window.innerHeight ? 'portrait' : 'landscape') : null,
+    turn: pdf ? (viewLying() ? 'portrait' : 'landscape') : null,
     fixed,
   });
 }
@@ -329,7 +332,7 @@ function suggest() {
   offered = null;
   if (!view.offered) {
     if (file.columns && view.column === undefined) offered = { text: '2단 문서입니다', go: '단 맞춤', run: toggleColumn };
-    else if (file.wide && !wantsLandscape(file) && view.landscape === undefined && window.innerHeight > window.innerWidth) {
+    else if (file.wide && !wantsLandscape(file) && view.landscape === undefined && !viewLying()) {
       offered = { text: '가로로 긴 문서입니다', go: '가로 보기', run: toggleLandscape };
     }
   }
@@ -360,7 +363,7 @@ async function toggleColumn() {
 // 지금 화면과 반대쪽으로 돌린다. 세로 보기는 폰을 옆으로 들고 있어도 세로로 잡고, 문서를 닫으면 풀린다.
 async function toggleLandscape() {
   if (!open?.reader?.original) return;
-  const current = open, on = window.innerWidth <= window.innerHeight;
+  const current = open, on = !viewLying();
   if (!await lockScreen(on ? 'landscape' : 'portrait')) {
     fixed = true;
     paintTools();
@@ -519,12 +522,12 @@ async function toggleMode() {
 }
 
 // 폰을 돌리면 접을 표가 달라진다. 주소창이 숨겨질 때도 resize가 오므로 폭이 바뀔 때만 한다.
-let width = window.innerWidth, lying = window.innerWidth > window.innerHeight;
+let width = root.clientWidth, lying = viewLying();
 window.addEventListener('resize', () => {
-  if (window.innerWidth === width) return;
-  width = window.innerWidth;
-  const turned = lying !== window.innerWidth > window.innerHeight;
-  lying = window.innerWidth > window.innerHeight;
+  if (root.clientWidth === width) return;
+  width = root.clientWidth;
+  const turned = lying !== viewLying();
+  lying = viewLying();
   find.clear();
   // 화면을 새로 짓는 중에 돌아가도 가로 배치는 맞춰 둔다.
   if (open && !open.book && root.classList.contains('pdf-view')) {

@@ -4,13 +4,15 @@ import * as store from './store.js';
 import * as ocr from './ocr/index.js';
 import { openBook } from './epub/read.js';
 import { readable } from './marks.js';
+import { named } from './symbols.js';
 
 let options = {};
 export const init = (pdfOptions) => { options = pdfOptions; };
 
 // PDF는 쪽마다, EPUB은 장마다의 글(pages). EPUB은 그 장의 차례 제목(labels)도 둔다. 스캔한 쪽은 인식해 둔 것만 쓴다(여기서 인식을 시작하지 않는다).
 async function fromPdf(blob) {
-  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...options });
+  // 기호 글꼴을 가리려면 글꼴 이름이 있어야 한다(fontExtraProperties).
+  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...options, fontExtraProperties: true });
   try {
     const pdf = await task.promise;
     const pages = [];
@@ -23,6 +25,7 @@ async function fromPdf(blob) {
         if (read) items = ocr.asTextContent(read, page, pdfjs.Util).items;
         else empty++;
       }
+      ({ items } = await named(page, { items }));
       pages.push(readable(items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('')));
       page.cleanup();
     }

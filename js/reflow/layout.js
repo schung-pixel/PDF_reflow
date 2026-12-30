@@ -485,6 +485,11 @@ function paragraphs(list, page, ctx, notes) {
     else appendLine(notes[notes.length - 1].runs, l, ctx.spacing, false);
   }
 
+  // 괄호로 시작하는 제목은 한 줄로 끝나지만, 첫 줄이 단의 오른쪽 끝까지 찼으면 다음 줄로 이어진 것이다.
+  // 그 줄만큼 넓은 줄이 따로 없으면 끝까지 찼는지 알 수 없어 나눈다. 단위나 출처 줄은 제목이 아니다.
+  const runsOn = (line, next) => right - line.x1 <= line.size * 2.5 && lines.some((l) => l !== line && l.x1 >= line.x1 - line.size) &&
+    !/^\s*(?:※|[(（\[［]?\s*(?:단위|자료|출처|주\s*[:：)\d]|Source|Note|Unit))/i.test(next);
+
   const out = [];
   let para = null;
   let prev = null;
@@ -522,7 +527,8 @@ function paragraphs(list, page, ctx, notes) {
       const stacked = prev.x0 - left > (right - left) * 0.4 && Math.abs(e.x0 - prev.x0) < e.size * 0.5 &&
         prev.x1 - prev.x0 < (right - left) * 0.5;
       fresh = stacked || gap > prev.size * Math.max(pitch * 1.3, pitch + 0.35) || gap <= 0 || sizeChange || bullet || indented ||
-        shortEnd || outdented || CAPTION.test(text) || SECTION_START.test(text) || para.caption || !para.bulletStart && !para.capStart &&
+        shortEnd || outdented || CAPTION.test(text) || SECTION_START.test(text) ||
+        para.caption && !runsOn(prev, text) || !para.bulletStart && !para.capStart &&
         // 굵은 소제목 다음에 오는 본문이나 '굵은 말머리 + 본문' 줄은 새 문단이다.
         (para.allBold && !e.allBold || e.bold && !prev.bold && SENTENCE_END.test(mainText(prev)));
       // "1. 서론" 같은 절 제목은 글머리처럼 보인다. 한 줄을 다 채우지 않은 굵은 번호 줄 뒤에

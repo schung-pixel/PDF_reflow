@@ -1,6 +1,7 @@
 // EPUB의 주석 위치: 장 번호와, 그 장의 글자(빈칸 제외) 가운데 몇째부터 몇째까지인지.
 // 글꼴이나 크기를 바꿔도 같은 글자를 가리킨다. 표시는 문서를 고치지 않는 CSS 강조 기능으로 한다.
-import { letters } from './marks.js';
+import { letters, compact } from './marks.js';
+import { unmark } from './split.js';
 
 const sections = () => [...document.querySelectorAll('#content section[data-page]')].filter((s) => s.firstChild);
 // 표를 접을 때 생기는 버튼의 글은 책의 글이 아니다.
@@ -23,11 +24,34 @@ export function selected(range) {
   return out;
 }
 
-function rangeIn(at, note) {
-  if (!at[note.start] || !at[note.end - 1]) return null;
+// 가까운 곳에서 그 글이 시작하는 자리. 없으면 -1.
+function nearest(text, want, from) {
+  const before = text.lastIndexOf(want, from), after = text.indexOf(want, from);
+  return before < 0 || (after >= 0 && after - from < from - before) ? after : before;
+}
+
+// 저장한 번호가 가리키는 글이 저장해 둔 글과 다르면 제자리를 다시 찾는다.
+// 예전에는 책에 든 숨은 하이픈을 글자로 세기도 해서 번호가 밀린 것이 있다.
+function span(section, skip, text, { start, end, text: saved }) {
+  const want = compact(saved ?? '');
+  const flat = compact(text);
+  if (!want) return [start, end];
+  // 여러 장에 걸친 주석은 장마다 글의 앞부분이나 뒷부분만 가진다.
+  const fits = (piece) => piece === want || (piece.length > 8 && (want.startsWith(piece) || want.endsWith(piece)));
+  // 지금 방식의 번호가 맞으면 그대로 쓴다. 예전 번호는 숨은 하이픈만큼 뒤로 밀려 있어 맞지 않는다.
+  if (end <= flat.length && fits(flat.slice(start, end))) return [start, end];
+  const old = letters(section, skip, true).text;
+  const was = compact(old.slice(start, end));
+  if (was && fits(was)) return [unmark(old.slice(0, start)).length, unmark(old.slice(0, end)).length];
+  const found = nearest(flat, want, start);
+  return found < 0 ? [start, end] : [found, found + want.length];
+}
+
+function rangeIn(at, [start, end]) {
+  if (!at[start] || !at[end - 1]) return null;
   const range = document.createRange();
-  range.setStart(...at[note.start]);
-  const [node, offset] = at[note.end - 1];
+  range.setStart(...at[start]);
+  const [node, offset] = at[end - 1];
   range.setEnd(node, offset + 1);
   return range;
 }
@@ -38,9 +62,9 @@ function placed(notes, skip) {
   for (const section of sections()) {
     const mine = notes.filter((n) => n.page === Number(section.dataset.page) && n.start != null);
     if (!mine.length) continue;
-    const { at } = bookLetters(section, skip);
+    const { text, at } = bookLetters(section, skip);
     for (const note of mine) {
-      const range = rangeIn(at, note);
+      const range = rangeIn(at, span(section, skip ?? 'button', text, note));
       if (range) out.push([note, range]);
     }
   }

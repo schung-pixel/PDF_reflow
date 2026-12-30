@@ -2,4 +2,8 @@
 <resources>
   <!-- 다크로 앱을 열 때 흰 화면이 번쩍이지 않게 한다. -->
   <color name="app_back">#0B0B0B</color>
+  <!-- 웹뷰는 앱 테마가 밝은지를 보고 화면에 다크 모드를 알린다. -->
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/app_back</item>
+  </style>
 </resources>

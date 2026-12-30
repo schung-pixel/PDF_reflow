@@ -22,6 +22,7 @@ let pending = null; // 지금 선택한 글자
 let placing = false;
 let pdfOf = () => null;
 let onState = () => {}; // 'place' | null
+let draft = null; // 열린 주석 창에 쓴 글을 저장하는 함수
 
 export function useFile(next, save) {
   file = next;
@@ -255,21 +256,24 @@ export function edit(note, fresh = false) {
   const target = file;
   const same = (n) => n.id === note.id || (!!note.group && n.group === note.group);
   let removed = false;
-  // 뒤로 가기나 바깥을 눌러 닫아도 쓴 글을 잃지 않는다.
-  $('note').addEventListener('close', () => {
+  let last = [note.comment ?? '', note.kind, note.color ?? 'yellow']; // 마지막으로 저장한 것
+  // closing이 아니면 창을 둔 채 저장한다(앱이 가려질 때). 그때는 빈 메모를 지우지 않는다.
+  draft = (closing) => {
     const comment = $('note-text').value.trim();
     if (file !== target) return;
     if (picked && !removed) setApp({ hlColor: color }); // 다음 형광펜도 이 색
-    if (removed || (note.kind === 'memo' && !comment)) change((all) => all.filter((n) => !same(n)));
-    else if (fresh) change((all) => [...all.filter((n) => !same(n)), { ...note, comment }]);
-    else if (comment !== (note.comment ?? '') || style !== note.kind || color !== (note.color ?? 'yellow')) {
+    if (removed || (note.kind === 'memo' && !comment)) {
+      if (closing) change((all) => all.filter((n) => !same(n)));
+    } else if (fresh) change((all) => [...all.filter((n) => !same(n)), { ...note, comment }]);
+    else if (comment !== last[0] || style !== last[1] || color !== last[2]) {
+      last = [comment, style, color];
       change((all) => all.map((n) => {
         if (!same(n)) return n;
         const { color: old, ...rest } = n;
         return { ...rest, comment, kind: style, ...(style === 'highlight' ? colored(color) : {}) };
       }));
     }
-  }, { once: true });
+  };
   $('note-save').onclick = () => $('note').close();
   $('note-delete').hidden = fresh;
   $('note-delete').onclick = () => {
@@ -277,6 +281,20 @@ export function edit(note, fresh = false) {
     $('note').close();
   };
   $('note').showModal();
+}
+
+// 뒤로 가기나 바깥을 눌러 닫아도 쓴 글을 잃지 않는다.
+function closed() {
+  if ($('note').open) return; // 닫힌 알림이 늦게 와, 그 사이에 새 창이 열렸다.
+  draft?.(true);
+  draft = null;
+}
+// 문서를 바꾸기 전에 부른다. close 알림은 늦게 오므로 먼저 저장하고 닫는다.
+export function flushNote() {
+  if (!$('note').open) return;
+  draft?.(true);
+  draft = null;
+  $('note').close();
 }
 
 export function setPlacing(on) {
@@ -360,6 +378,9 @@ export function initNotes(getPdf, state) {
     timer = setTimeout(readSelection, 250);
   });
   $('content').addEventListener('click', tap);
+  $('note').addEventListener('close', closed);
+  // 앱이 가려진 사이에 꺼져도 쓰던 글이 남게 한다.
+  document.addEventListener('visibilitychange', () => { if (document.hidden && $('note').open) draft?.(false); });
 }
 
 // ── PDF로 내보내기: pdf.js의 주석 저장 형식으로 바꿔 넣는다 ──

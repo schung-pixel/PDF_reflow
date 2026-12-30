@@ -4,16 +4,17 @@ import { unmark } from './split.js';
 import { symbols } from './symbols.js';
 
 // root 안의 글자를 빈칸 없이 이어 붙이고, 각 글자가 어느 노드의 몇째인지 기억한다.
-export function letters(root, skip) {
+// marks면 숨은 하이픈 따위도 글자로 센다(예전에 저장한 번호를 읽을 때만).
+export function letters(root, skip, marks = false) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, skip ? { acceptNode: (n) => (n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) } : null);
   let text = '';
   const at = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const s = node.data;
-    // 양쪽 정렬이 넣은 줄바꿈 표시는 글자로 세지 않는다.
+    // 숨은 하이픈과 줄바꿈 표시는 양쪽 정렬이 넣었든 책에 있든 글자로 세지 않는다. 그래야 저장한 번호가 보기 설정을 따라 밀리지 않는다.
     const split = node.parentElement.closest('[data-split]');
     for (let i = 0; i < s.length; i++) {
-      if (/\s/.test(readable(s[i])) || (split && !unmark(s[i]))) continue;
+      if (/\s/.test(readable(s[i])) || (!unmark(s[i]) && (!marks || split))) continue;
       text += s[i].toLowerCase()[0];
       at.push([node, i]);
     }

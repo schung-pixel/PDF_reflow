@@ -9,7 +9,7 @@ const TRIES = ['', '-0.012em', '-0.025em', '0.012em', '0.025em', '0.04em'];
 const WIDE = 3; // 보통 공백의 몇 배부터 벌어진 것으로 볼지
 const SPLITS = 30; // 한 문단에서 손대는 단어 수의 상한
 const DOT = /^[·ㆍᆞ‧∙⋅・･•]/, DOTS = /(?<=\S)(?=[·ㆍᆞ‧∙⋅・･•])/g;
-const KEPT = 'h1, h2, h3, h4, h5, h6, table, pre, code, .cite, .figref'; // 단어를 자르지 않는 곳과 글을 그대로 읽는 곳
+const KEPT = 'h1, h2, h3, h4, h5, h6, table, pre, code, .cite, .figref, .caption'; // 단어를 자르지 않는 곳과 글을 그대로 읽는 곳
 const changed = new WeakMap(); // 고친 글 조각의 원래 글
 
 const textNodes = (p) => {
@@ -111,6 +111,6 @@ export function balance(root) {
   if (on) join(root);
   for (const p of root.querySelectorAll('p')) {
     p.style.letterSpacing = '';
-    if (on && p.offsetParent) fit(p, range);
+    if (on && p.offsetParent && !p.matches('.caption')) fit(p, range);
   }
 }

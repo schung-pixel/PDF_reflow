@@ -1,5 +1,6 @@
 // 문서 전체에서 낱말 찾기.
 import { compact, readable, ranges } from './marks.js';
+import { named } from './symbols.js';
 import { unmark } from './split.js';
 import * as ocr from './ocr/index.js';
 
@@ -18,6 +19,7 @@ async function pageText(pdf, pdfjs, num) {
       if (read) content = ocr.asTextContent(read, page, pdfjs.Util);
       else return readable(content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join(''));
     }
+    content = await named(page, content);
     pages.set(num, readable(content.items.map((i) => i.str + (i.hasEOL ? ' ' : '')).join('')));
   }
   return pages.get(num);
@@ -37,7 +39,7 @@ export async function searchText(count, textOf, query, onPage, cancelled) {
     let flat = '';
     const at = [];
     for (let i = 0; i < text.length; i++) {
-      if (/\s/.test(text[i])) continue;
+      if (/\s/.test(text[i]) || !unmark(text[i])) continue; // 책에 든 숨은 하이픈이 낱말을 가르지 않게 한다.
       flat += text[i].toLowerCase()[0];
       at.push(i);
     }

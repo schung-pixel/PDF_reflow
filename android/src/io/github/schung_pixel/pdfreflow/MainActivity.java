@@ -17,13 +17,20 @@ import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
+import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
 import android.view.MotionEvent;
 import android.view.InputDevice;
 import android.os.SystemClock;
@@ -72,12 +79,15 @@ public class MainActivity extends Activity {
     private boolean reading;
     private boolean touching, wantLift; // 손가락이 화면에 있는지, 떼면 웹앱에 알릴지
     private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
+    private volatile boolean ownMenu; // 본문을 누른 뒤에는 휴대폰의 선택 메뉴를 비우고 앱의 팝업만 띄운다.
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(chosen, new IntentFilter(CHOSEN), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(chosen, new IntentFilter(CHOSEN));
+        // 저장 위치를 고르는 사이에 화면이 내려갔다 다시 만들어지면 저장할 파일을 이어받는다.
+        if (saved != null && saved.getString("export") != null) exportFile = new File(saved.getString("export"));
         root = new FrameLayout(this);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -87,7 +97,12 @@ public class MainActivity extends Activity {
         });
         // 시험용 빌드에서만 Mac의 개발자 도구를 붙일 수 있다.
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
-        web = new WebView(this);
+        web = new WebView(this) {
+            @Override
+            public ActionMode startActionMode(ActionMode.Callback callback, int type) {
+                return super.startActionMode(quiet(callback), type);
+            }
+        };
         // 지난번에 본 화면 색으로 시작해, 웹앱이 그려지기 전에 흰 화면이 번쩍이지 않게 한다.
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int back = getPreferences(MODE_PRIVATE).getInt("back", night ? 0xFF0B0B0B : 0xFFF4F4F1);
@@ -108,6 +123,47 @@ public class MainActivity extends Activity {
         boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         if (saved == null && !fromHistory) take(getIntent());
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    // 선택 손잡이는 그대로 두고 메뉴 항목만 비운다. 항목이 없으면 메뉴가 뜨지 않는다.
+    private ActionMode.Callback quiet(ActionMode.Callback callback) {
+        return new ActionMode.Callback2() {
+            @Override
+            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                boolean made = callback.onCreateActionMode(mode, menu);
+                if (ownMenu) menu.clear();
+                return made;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+                boolean changed = callback.onPrepareActionMode(mode, menu);
+                if (ownMenu) menu.clear();
+                return changed || ownMenu;
+            }
+
+            @Override
+            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                return callback.onActionItemClicked(mode, item);
+            }
+
+            @Override
+            public void onDestroyActionMode(ActionMode mode) {
+                callback.onDestroyActionMode(mode);
+            }
+
+            @Override
+            public void onGetContentRect(ActionMode mode, View view, Rect out) {
+                if (callback instanceof ActionMode.Callback2) ((ActionMode.Callback2) callback).onGetContentRect(mode, view, out);
+                else super.onGetContentRect(mode, view, out);
+            }
+        };
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (exportFile != null) state.putString("export", exportFile.getPath());
     }
 
     @Override
@@ -247,19 +303,35 @@ public class MainActivity extends Activity {
         if (request == PICK && picking != null) {
             picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
             picking = null;
-        } else if (request == SAVE && uri != null && exportFile != null) {
+        } else if (request == SAVE && uri != null) {
             File from = exportFile;
+            if (from == null || !from.isFile()) {
+                discard(uri, false);
+                return;
+            }
             new Thread(() -> {
+                boolean opened = false;
                 try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    opened = true;
                     copy(in, out);
                     toast("저장했습니다.");
                     saved();
                 } catch (IOException | RuntimeException e) {
                     Log.e(TAG, "저장 실패", e);
-                    toast("저장하지 못했습니다.");
+                    discard(uri, opened);
                 }
             }).start();
         }
+    }
+
+    // 내용을 채우지 못한 파일은 남기지 않는다. 원래 있던 파일을 골랐고 아직 손대지 않았으면 그대로 둔다.
+    private void discard(Uri uri, boolean touched) {
+        try (ParcelFileDescriptor file = touched ? null : getContentResolver().openFileDescriptor(uri, "r")) {
+            if (file == null || file.getStatSize() == 0) DocumentsContract.deleteDocument(getContentResolver(), uri);
+        } catch (IOException | RuntimeException e) {
+            Log.e(TAG, "빈 파일 지우기 실패", e);
+        }
+        toast("저장하지 못했습니다. 다시 내보내 주세요.");
     }
 
     @Override
@@ -448,6 +520,11 @@ public class MainActivity extends Activity {
             event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
             web.dispatchTouchEvent(event);
             event.recycle();
+        }
+
+        @JavascriptInterface
+        public void ownMenu(boolean on) {
+            ownMenu = on;
         }
 
         @JavascriptInterface
