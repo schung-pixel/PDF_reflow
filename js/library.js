@@ -7,6 +7,7 @@ import * as covers from './covers.js';
 import * as find from './find.js';
 import * as fulltext from './fulltext.js';
 import * as backup from './backup.js';
+import * as ocr from './ocr/index.js';
 
 let tab = 'home'; // home | search
 // 서재는 PDF 칸과 EPUB 칸으로 나뉜다. 칸마다 보던 자리를 기억한다.
@@ -473,8 +474,12 @@ function day(time) {
 function makeBackup() {
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
   const name = `Read_백업_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${backup.EXTENSION}`;
-  act.offer(name, async (say, stopped) => backup.make(app.backupFiles, (n, all) => say(`만드는 중… ${n}/${all}`), stopped), {
-    size: (blob) => bytes(blob.size),
+  let scanned = false;
+  act.offer(name, async (say, stopped) => {
+    scanned = await ocr.any();
+    return backup.make(app.backupFiles, (n, all) => say(`만드는 중… ${n}/${all}`), stopped);
+  }, {
+    size: (blob) => bytes(blob.size) + (scanned ? ' · 스캔한 쪽에서 인식한 글자는 담기지 않아, 복원한 뒤에 다시 인식합니다.' : ''),
     used() {
       setApp({ backedUp: Date.now() });
       paintSettings();

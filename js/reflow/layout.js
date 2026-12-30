@@ -14,6 +14,9 @@ const SUBNUMBERED = /^\d{1,2}(?:\.\d{1,2})+\.?\s/;
 const SECTION_START = /^\s*(?:Abstract|Keywords|초록|요약)\s*(?:\||:|$)/i;
 const SENTENCE_END = /[.!?。…:]["'”’)\]]?$|[다요음함됨임]\.$/;
 
+// 단위, 출처, 주를 적은 줄은 표 너머의 앞 문단에 이어 붙이지 않는다.
+const NOTE_LINE = /^\s*(?:※|[(（\[［]\s*(?:단위|자료|출처|Source|Unit)|(?:단위|자료|출처|주\s?\d{0,2}|Source|Note|Unit)\s*[:：])/i;
+
 const median = (a) => {
   if (!a.length) return 0;
   const s = [...a].sort((x, y) => x - y);
@@ -22,8 +25,12 @@ const median = (a) => {
 
 // ---------- 줄 만들기 ----------
 
-// 같은 높이에 있고 서로 가까운 글자를 조각으로 묶는다.
-function makeLines(items, maxGap, spaces = []) {
+// 표에서 나란한 두 칸의 숫자는 사이가 좁아도 따로 둔다(자릿수가 많은 열).
+const WHOLE_NUMBER = /^[-−–+(]?\d[\d,.]*[%)]?$/;
+const twoNumbers = (a, b) => WHOLE_NUMBER.test(a.str.trim()) && WHOLE_NUMBER.test(b.str.trim()) && b.x - a.x - a.w > b.size * 0.3;
+
+// 같은 높이에 있고 서로 가까운 글자를 조각으로 묶는다. apart(앞, 뒤)가 참이면 가까워도 나눈다.
+function makeLines(items, maxGap, spaces = [], apart = null) {
   const bySize = [...items].sort((a, b) => b.size - a.size || a.y - b.y || a.x - b.x);
   const rows = [];
   for (const it of bySize) {
@@ -57,7 +64,8 @@ function makeLines(items, maxGap, spaces = []) {
     };
     for (const it of row.items) {
       if (!it.str.trim()) { part.push(it); continue; }
-      if (part.length && it.x - right > maxGap * row.size) push();
+      const before = apart && part.findLast((i) => i.str.trim());
+      if (part.length && (it.x - right > maxGap * row.size || (before && apart(before, it)))) push();
       part.push(it);
       right = Math.max(right, it.x + it.w);
     }
@@ -230,6 +238,79 @@ function findGutter(chunks, width) {
   return best?.x ?? null;
 }
 
+// 목차: 제목과 멀리 떨어진 쪽 번호를 제목 줄 끝에 붙인다. 오른끝을 맞춘 번호가 네 줄 넘게,
+// 아래로 갈수록 커지거나 같게 늘어설 때만 목차로 본다.
+function joinPageNumbers(lines) {
+  const pairs = [];
+  for (const num of lines) {
+    const n = plain(num.runs).trim();
+    if (!/^\d{1,4}$/.test(n)) continue;
+    const host = lines.filter((o) => o !== num && Math.abs(o.y - num.y) < num.size * 0.3 && o.x1 < num.x0)
+      .sort((a, b) => b.x1 - a.x1)[0];
+    if (host && num.x0 - host.x1 > num.size * 2 && /[가-힣A-Za-z]{2}/.test(plain(host.runs))) pairs.push({ num, host, n: Number(n) });
+  }
+  const gone = new Set();
+  for (const first of pairs) {
+    if (gone.has(first.num)) continue;
+    const column = pairs.filter((q) => !gone.has(q.num) && Math.abs(q.num.x1 - first.num.x1) <= 2.5).sort((a, b) => a.num.y - b.num.y);
+    if (column.length < 4 || column.some((q, i) => i && q.n < column[i - 1].n)) continue;
+    for (const { num, host, n } of column) {
+      addRun(host.runs, `\u2003${n}`, false, false, host.runs.at(-1)?.bold);
+      host.items = [...host.items, ...num.items];
+      host.x1 = num.x1;
+      host.entry = true;
+      gone.add(num);
+    }
+  }
+  return lines.filter((l) => !gone.has(l));
+}
+
+// 1단 쪽에서 그림 옆에 놓인 것들의 읽는 순서를 잡는다. 그림의 자리는 그대로 두고 순서 값(at)만 정한다.
+function orderBesideFigures(elements, page) {
+  const figures = elements.filter((e) => e.type === 'figure');
+  const lines = elements.filter((e) => e.type === 'line');
+  const center = (e) => (e.x0 + e.x1) / 2;
+  // 나란한 두 그림은 저마다 제목, 그림, 출처를 이어서 읽는다.
+  const paired = new Set();
+  for (const a of figures) {
+    const narrow = (f) => f.x1 - f.x0 < page.width * 0.55;
+    const b = figures.find((o) => o !== a && !paired.has(o) && narrow(a) && narrow(o) && center(a) < page.width / 2 && center(o) > page.width / 2 &&
+      Math.min(a.y1, o.y1) - Math.max(a.y0, o.y0) > Math.min(a.y1 - a.y0, o.y1 - o.y0) * 0.6);
+    if (!b || paired.has(a)) continue;
+    const middle = (center(a) + center(b)) / 2;
+    const own = (f) => {
+      const side = lines.filter((l) => l.at == null && (f === a ? l.x1 <= middle + 8 : l.x0 >= middle - 8));
+      return {
+        above: side.filter((l) => l.y > f.y0 - 40 && l.y <= f.y0 + 2).sort((p, q) => p.y - q.y),
+        below: side.filter((l) => l.y0 >= f.y1 - 2 && l.y0 < f.y1 + 30).sort((p, q) => p.y - q.y),
+      };
+    };
+    const [left, right] = [own(a), own(b)];
+    // 양쪽에 제목이나 출처가 함께 있을 때만 짝으로 읽는다.
+    if (!(left.above.length && right.above.length) && !(left.below.length && right.below.length)) continue;
+    let at = Math.min(a.y0, b.y0, ...[...left.above, ...right.above].map((l) => l.y0));
+    for (const e of [...left.above, a, ...left.below, ...right.above, b, ...right.below]) e.at = at += 0.001;
+    paired.add(a).add(b);
+  }
+  // 그림 옆의 짧은 설명은 그림이 가운데를 끊지 않게 그림 앞에 모아 읽는다.
+  for (const f of figures) {
+    if (paired.has(f) || f.x1 - f.x0 < page.width * 0.4) continue;
+    const beside = lines.filter((l) => l.at == null && l.x1 <= f.x0 + 2 && l.x1 - l.x0 < page.width * 0.25 &&
+      l.y > f.y0 - l.size * 1.5 && l.y0 < f.y1).sort((p, q) => p.y - q.y);
+    beside.forEach((l, i) => { l.at = f.y0 - 1 + i * 0.001; });
+  }
+}
+
+// 긴 표 둘이 좌우로 나란하면 글줄이 적어도 2단이다. 표마다 제 제목 다음에 읽는다.
+function tableGutter(blocks, page) {
+  const tall = blocks.filter((b) => b.type === 'table' && b.x1 - b.x0 < page.width * 0.55 && b.y1 - b.y0 > page.height * 0.4);
+  for (const a of tall) {
+    const b = tall.find((o) => o.x0 >= a.x1 && Math.min(a.y1, o.y1) - Math.max(a.y0, o.y0) > (a.y1 - a.y0) * 0.6);
+    if (b) return (a.x1 + b.x0) / 2;
+  }
+  return null;
+}
+
 // 단 순서: 전체 폭 요소를 경계로 삼아, 그 사이에서는 왼쪽 단을 모두 읽고 오른쪽 단으로 간다.
 // 두 단에 걸친 표나 그림의 설명은 좁아도 거기에 붙여 둔다. 그러지 않으면 단의 글 사이에 낀다.
 function keepCaptions(sorted, boxes) {
@@ -277,7 +358,7 @@ function keepCaptions(sorted, boxes) {
 }
 
 function orderElements(elements, gutter) {
-  const sorted = [...elements].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const sorted = [...elements].sort((a, b) => (a.at ?? a.y0) - (b.at ?? b.y0) || a.x0 - b.x0);
   if (gutter == null) return [{ list: sorted }];
   const spanning = sorted.filter((e) => e.x0 < gutter - 4 && e.x1 > gutter + 4);
   for (const e of sorted) {
@@ -381,7 +462,7 @@ export function layoutPage(page, ctx) {
     let mine = items.filter((it) => inside(t, itemCenter(it), 2));
     if (!mine.some((i) => i.str.trim())) continue;
     let rows = buildGrid(t, mine, (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
-    if (t.hRulesOnly) rows = buildColumnGrid(makeLines(mine, 0.9, page.spaces), (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
+    if (t.hRulesOnly) rows = buildColumnGrid(makeLines(mine, 0.9, page.spaces, twoNumbers), (cellItems) => joinCell(cellItems, ctx.spacing, page.spaces));
     if (!rows && t.hRulesOnly) {
       // 가로줄 사이가 보통 본문이면 표가 아니다.
       const lines = makeLines(mine, 0.9, page.spaces);
@@ -406,6 +487,8 @@ export function layoutPage(page, ctx) {
     const below = items.find((it) => CAPTION.test(it.str) && it.y > f.y1 && it.y - it.size < f.y1 + 24 && it.x < f.x1 && it.x + it.w > f.x0 - 60);
     const mine = items.filter((it) =>
       !(caption && it.y >= caption.y - 1) && !(below && it.y >= below.y - 2) && (inside(f, itemCenter(it)) || (it.str.trim().length <= 14 && !CAPTION.test(it.str) && it.size < ctx.bodySize * 0.95 &&
+        // 옆 그림 안의 눈금 숫자는 그 그림의 것이다.
+        !figures.some((o) => o !== f && inside(o, itemCenter(it))) &&
         inside({ ...f, x0: f.x0 - 40, x1: f.x1 + 40 }, itemCenter(it), 12))));
     for (const it of mine) box = union(box, { x0: it.x, x1: it.x + it.w, y0: it.y - it.size, y1: it.y + it.size * 0.25 });
     items = items.filter((it) => !mine.includes(it));
@@ -416,7 +499,7 @@ export function layoutPage(page, ctx) {
   const aside = items.filter((it) => side.some((s) => s.items.includes(it)));
   items = items.filter((it) => !aside.includes(it));
   const chunks = makeLines(items, 0.9, page.spaces);
-  const gutter = findGutter(chunks, page.width);
+  const gutter = findGutter(chunks, page.width) ?? tableGutter(blocksFromGraphics, page);
   let lines;
   if (gutter == null) lines = makeLines(items, 4, page.spaces);
   else {
@@ -431,9 +514,11 @@ export function layoutPage(page, ctx) {
   }
 
   const elements = [
-    ...lines.map((l) => ({ type: 'line', ...l, y0: l.y - l.size, y1: l.y })),
+    ...joinPageNumbers(lines).map((l) => ({ type: 'line', ...l, y0: l.y - l.size, y1: l.y })),
     ...blocksFromGraphics,
   ];
+
+  if (gutter == null) orderBesideFigures(elements, page);
 
   const out = [];
   const notes = [];
@@ -523,11 +608,12 @@ function paragraphs(list, page, ctx, notes) {
       const indented = e.x0 - left > e.size * 0.8 && Math.abs(prev.x0 - left) < e.size * 0.5 && !para.bulletStart;
       const shortEnd = right - prev.x1 > prev.size * 3 && SENTENCE_END.test(mainText(prev));
       const outdented = para.bulletStart && e.x0 < para.bulletX - e.size * 0.6;
+      // 쪽 번호가 붙은 목차 줄은 거기서 항목이 끝난다.
       // 단의 오른쪽에 왼끝을 맞춰 쌓은 짧은 줄들(저자, 소속 표기)은 줄마다 따로 둔다.
       const stacked = prev.x0 - left > (right - left) * 0.4 && Math.abs(e.x0 - prev.x0) < e.size * 0.5 &&
         prev.x1 - prev.x0 < (right - left) * 0.5;
       fresh = stacked || gap > prev.size * Math.max(pitch * 1.3, pitch + 0.35) || gap <= 0 || sizeChange || bullet || indented ||
-        shortEnd || outdented || CAPTION.test(text) || SECTION_START.test(text) ||
+        shortEnd || outdented || prev.entry || CAPTION.test(text) || SECTION_START.test(text) ||
         para.caption && !runsOn(prev, text) || !para.bulletStart && !para.capStart &&
         // 굵은 소제목 다음에 오는 본문이나 '굵은 말머리 + 본문' 줄은 새 문단이다.
         (para.allBold && !e.allBold || e.bold && !prev.bold && SENTENCE_END.test(mainText(prev)));
@@ -554,7 +640,7 @@ function paragraphs(list, page, ctx, notes) {
     para.lines++;
     para.bold = para.bold && e.bold;
     para.allBold = para.allBold && e.allBold;
-    para.openEnd = right - e.x1 < e.size * 2.5 && !SENTENCE_END.test(text);
+    para.openEnd = !e.entry && right - e.x1 < e.size * 2.5 && !SENTENCE_END.test(text);
     prev = e;
   }
   flush();
@@ -570,7 +656,7 @@ export function stitch(blocks, spacing) {
       while (i >= 0 && (out[i].type === 'figure' || out[i].type === 'table' || out[i].type === 'footnotes' ||
         (out[i].type === 'p' && (out[i].side || (out[i].small && !b.small) || CAPTION.test(plain(out[i].runs)))))) i--;
       const prev = out[i];
-      if ((b.lead || i < out.length - 1) && prev?.type === 'p' && prev.openEnd && b.page - (prev.lastPage ?? prev.page) <= 1 && prev.small === b.small && Math.abs(prev.size - b.size) < 0.8) {
+      if ((b.lead || i < out.length - 1) && prev?.type === 'p' && prev.openEnd && b.page - (prev.lastPage ?? prev.page) <= 1 && prev.small === b.small && Math.abs(prev.size - b.size) < 0.8 && !NOTE_LINE.test(plain(b.runs))) {
         const merged = { ...prev, runs: prev.runs.map((r) => ({ ...r })), openEnd: b.openEnd, lastPage: b.page };
         appendLine(merged.runs, b, spacing, false);
         out[i] = merged;

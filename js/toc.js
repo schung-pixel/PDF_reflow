@@ -72,8 +72,13 @@ async function headings(pdf, pdfjs, job, stopped) {
         if (title.length > 1 && !/^[\d\s.,()%/-]+$/.test(title)) found.push({ title, page: n, level: b.level });
       }
     }
-    const top = Math.min(...found.map((f) => f.level));
-    job.items = found.map((f) => ({ title: f.title, page: f.page, depth: f.level - top }));
+    // 위에 더 큰 제목이 없는 항목은 들여쓰지 않는다.
+    const above = [];
+    job.items = found.map((f) => {
+      while (above.length && above.at(-1) >= f.level) above.pop();
+      above.push(f.level);
+      return { title: f.title, page: f.page, depth: above.length - 1 };
+    });
     job.page = n;
     job.paint();
   }

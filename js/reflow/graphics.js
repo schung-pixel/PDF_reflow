@@ -54,6 +54,37 @@ function ruleSegments(page) {
   return segs;
 }
 
+// 칸마다 끊어 그은 가로줄은 하나로 잇는다. 4pt 넘게 벌어지면 따로 그은 줄로 보되,
+// 이으면 다른 높이의 줄과 양 끝이 똑같아지는 것은 같은 줄이 끊긴 것이다.
+function joinRules(segs) {
+  const out = segs.filter((s) => !s.h);
+  const flat = segs.filter((s) => s.h).sort((a, b) => a.p - b.p || a.a - b.a);
+  const rows = [];
+  for (const s of flat) {
+    if (rows.length && s.p - rows[rows.length - 1][0].p <= 0.6) rows[rows.length - 1].push(s);
+    else rows.push([s]);
+  }
+  const joined = rows.map((row) => {
+    const parts = [];
+    for (const s of row.sort((a, b) => a.a - b.a)) {
+      const last = parts[parts.length - 1];
+      if (last && s.a - last.b <= 4) last.b = Math.max(last.b, s.b);
+      else parts.push({ ...s });
+    }
+    return parts;
+  });
+  const whole = (a, b) => joined.some((parts) => parts.some((s) => Math.abs(s.a - a) <= 2 && Math.abs(s.b - b) <= 2));
+  for (const parts of joined) {
+    for (let i = 1; i < parts.length; i++) {
+      if (parts[i].a - parts[i - 1].b > 12 || !whole(parts[i - 1].a, parts[i].b)) continue;
+      parts[i - 1].b = parts[i].b;
+      parts.splice(i--, 1);
+    }
+    out.push(...parts);
+  }
+  return out;
+}
+
 const segBox = (s) => (s.h ? { x0: s.a, x1: s.b, y0: s.p, y1: s.p } : { x0: s.p, x1: s.p, y0: s.a, y1: s.b });
 
 // 꺾은선이나 곡선 하나를 길게 이어 그린 것(그래프의 선). 닫힌 모양(둥근 테두리, 동그라미)과 짧게 끊긴 선(빗금)은 아니다.
@@ -176,7 +207,7 @@ export function findTables(page) {
   const grid = (s) => charts.some((c) => (s.h
     ? s.p >= c.y0 - 2 && s.p <= c.y1 + 2 && s.a < c.x1 && s.b > c.x0
     : s.p >= c.x0 - 2 && s.p <= c.x1 + 2 && s.a >= c.y0 - 2 && s.b <= c.y1 + 2));
-  const segs = ruleSegments(page).filter((s) => !grid(s));
+  const segs = joinRules(ruleSegments(page).filter((s) => !grid(s)));
   const groups = cluster(segs.map((s) => ({ ...segBox(s), seg: s })), 2);
   const tables = [];
   const hOnly = [];
@@ -411,18 +442,34 @@ export function buildColumnGrid(lines, joinCell) {
     const out = [];
     for (const l of [...list].sort((a, b) => a.x0 - b.x0)) {
       const last = out[out.length - 1];
-      if (last && l.x0 - last.x1 < size * 0.6) last.x1 = Math.max(last.x1, l.x1);
+      // 오른쪽 맞춤한 숫자 열은 긴 값끼리의 사이가 아주 좁다.
+      if (last && l.x0 - last.x1 < size * 0.3) last.x1 = Math.max(last.x1, l.x1);
       else out.push({ x0: l.x0, x1: l.x1 });
     }
     return out;
   };
-  const cols = cover(lines);
+  // 칸이 더 많은 다른 줄의 두 칸 넘게 걸치는 글(단위 표시 따위)은 열을 가르는 데 쓰지 않는다. 쓰면 그 열들이 하나가 된다.
+  const bands = [];
+  for (const l of [...lines].sort((a, b) => a.y - b.y)) {
+    if (bands.length && l.y - bands[bands.length - 1][0].y < size * 0.4) bands[bands.length - 1].push(l);
+    else bands.push([l]);
+  }
+  const overlap = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  const across = new Set();
+  for (const band of bands) {
+    for (const l of band) {
+      if (bands.some((other) => other.length > band.length && other.filter((o) => overlap(l, o) > 0).length >= 2)) across.add(l);
+    }
+  }
+  const cols = cover(lines.filter((l) => !across.has(l)));
   if (cols.length < 2 || cols.length > 10) return null;
 
   const sorted = [...lines].sort((a, b) => a.y - b.y || a.x0 - b.x0);
   const rows = [];
   for (const l of sorted) {
-    const c = cols.findIndex((q) => l.x0 >= q.x0 - 1 && l.x1 <= q.x1 + 1);
+    let c = cols.findIndex((q) => l.x0 >= q.x0 - 1 && l.x1 <= q.x1 + 1);
+    // 여러 열에 걸치는 글은 가장 많이 겹치는 열에 둔다.
+    if (c < 0 && across.has(l)) c = cols.reduce((best, q, i) => (overlap(l, q) > overlap(l, cols[best]) ? i : best), 0);
     if (c < 0) return null;
     const last = rows[rows.length - 1];
     if (last && l.y - last.y < size * 0.4) last.cells[c].push(l);

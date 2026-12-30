@@ -194,6 +194,8 @@ function renderTable(rows, page) {
       if (rs > 1) td.rowSpan = rs;
       if (cs > 1) td.colSpan = cs;
       else td.style.minWidth = cellWidth(td.textContent.length);
+      // 빈칸 없는 짧은 값(계정명, 날짜, 단위)은 낱말 중간에서 줄을 바꾸지 않는다.
+      if (/^\S{1,14}$/.test(td.textContent.trim())) td.classList.add('whole');
       if (r < headRows) td.classList.add('r0');
       if (col === 0 && cs * 2 <= columns) td.classList.add('c0');
       if (second && col === 1 && cs === 1) td.classList.add('c1');

@@ -71,6 +71,8 @@ export async function cached(pdf, num) {
     return null;
   }
 }
+// 인식해 둔 쪽이 하나라도 있는지. 백업에는 들어가지 않아 만들 때 알려 준다.
+export const any = () => store('readonly', (s) => s.count()).then((n) => n > 0, (e) => { console.error(e); return false; });
 export const forget = (fingerprint) => store('readwrite', (s) => s.delete(IDBKeyRange.bound(`${fingerprint}:`, `${fingerprint}:\uffff`))).catch(console.error);
 
 // ── 스캔한 쪽인지 ──
