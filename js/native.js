@@ -2,7 +2,8 @@
 export const android = window.Android ?? null;
 
 // 다른 앱에서 누르거나 공유한 PDF를 하나씩 가져온다. add(blob, name, onStored)
-export function onIncoming(add) {
+// 넣다가 두 번 앱이 죽은 것은 버리고 skip(name)으로 알린다.
+export function onIncoming(add, skip) {
   if (!android) return;
   let chain = Promise.resolve();
   const taken = new Set();
@@ -11,8 +12,18 @@ export function onIncoming(add) {
       for (const { id, name } of JSON.parse(android.incoming())) {
         if (taken.has(id)) continue;
         taken.add(id);
-        const res = await fetch(`incoming/${id}`);
-        if (res.ok) await add(await res.blob(), name, () => android.done(id));
+        if (android.attempt?.(id) > 2) {
+          android.done(id);
+          skip?.(name);
+          continue;
+        }
+        // 하나를 읽지 못해도 나머지는 가져온다.
+        try {
+          const res = await fetch(`incoming/${id}`);
+          if (res.ok) await add(await res.blob(), name, () => android.done(id));
+        } catch (e) {
+          console.error(e);
+        }
       }
     }).catch(console.error);
     return chain;
@@ -21,17 +32,26 @@ export function onIncoming(add) {
 }
 
 // saved는 앱이 저장을 마쳤거나 받을 앱을 골랐을 때 부른다. 저장 창을 그냥 닫으면 부르지 않는다.
+// 조각을 넘기는 중에 또 부르면 두 파일이 섞이므로 그때는 아무것도 하지 않고 false.
+let handing = false;
 export async function exportFile(file, share, saved) {
-  window.pdfSaved = saved ?? null;
-  android.exportBegin(file.name);
-  const step = 3 << 18; // 3의 배수라 조각마다 base64를 따로 풀 수 있다.
-  for (let i = 0; i < file.size; i += step) {
-    const bytes = new Uint8Array(await file.slice(i, i + step).arrayBuffer());
-    let text = '';
-    for (let j = 0; j < bytes.length; j += 0x8000) text += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
-    android.exportChunk(btoa(text));
+  if (handing) return false;
+  handing = true;
+  try {
+    window.pdfSaved = saved ?? null;
+    android.exportBegin(file.name);
+    const step = 3 << 18; // 3의 배수라 조각마다 base64를 따로 풀 수 있다.
+    for (let i = 0; i < file.size; i += step) {
+      const bytes = new Uint8Array(await file.slice(i, i + step).arrayBuffer());
+      let text = '';
+      for (let j = 0; j < bytes.length; j += 0x8000) text += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
+      android.exportChunk(btoa(text));
+    }
+    android.exportEnd(share);
+    return true;
+  } finally {
+    handing = false;
   }
-  android.exportEnd(share);
 }
 
 if (android) {

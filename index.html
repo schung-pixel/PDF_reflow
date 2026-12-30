@@ -163,6 +163,14 @@
   </form>
   <p class="hint">비우고 저장하면 원래 이름으로 돌아갑니다. 파일 자체의 이름은 바꾸지 않습니다.</p>
 </dialog>
+<dialog id="password" class="sheet-bottom" aria-labelledby="password-title">
+  <h2 id="password-title">암호가 걸린 PDF</h2>
+  <form method="dialog" id="password-form" class="line-form">
+    <input id="password-text" type="password" aria-label="PDF 암호" autocomplete="off" required>
+    <button type="submit">열기</button>
+  </form>
+  <p class="hint" id="password-note" role="status"></p>
+</dialog>
 <dialog id="view-menu" aria-label="보기 방식">
   <div id="view-by" role="group" aria-label="보기"><button type="button" data-value="thumbs" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg><span>그림 목록</span></button><button type="button" data-value="compact" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg><span>촘촘히</span></button><button type="button" data-value="grid" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>격자</span></button></div>
 </dialog>

@@ -472,7 +472,7 @@ function day(time) {
 
 function makeBackup() {
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
-  const name = `리더_백업_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${backup.EXTENSION}`;
+  const name = `Read_백업_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${backup.EXTENSION}`;
   act.offer(name, async (say, stopped) => backup.make(app.backupFiles, (n, all) => say(`만드는 중… ${n}/${all}`), stopped), {
     size: (blob) => bytes(blob.size),
     used() {

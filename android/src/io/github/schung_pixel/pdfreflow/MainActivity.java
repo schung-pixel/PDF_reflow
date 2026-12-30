@@ -63,6 +63,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** 웹앱(assets/web)을 그대로 보여주고, 파일을 주고받는 일만 안드로이드가 맡는다. */
 public class MainActivity extends Activity {
@@ -77,6 +79,7 @@ public class MainActivity extends Activity {
     private OutputStream writing;
     private File exportFile;
     private boolean reading;
+    private boolean restored, crashed; // 시스템이 내렸다가 다시 만든 것인지, 화면이 죽어 다시 여는 것인지.
     private boolean touching, wantLift; // 손가락이 화면에 있는지, 떼면 웹앱에 알릴지
     private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
     private volatile boolean ownMenu; // 본문을 누른 뒤에는 휴대폰의 선택 메뉴를 비우고 앱의 팝업만 띄운다.
@@ -88,6 +91,8 @@ public class MainActivity extends Activity {
         else registerReceiver(chosen, new IntentFilter(CHOSEN));
         // 저장 위치를 고르는 사이에 화면이 내려갔다 다시 만들어지면 저장할 파일을 이어받는다.
         if (saved != null && saved.getString("export") != null) exportFile = new File(saved.getString("export"));
+        restored = saved != null && saved.getBoolean("again");
+        if (saved == null) clearExports(60 * 60 * 1000); // 보내기에 쓴 임시 파일. 받는 앱이 읽고 있을 수 있어 새것은 둔다.
         root = new FrameLayout(this);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -164,6 +169,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (exportFile != null) state.putString("export", exportFile.getPath());
+        state.putBoolean("again", !crashed); // 화면이 죽어 다시 여는 때에는 읽던 문서를 열지 않는다.
     }
 
     @Override
@@ -198,7 +204,9 @@ public class MainActivity extends Activity {
 
     private void copyIn(Uri uri) {
         // content 주소만 받는다. file 주소는 이 앱의 내부 파일을 가리킬 수 있다.
-        if (!"content".equals(uri.getScheme()) || uri.getAuthority().startsWith(getPackageName())) return;
+        // 다른 앱이 보낸 주소에는 authority가 없을 수도 있다.
+        String authority = uri.getAuthority();
+        if (!"content".equals(uri.getScheme()) || authority == null || authority.startsWith(getPackageName())) return;
         String id = String.valueOf(System.nanoTime());
         File part = new File(incoming(), id + ".part");
         try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(part)) {
@@ -303,7 +311,9 @@ public class MainActivity extends Activity {
         if (request == PICK && picking != null) {
             picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
             picking = null;
-        } else if (request == SAVE && uri != null) {
+        } else if (request == SAVE && uri == null) {
+            clearExports(0); // 저장 창을 그냥 닫았다.
+        } else if (request == SAVE) {
             File from = exportFile;
             if (from == null || !from.isFile()) {
                 discard(uri, false);
@@ -314,6 +324,7 @@ public class MainActivity extends Activity {
                 try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     opened = true;
                     copy(in, out);
+                    from.delete();
                     toast("저장했습니다.");
                     saved();
                 } catch (IOException | RuntimeException e) {
@@ -332,6 +343,30 @@ public class MainActivity extends Activity {
             Log.e(TAG, "빈 파일 지우기 실패", e);
         }
         toast("저장하지 못했습니다. 다시 내보내 주세요.");
+    }
+
+    private File exports() {
+        File dir = new File(getCacheDir(), "export");
+        dir.mkdirs();
+        return dir;
+    }
+
+    private void clearExports(long older) {
+        File[] files = exports().listFiles();
+        if (files == null) return;
+        long now = System.currentTimeMillis();
+        for (File f : files) if (now - f.lastModified() >= older) f.delete();
+    }
+
+    // 파일 이름은 255바이트를 넘지 못한다. 한글은 글자당 3바이트라 제목이 길면 줄인다. 끝의 '_주석'과 확장자는 둔다.
+    static String fit(String name) {
+        Matcher m = Pattern.compile("(_주석)?\\.[A-Za-z0-9]{1,8}$").matcher(name);
+        String tail = m.find() ? m.group() : "";
+        String stem = name.substring(0, name.length() - tail.length());
+        while (!stem.isEmpty() && (stem + tail).getBytes(StandardCharsets.UTF_8).length > 200) {
+            stem = stem.substring(0, stem.offsetByCodePoints(stem.length(), -1));
+        }
+        return stem + tail;
     }
 
     @Override
@@ -412,6 +447,7 @@ public class MainActivity extends Activity {
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             // 메모리가 모자라 화면이 죽으면 앱을 끄지 않고 다시 연다.
+            crashed = true;
             toast("메모리가 부족해 화면을 다시 열었습니다.");
             root.removeView(web);
             web.destroy();
@@ -469,6 +505,29 @@ public class MainActivity extends Activity {
             if (!id.matches("\\d+")) return;
             new File(MainActivity.this.incoming(), id).delete();
             new File(MainActivity.this.incoming(), id + ".name").delete();
+            new File(MainActivity.this.incoming(), id + ".try").delete();
+        }
+
+        // 받은 파일을 넣기 시작한 횟수를 하나 올려 돌려준다. 넣다가 앱이 죽으면 남아 있다.
+        @JavascriptInterface
+        public int attempt(String id) {
+            if (!id.matches("\\d+")) return 0;
+            File count = new File(MainActivity.this.incoming(), id + ".try");
+            int n = (int) count.length() + 1;
+            try (OutputStream out = new FileOutputStream(count, true)) {
+                out.write('.');
+            } catch (IOException e) {
+                Log.e(TAG, "횟수 저장 실패", e);
+            }
+            return n;
+        }
+
+        // 시스템이 앱을 내렸다가 다시 만든 것인지. 한 번만 참이다.
+        @JavascriptInterface
+        public boolean restored() {
+            boolean was = restored;
+            restored = false;
+            return was;
         }
 
         @JavascriptInterface
@@ -557,11 +616,9 @@ public class MainActivity extends Activity {
         // ── 내보내기: 웹앱이 만든 PDF를 조각으로 받아 저장하거나 공유한다 ──
         @JavascriptInterface
         public void exportBegin(String name) throws IOException {
-            File dir = new File(getCacheDir(), "export");
-            dir.mkdirs();
-            File[] old = dir.listFiles();
-            if (old != null) for (File f : old) f.delete();
-            exportFile = new File(dir, name.replaceAll("[/\\\\:\\x00-\\x1f]", "_"));
+            if (writing != null) writing.close(); // 넘기다 만 것
+            clearExports(0);
+            exportFile = new File(exports(), fit(name.replaceAll("[/\\\\:\\x00-\\x1f]", "_")));
             writing = new FileOutputStream(exportFile);
         }
 
@@ -581,7 +638,9 @@ public class MainActivity extends Activity {
                     send.setClipData(ClipData.newRawUri(null, uri));
                     PendingIntent picked = PendingIntent.getBroadcast(MainActivity.this, 0, new Intent(CHOSEN).setPackage(getPackageName()),
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    startActivity(Intent.createChooser(send, null, picked.getIntentSender()));
+                    // 받을 앱 목록에 이 앱 자신은 넣지 않는다.
+                    startActivity(Intent.createChooser(send, null, picked.getIntentSender())
+                            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[]{new ComponentName(MainActivity.this, MainActivity.class)}));
                 } else {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(mime(exportFile.getName())).putExtra(Intent.EXTRA_TITLE, exportFile.getName()), SAVE);

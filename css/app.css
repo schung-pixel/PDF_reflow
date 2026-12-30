@@ -82,7 +82,8 @@
 [hidden] { display: none !important; }
 /* 앱 화면은 함께 담은 Pretendard로 고정한다. 고른 글꼴, 크기, 줄 간격은 읽는 본문(리플로우, EPUB, 크게 보는 표)에만 적용한다. */
 :root { --ui-font: 'Pretendard Variable', system-ui, sans-serif; }
-body { margin: 0; font: 17px/1.7 var(--ui-font); color: var(--fg); background: var(--bg); }
+/* 창과 알림의 안내 문구는 단어 중간에서 줄을 바꾸지 않는다. 한 단어가 줄보다 길 때만 자른다. */
+body { margin: 0; font: 17px/1.7 var(--ui-font); color: var(--fg); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; }
 #content:not(.pages), .sheet { font-family: var(--font); font-size: var(--size); line-height: var(--line-height); }
 #content button, .sheet button, .page-mark, .note { font-family: var(--ui-font); -webkit-text-stroke-width: 0; }
 button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }

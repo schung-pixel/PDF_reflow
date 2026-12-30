@@ -36,6 +36,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
 const PDF = { cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'), isEvalSupported: false };
 
 let open = null; // { file, doc 또는 book, reader }
+const READING = 'reading'; // 읽는 중인 문서 번호. 앱이 다시 만들어지면 이 문서를 연다.
 let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
 let shows = 0;
 let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장하지 않는다.
@@ -88,6 +89,7 @@ const titleOf = (current) => current.file.title || current.book?.title?.normaliz
 async function closeFile() {
   leaveVisit();
   notes.flushNote(); // 다른 문서를 열어도 쓰던 메모가 남는다.
+  $('password').close(); // 암호를 묻던 문서는 그만둔다.
   const old = open;
   open = null;
   notes.useFile(null, () => {});
@@ -140,6 +142,37 @@ async function checkLanguage(current) {
   }).catch((e) => { if (!stale()) console.error(e); });
 }
 
+// 암호가 걸린 PDF는 암호를 물어 연다. 창을 그냥 닫으면 null.
+function askPassword(wrong) {
+  const dialog = $('password'), input = $('password-text');
+  $('password-note').textContent = wrong ? '암호가 맞지 않습니다. 다시 입력해 주세요.' : '';
+  input.value = '';
+  return new Promise((resolve) => {
+    let word = null;
+    $('password-form').onsubmit = () => { word = input.value; };
+    dialog.addEventListener('close', () => resolve(word), { once: true });
+    dialog.showModal();
+    input.focus();
+  });
+}
+
+async function loadPdf(blob) {
+  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF, fontExtraProperties: true });
+  let gaveUp = false; // 라이브러리가 오류를 새로 감싸므로 그만둔 것은 따로 적어 둔다.
+  task.onPassword = (answer, why) => {
+    askPassword(why === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then((word) => {
+      gaveUp = word === null;
+      answer(gaveUp ? new Error('cancelled') : word);
+    });
+  };
+  try {
+    return await task.promise;
+  } catch (e) {
+    await task.destroy().catch(console.error);
+    throw gaveUp ? Object.assign(new Error('cancelled'), { name: 'Cancelled' }) : e;
+  }
+}
+
 async function openFile(id) {
   const mine = ++turn;
   status('여는 중…');
@@ -158,7 +191,7 @@ async function openFile(id) {
         await checkLanguage(open);
         if (mine !== turn) return 'superseded';
       } else {
-        const pdf = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF, fontExtraProperties: true }).promise;
+        const pdf = await loadPdf(blob);
         const doc = new ReflowDocument(pdf, pdfjs);
         if (mine !== turn) {
           await pdf.loadingTask.destroy();
@@ -174,9 +207,10 @@ async function openFile(id) {
       }
     }
     open.file.opened = Date.now();
-    await store.save(open.file);
+    await store.save(open.file).catch(console.error); // 저장 공간이 꽉 차도 문서는 연다.
     setApp({ libFilter: open.book ? 'epub' : 'pdf' }); // 서재로 돌아가면 이 문서의 칸을 보인다.
     status('');
+    localStorage.setItem(READING, String(id));
     if (!history.state?.reading) history.pushState({ reading: true }, '');
     await showReader(open.file.pos, open.file.pos?.original ?? true);
     return 'ok';
@@ -399,15 +433,22 @@ async function addFile(blob, name, stored) {
   else if (added.fresh) covers.need([added.id]);
 }
 
+// 오류를 우리말로. 앱이 낸 오류는 그대로 쓰고, 라이브러리의 영어 문장은 보이지 않는다.
+const reason = (e) => (e.name === 'InvalidPDFException' ? '파일이 깨졌거나 PDF가 아닙니다.'
+  : e.name === 'QuotaExceededError' ? '저장 공간이 부족합니다.'
+    : /[가-힣]/.test(e.message ?? '') ? e.message : '');
+
 function fail(e) {
   console.error(e);
+  localStorage.removeItem(READING);
   if (!$('home').hidden) library.keepScroll(); // 서재에서 실패하면 보던 자리에 그대로 둔다.
   closeFile();
   screen(false);
   applySettings();
   poke();
   library.show();
-  toast(e.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다.' : e.name === 'DrmError' ? e.message : `열 수 없습니다: ${e.message}`);
+  // 암호 창을 닫은 것은 알릴 일이 아니다.
+  toast(e.name === 'Cancelled' ? '' : e.name === 'DrmError' ? e.message : `열 수 없습니다. ${reason(e)}`.trim());
 }
 
 // ── 읽던 위치 ──
@@ -496,6 +537,7 @@ function showList() {
   leaveVisit();
   notes.useFile(open?.file ?? null, saveNotes);
   savePosition();
+  localStorage.removeItem(READING);
   screen(false);
   applySettings();
   window.scrollTo(0, 0);
@@ -800,7 +842,7 @@ const openNotes = () => openList('주석', notes.notes().map((n) => toc.noteRow(
 })), '아직 주석이 없습니다. 글자를 길게 눌러 선택해 보세요.');
 
 // 내보내기 창: 만드는 동안 진행을 보이고, 끝나면 저장과 보내기 버튼을 내놓는다.
-let exported = null, making = 0, handing = false;
+let exported = null, making = 0;
 // more.size(blob)는 파일 크기를 보일 때, more.used()는 보내거나 저장했을 때 부른다.
 async function offer(name, make, more = {}) {
   const mine = ++making;
@@ -830,24 +872,17 @@ async function offer(name, make, more = {}) {
       console.error(e);
       tell('내보내지 못했습니다. 저장 공간을 확인하세요.');
     };
-    // 앱은 파일을 조각으로 넘긴다. 넘기는 중에 또 누르면 두 파일의 조각이 섞인다.
     const hand = async (share) => {
-      if (handing) return tell('파일을 준비하는 중…');
-      handing = true;
       if (made.size > 3e7) tell('파일을 준비하는 중…');
-      try {
-        await exportFile(made, share, more.used);
-        tell(size);
-      } finally {
-        handing = false;
-      }
+      if (await exportFile(made, share, more.used)) tell(size);
+      else tell('파일을 준비하는 중…');
     };
     $('export-share').onclick = () => (android ? hand(true) : navigator.share({ files: [made] }).then(() => more.used?.())).catch(failed);
     // APK의 WebView는 링크 내려받기를 지원하지 않아 저장 창을 직접 연다.
     $('export-save').onclick = android ? (e) => { e.preventDefault(); hand(false).catch(failed); } : () => more.used?.();
   } catch (e) {
     console.error(e);
-    say(`내보낼 수 없습니다: ${e.message}`);
+    say(e.name === 'PasswordException' || /encrypted|password/i.test(e.message) ? '암호가 걸린 PDF에는 주석을 넣을 수 없습니다.' : `내보낼 수 없습니다. ${reason(e)}`.trim());
   }
 }
 
@@ -920,7 +955,7 @@ async function share() {
   const current = open;
   const blob = await store.data(current.file.id);
   const file = new File([blob], current.file.name, { type: current.book ? 'application/epub+zip' : 'application/pdf' });
-  if (android) return exportFile(file, true);
+  if (android) return exportFile(file, true).then((started) => { if (!started) toast('파일을 준비하는 중…'); });
   if (!navigator.canShare?.({ files: [file] })) return offer(file.name, async () => file);
   await navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') throw e; });
 }
@@ -1191,7 +1226,7 @@ ocr.onAsk(() => new Promise((resolve) => {
 $('goto-form').addEventListener('submit', () => { remember(); jump(Number($('goto-page').value) || 1); });
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
-for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask', 'figure']) sheet($(id));
+for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask', 'figure', 'password']) sheet($(id));
 // 볼륨키로 넘기기. 스크롤 방식에서는 한 화면쯤 옮긴다.
 function turnKey(direction) {
   if (!reading() || !open?.reader || document.querySelector('dialog[open]')) return;
@@ -1273,6 +1308,17 @@ library.init({
   },
 });
 
+// 웹에서는 브라우저가 자료를 지울 수 있다. 보존을 허락받지 못한 채 한 달 넘게 백업하지 않았으면 백업을 권한다.
+const MONTH = 30 * 24 * 3600 * 1000;
+async function remindBackup() {
+  if (android || !navigator.storage?.persisted || await navigator.storage.persisted()) return;
+  if (!(await store.list()).some((f) => f.notes?.length || f.bookmarks?.length)) return;
+  const since = Math.max(app.backedUp, app.reminded);
+  if (since && Date.now() - since < MONTH) return;
+  setApp({ reminded: Date.now() }); // 백업한 적이 없으면 지금부터 센다.
+  if (since) toast('브라우저가 이 앱의 자료를 지울 수 있습니다. 설정에서 백업을 만들어 두세요.', 8000);
+}
+
 async function start() {
   history.scrollRestoration = 'manual';
   history.replaceState(null, '', location.pathname);
@@ -1280,8 +1326,22 @@ async function start() {
   const [last] = await store.list();
   setApp({ libFilter: last && library.isEpub(last) ? 'epub' : 'pdf' });
   await library.show('home');
-  for (const s of await store.inbox()) await addFile(s.blob, s.name, () => store.removeInbox(s.key));
-  await onIncoming(addFile);
+  // 안드로이드가 앱을 내렸다가 다시 만든 것이면 읽던 문서를 다시 연다.
+  const again = android?.restored?.() ? Number(localStorage.getItem(READING)) : 0;
+  if (again && await store.get(again)) await openFile(again);
+  const skipped = [];
+  for (const s of await store.inbox()) {
+    if (s.tries >= 2) {
+      await store.removeInbox(s.key);
+      skipped.push(s.name);
+      continue;
+    }
+    await store.tryInbox(s.key);
+    await addFile(s.blob, s.name, () => store.removeInbox(s.key));
+  }
+  await onIncoming(addFile, (name) => skipped.push(name));
+  if (skipped.length) toast(`두 번 열지 못해 건너뛰었습니다. 파일이 너무 클 수 있습니다: ${skipped.join(', ')}`, 8000);
+  else await remindBackup();
   if (params.get('shared') === 'fail') status('공유받은 파일을 저장하지 못했습니다.');
   // 시험용: 개발 서버에서만 ?src=경로 로 파일을 바로 연다.
   const src = local && params.get('src');

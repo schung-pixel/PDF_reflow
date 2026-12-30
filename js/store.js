@@ -9,18 +9,30 @@ const db = () => (opening ??= new Promise((resolve, reject) => {
     req.result.createObjectStore('data'); // id → PDF
     req.result.createObjectStore('inbox', { autoIncrement: true }); // 공유받아 아직 안 연 것
   };
-  req.onsuccess = () => resolve(req.result);
+  req.onsuccess = () => {
+    // 브라우저가 연결을 닫으면 다음 일에서 다시 연다.
+    req.result.onclose = req.result.onversionchange = () => { req.result.close(); opening = null; };
+    resolve(req.result);
+  };
   req.onerror = () => { opening = null; reject(req.error); };
 }));
 
-async function tx(stores, mode, work) {
+// 끊긴 연결 때문일 수 있는 실패는 새로 이어 한 번 더 한다. 실패한 거래는 아무것도 쓰지 않았으므로 다시 해도 된다.
+const LOST = ['InvalidStateError', 'UnknownError', 'AbortError', 'TransactionInactiveError'];
+const again = (run) => run().catch((e) => {
+  if (e && !LOST.includes(e.name)) throw e;
+  opening = null;
+  return run();
+});
+
+const tx = (stores, mode, work) => again(async () => {
   const t = (await db()).transaction(stores, mode);
   const result = work((name) => t.objectStore(name));
   return new Promise((resolve, reject) => {
     t.oncomplete = () => resolve(result?.result);
     t.onerror = t.onabort = () => reject(t.error);
   });
-}
+});
 
 export const list = async () => (await tx(['files'], 'readonly', (s) => s('files').getAll())).sort((a, b) => b.opened - a.opened);
 export const get = (id) => tx(['files'], 'readonly', (s) => s('files').get(id));
@@ -68,12 +80,14 @@ export async function add(blob, name) {
   if (found) return { id: found.id, fresh: false };
   const bytes = await blob.arrayBuffer();
   const type = new Uint8Array(bytes, 0, 2).join() === '80,75' ? 'application/epub+zip' : 'application/pdf';
-  const t = (await db()).transaction(['files', 'data'], 'readwrite');
-  const req = t.objectStore('files').add({ name, size: blob.size, opened: Date.now() });
-  req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type }), req.result);
-  return new Promise((resolve, reject) => {
-    t.oncomplete = () => resolve({ id: req.result, fresh: true });
-    t.onerror = t.onabort = () => reject(t.error);
+  return again(async () => {
+    const t = (await db()).transaction(['files', 'data'], 'readwrite');
+    const req = t.objectStore('files').add({ name, size: blob.size, opened: Date.now() });
+    req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type }), req.result);
+    return new Promise((resolve, reject) => {
+      t.oncomplete = () => resolve({ id: req.result, fresh: true });
+      t.onerror = t.onabort = () => reject(t.error);
+    });
   });
 }
 
@@ -112,3 +126,8 @@ export async function inbox() {
   return values.result.map((v, i) => ({ ...v, key: keys.result[i] }));
 }
 export const removeInbox = (key) => tx(['inbox'], 'readwrite', (s) => s('inbox').delete(key));
+// 넣기를 시작한 횟수. 넣다가 앱이 죽으면 남아 있다.
+export const tryInbox = (key) => tx(['inbox'], 'readwrite', (s) => {
+  const req = s('inbox').get(key);
+  req.onsuccess = () => { if (req.result) s('inbox').put({ ...req.result, tries: (req.result.tries ?? 0) + 1 }, key); };
+});
