@@ -297,9 +297,13 @@ function orderBesideFigures(elements, page, bodySize) {
     const middle = (center(a) + center(b)) / 2;
     const own = (f) => {
       const side = lines.filter((l) => l.at == null && (f === a ? l.x1 <= middle + 8 : l.x0 >= middle - 8));
+      // 바로 아래에 다른 그림이 시작하는 줄은 그 그림의 제목이지 이 그림의 주석이 아니다.
+      const heads = (l) => figures.some((o) => o !== f && o.y0 >= l.y1 - 4 && o.y0 - l.y1 < 30 && l.x0 < o.x1 && l.x1 > o.x0);
+      const under = side.filter((l) => l.y0 >= f.y1 - 2 && l.y0 < f.y1 + 30).sort((p, q) => p.y - q.y);
+      const stop = under.findIndex(heads);
       return {
         above: titleLines(side.filter((l) => l.y > f.y0 - 40 && l.y <= f.y0 + 2).sort((p, q) => p.y - q.y)),
-        below: noteLines(side.filter((l) => l.y0 >= f.y1 - 2 && l.y0 < f.y1 + 30).sort((p, q) => p.y - q.y)),
+        below: noteLines(stop < 0 ? under : under.slice(0, stop)),
       };
     };
     const [left, right] = [own(a), own(b)];
