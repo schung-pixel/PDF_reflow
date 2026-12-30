@@ -138,7 +138,7 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 방향 단추의 그림은 휴대폰과 화살표가 함께 있어 크게 그린다. 화면에 보이는 선 굵기는 다른 아이콘과 같다. */
-#tool-turn .icon, #dock > .round:first-child .icon { width: 31px; height: 31px; stroke-width: 1.35; }
+#tool-turn .icon, #dock:not(.home) > .round:first-child .icon { width: 31px; height: 31px; stroke-width: 1.35; }
 /* ── 서재 ── */
 #home { max-width: 40rem; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 #home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px 8px; min-height: 48px; }
