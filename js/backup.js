@@ -133,12 +133,11 @@ function merged(old, record, replace) {
 
 const keyOf = (r) => `${r.size}/${store.nameKey(r.name)}`;
 
-// 백업의 문서가 이 폰의 어느 것인지 찾는다. 파일이 담겨 있으면 내용까지 같아야 하고,
-// 없으면 이름과 크기로 고른다. 한 번 고른 것은 다시 고르지 않는다.
+// 백업의 문서가 이 폰의 어느 것인지 찾는다. 파일이 담겨 있으면 내용이 같아야 하고, 없으면 이름과 크기가
+// 같은 것 중에서 PDF 지문과 쪽 수로 고른다. 이 폰에 하나뿐인데 백업에 같은 문서가 둘이면 둘 다 거기에 합친다.
 async function matcher(here) {
-  const left = new Map();
-  for (const r of [...here].sort((a, b) => a.id - b.id)) left.set(keyOf(r), [...(left.get(keyOf(r)) ?? []), r.id]);
-  const hashes = new Map();
+  const all = new Map(), used = new Set(), hashes = new Map();
+  for (const r of [...here].sort((a, b) => a.id - b.id)) all.set(keyOf(r), [...(all.get(keyOf(r)) ?? []), r]);
   const hashOf = async (id) => {
     if (!hashes.has(id)) {
       const blob = await store.data(id);
@@ -146,14 +145,16 @@ async function matcher(here) {
     }
     return hashes.get(id);
   };
+  const fits = (a, b) => !(a && b && a !== b); // 한쪽에 없으면 다르다고 할 수 없다.
   return async (record, doc) => {
-    const ids = left.get(keyOf(record)) ?? [];
-    for (const [i, id] of ids.entries()) {
-      if (doc.size !== undefined && await hashOf(id) !== doc.sha256) continue;
-      ids.splice(i, 1);
-      return id;
+    const named = all.get(keyOf(record)) ?? [], same = [];
+    for (const r of named) {
+      if (doc.size !== undefined ? await hashOf(r.id) === doc.sha256 : record.fingerprint && r.fingerprint === record.fingerprint) same.push(r);
     }
-    return undefined;
+    let found = same.find((r) => !used.has(r.id)) ?? same[0];
+    if (!found && doc.size === undefined) found = named.find((r) => !used.has(r.id) && fits(r.fingerprint, record.fingerprint) && fits(r.pages, record.pages));
+    if (found) used.add(found.id);
+    return found?.id;
   };
 }
 
@@ -172,7 +173,12 @@ export async function restore(file, list, replace, say, ready) {
     const { record, size, at } = doc;
     const { id: _, ...rest } = record;
     const id = await match(rest, doc);
-    if (id !== undefined) changed.push({ id, next: (old) => merged(old, rest, replace) });
+    const same = id !== undefined && changed.find((c) => c.id === id);
+    // 같은 문서에 두 번 합칠 때는 한 번의 고침으로 잇는다. 뒤의 것이 앞의 것을 지우지 않게 모두 남긴다.
+    if (same) {
+      const before = same.next;
+      same.next = (old) => merged(before(old), rest, false);
+    } else if (id !== undefined) changed.push({ id, next: (old) => merged(old, rest, replace) });
     else if (size !== undefined) {
       const epub = new Uint8Array(await file.slice(at, at + 2).arrayBuffer()).join() === '80,75';
       added.push({ record: rest, blob: file.slice(at, at + size, epub ? 'application/epub+zip' : 'application/pdf') });
