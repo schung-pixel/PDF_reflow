@@ -136,7 +136,7 @@ const keyOf = (r) => `${r.size}/${store.nameKey(r.name)}`;
 // 백업의 문서가 이 폰의 어느 것인지 찾는다. 파일이 담겨 있으면 내용이 같아야 하고, 없으면 이름과 크기가
 // 같은 것 중에서 PDF 지문과 쪽 수로 고른다. 이 폰에 하나뿐인데 백업에 같은 문서가 둘이면 둘 다 거기에 합친다.
 async function matcher(here) {
-  const all = new Map(), used = new Set(), hashes = new Map();
+  const all = new Map(), used = new Map(), hashes = new Map(); // used: 이 폰 문서 id → 그것을 고른 기록의 이름
   for (const r of [...here].sort((a, b) => a.id - b.id)) all.set(keyOf(r), [...(all.get(keyOf(r)) ?? []), r]);
   const hashOf = async (id) => {
     if (!hashes.has(id)) {
@@ -152,8 +152,12 @@ async function matcher(here) {
       if (doc.size !== undefined ? await hashOf(r.id) === doc.sha256 : record.fingerprint && r.fingerprint === record.fingerprint) same.push(r);
     }
     let found = same.find((r) => !used.has(r.id)) ?? same[0];
-    if (!found && doc.size === undefined) found = named.find((r) => !used.has(r.id) && fits(r.fingerprint, record.fingerprint) && fits(r.pages, record.pages));
-    if (found) used.add(found.id);
+    if (!found && doc.size === undefined) {
+      const near = named.filter((r) => fits(r.fingerprint, record.fingerprint) && fits(r.pages, record.pages));
+      // 이름의 풀어쓰기만 다른 기록(EPUB은 지문이 없다)은 이미 고른 문서에 함께 합친다.
+      found = near.find((r) => !used.has(r.id)) ?? near.find((r) => used.get(r.id) !== record.name);
+    }
+    if (found) used.set(found.id, record.name);
     return found?.id;
   };
 }
