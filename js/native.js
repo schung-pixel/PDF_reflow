@@ -20,7 +20,7 @@ export function onIncoming(add, skip) {
         // 하나를 읽지 못해도 나머지는 가져온다.
         try {
           const res = await fetch(`incoming/${id}`);
-          if (res.ok) await add(await res.blob(), name, () => android.done(id));
+          if (res.ok) await add(await res.blob(), name, () => android.done(id), () => android.untry?.(id));
         } catch (e) {
           console.error(e);
         }

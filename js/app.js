@@ -418,11 +418,13 @@ function paintColumn(page) {
   $('column-mark').textContent = side === 'left' ? '왼쪽 단 1/2' : side === 'right' ? '오른쪽 단 2/2' : '';
 }
 
-async function addFile(blob, name, stored) {
+// failed는 저장 공간이 없어 넣지 못했을 때 부른다. 앱이 죽은 것이 아니라 시도로 세지 않는다.
+async function addFile(blob, name, stored, failed) {
   let added;
   try {
     added = await store.add(blob, name);
   } catch (e) {
+    if (e.name === 'QuotaExceededError') await Promise.resolve(failed?.()).catch(console.error);
     return fail(e.name === 'QuotaExceededError' ? new Error('저장 공간이 부족합니다.') : e);
   }
   await stored?.();
@@ -1336,8 +1338,8 @@ async function start() {
       skipped.push(s.name);
       continue;
     }
-    await store.tryInbox(s.key);
-    await addFile(s.blob, s.name, () => store.removeInbox(s.key));
+    await store.tryInbox(s.key).catch(console.error);
+    await addFile(s.blob, s.name, () => store.removeInbox(s.key), () => store.untryInbox(s.key));
   }
   await onIncoming(addFile, (name) => skipped.push(name));
   if (skipped.length) toast(`두 번 열지 못해 건너뛰었습니다. 파일이 너무 클 수 있습니다: ${skipped.join(', ')}`, 8000);

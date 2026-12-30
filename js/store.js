@@ -162,7 +162,9 @@ export async function inbox() {
 }
 export const removeInbox = (key) => tx(['inbox'], 'readwrite', (s) => s('inbox').delete(key));
 // 넣기를 시작한 횟수. 넣다가 앱이 죽으면 남아 있다.
-export const tryInbox = (key) => tx(['inbox'], 'readwrite', (s) => {
+const setTries = (key, next) => tx(['inbox'], 'readwrite', (s) => {
   const req = s('inbox').get(key);
-  req.onsuccess = () => { if (req.result) s('inbox').put({ ...req.result, tries: (req.result.tries ?? 0) + 1 }, key); };
+  req.onsuccess = () => { if (req.result) s('inbox').put({ ...req.result, tries: next(req.result.tries ?? 0) }, key); };
 });
+export const tryInbox = (key) => setTries(key, (n) => n + 1);
+export const untryInbox = (key) => setTries(key, () => 0);

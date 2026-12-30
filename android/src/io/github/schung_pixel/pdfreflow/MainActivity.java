@@ -522,6 +522,12 @@ public class MainActivity extends Activity {
             return n;
         }
 
+        // 저장 공간이 없어 못 넣은 것은 앱이 죽은 것이 아니므로 횟수를 지운다.
+        @JavascriptInterface
+        public void untry(String id) {
+            if (id.matches("\\d+")) new File(MainActivity.this.incoming(), id + ".try").delete();
+        }
+
         // 시스템이 앱을 내렸다가 다시 만든 것인지. 한 번만 참이다.
         @JavascriptInterface
         public boolean restored() {
