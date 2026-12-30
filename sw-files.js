@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'b2ff4975c355';
+export const VERSION = '63a56668c95c';
 export const FILES = [
 "./",
 "index.html",
@@ -410,7 +410,7 @@ export const HASHES = {
 "css/app.css": "36ba7de30aeb65fc",
 "js/app.js": "9b33fb08aeb23ea9",
 "js/awake.js": "54993cd5f5ab8be5",
-"js/backup.js": "c4116a16a8b0641c",
+"js/backup.js": "b9e1b382d995a485",
 "js/booknotes.js": "1ca343e6818dcaa5",
 "js/boot.js": "4118f6692575b6ef",
 "js/chrome.js": "1895867f9c8514c3",
@@ -443,7 +443,7 @@ export const HASHES = {
 "js/reflow/document.js": "a6b9f040e56030fe",
 "js/reflow/extract.js": "5c390af8f5e67101",
 "js/reflow/graphics.js": "f9912b4393b50702",
-"js/reflow/layout.js": "931c282b622ef1f4",
+"js/reflow/layout.js": "1ffd4269460fb734",
 "js/reflow/pin.js": "f92052ae3e9fa573",
 "js/reflow/spacing.js": "ddccffd62ca4e806",
 "js/refs.js": "20f03de2bf5feafa",
