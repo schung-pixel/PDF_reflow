@@ -51,7 +51,9 @@ const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
 // 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
 let under = false;
 const barAbove = () => !sideNow() && (paging.paged() ? under : chrome.barsShown());
-const offset = (above) => (above ? $('bar').offsetHeight : safeTop());
+// 쪽 넘김의 리플로우와 EPUB은 고른 상하 여백만큼 위아래를 비운다.
+const edge = () => (paging.paged() && !$('content').matches('.pages') ? viewsheet.current().edge : 0);
+const offset = (above) => (above ? $('bar').offsetHeight : safeTop()) + edge();
 // 쪽 넘김의 문서 처음은 밀어낼 윗글이 없어 막대 자리를 비우지 않는다. 비우면 첫 줄이 가려진다.
 const top = () => offset(barAbove() && !(paging.paged() && !window.scrollY));
 const landing = () => {
@@ -561,9 +563,11 @@ async function relayout(pos) {
   void $('content').offsetHeight;
   await readingFont();
   open?.reader?.refold();
+  paging.remeasure();
   chrome.jumped(); // 설정을 바꿔 생긴 움직임은 손으로 넘긴 것이 아니다.
   await open?.reader?.goTo(pos, true);
   chrome.jumped();
+  paging.refresh(0);
 }
 // 본문을 새로 만들어야 하는 설정(표 표시, 머리말 숨김, 여백 자르기 따위)
 const rebuild = (pos) => showReader(pos, open.reader?.original ?? false).catch(fail);
@@ -1102,6 +1106,7 @@ $('content').addEventListener('click', (e) => {
 
 paging.init({
   top,
+  edge,
   jumped: chrome.jumped,
   turned: () => { chrome.setBars(false); showPageNumber(); },
   turning: () => { under = false; },
@@ -1123,6 +1128,7 @@ chrome.init({
   toggle: toggleMode,
   // '둘 다 다음'이면 왼쪽을 눌러도 다음 쪽이다.
   turn: (d) => paging.turn(app.tap === 'next' ? 1 : d),
+  turnable: () => paging.turnable(),
   bookmark: toggleBookmark,
   previous: () => search.step(-1),
   next: () => search.step(1),
@@ -1180,7 +1186,6 @@ ocr.onAsk(() => new Promise((resolve) => {
   if (!box.open) box.showModal();
 }));
 $('goto-form').addEventListener('submit', () => { remember(); jump(Number($('goto-page').value) || 1); });
-$('export-close').addEventListener('click', () => $('export').close());
 $('zoom-close').addEventListener('click', () => $('zoom').close());
 $('zoom-color').addEventListener('click', () => $('zoom-color').setAttribute('aria-pressed', String($('zoom').classList.toggle('true-color'))));
 for (const id of ['more', 'fit', 'list', 'goto', 'note', 'export', 'ocr-ask', 'figure']) sheet($(id));

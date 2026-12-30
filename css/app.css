@@ -74,7 +74,7 @@
   color-scheme: light;
 }
 /* 테마와 상관없는 색: 원본 종이, 원본 위의 표시, 뒤를 어둡게 하는 막 */
-:root { --paper: #FFFFFF; --ink-red: #D32F2F; --ink-note: #B28704; --hl-original: #FFDE21; --hl-green: #7BE36B; --hl-blue: #6EC1FF; --hl-pink: #FF8FC0; --hit-original: #FF9800; --memo: #FFC400; --memo-line: #7A5C00; --dim: rgb(0 0 0 / .55); --shade: #000000; }
+:root { --paper: #FFFFFF; --ink-red: #D32F2F; --stage: #000; --ink-note: #B28704; --hl-original: #FFDE21; --hl-green: #7BE36B; --hl-blue: #6EC1FF; --hl-pink: #FF8FC0; --hit-original: #FF9800; --memo: #FFC400; --memo-line: #7A5C00; --dim: rgb(0 0 0 / .55); --shade: #000000; }
 /* 종이 질감은 읽는 본문의 바탕에만 쓴다. 가로 화면의 여백까지 깔고 본문과 함께 스크롤된다. 막대와 시트는 단색이다. */
 :root[data-theme=paper] body:has(> #content:not(.pages):not([hidden])) { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
 ::selection { background: var(--select); }
@@ -280,6 +280,7 @@ body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fix
 .sheet-bottom h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .sheet-bottom .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--sub); }
+.row small.after { display: inline; margin-left: 6px; }
 .sheet-bottom hr { margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
 /* 누르면 다음으로 가는 줄 */
 .sheet-bottom button.row { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
@@ -315,18 +316,19 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 .seg.tabs button::before { inset: auto 0 -1px; height: 3px; }
 .seg.tabs button[aria-pressed=true] { color: var(--fg); font-weight: 700; }
 .seg.tabs button[aria-pressed=true]::before { background: var(--on); }
-.menu button, .menu a { display: block; width: 100%; min-height: 48px; margin-top: 8px; padding: 12px; border: 0; border-radius: 24px; background: var(--sheet-btn); color: var(--fg); text-align: center; text-decoration: none; }
 .sheet-bottom ul { list-style: none; margin: 0; padding: 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
 .sheet-head h2 { flex: 1; min-width: 0; margin-bottom: 0; }
 .sheet-head .value { flex: none; font-size: 13px; color: var(--sub); }
+.sheet-head .round { width: 48px; height: 48px; }
+.sheet-head .round:focus-visible { outline-offset: -4px; }
 .link { position: relative; display: inline-flex; flex: none; align-items: center; gap: 2px; height: 32px; padding: 0; border: 0; background: transparent; font-size: 14px; }
 .link::after { content: ''; position: absolute; inset: -8px -12px; }
 .link .icon { width: 18px; height: 18px; }
 /* 화면을 보면서 바꾸는 시트는 뒤를 어둡게 하지 않고 낮게 둔다. */
 #settings::backdrop, #fit::backdrop { background: transparent; }
 /* 탭을 옮겨도 탭 줄이 제자리에 있게 높이를 고정하고 안에서만 스크롤한다. */
-#settings[open] { display: flex; flex-direction: column; height: 58dvh; max-height: 58dvh; }
+#settings[open] { display: flex; flex-direction: column; height: 64dvh; max-height: 64dvh; }
 #settings > * { flex: none; }
 #settings > [data-panel] { flex: 1; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow-y: auto; overscroll-behavior: contain; }
 #view-tabs { margin-bottom: 8px; }
@@ -367,6 +369,7 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
 .item > span { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .item small { display: block; font-size: 12px; color: var(--sub); }
+a.item { color: var(--fg); text-decoration: none; }
 /* 목차, 책갈피, 하이라이트 */
 #toc[open] { display: flex; flex-direction: column; height: 72dvh; }
 #toc > * { flex: none; }
@@ -413,6 +416,7 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 /* 쪽 넘김: 손가락으로 밀어 스크롤하지 않는다. 남는 곳은 바탕색으로 가린다. */
 #content.paged:not(.zoomed), :root:has(#content.paged:not(.zoomed):not([hidden])), :root:has(#content.paged:not(.zoomed):not([hidden])) body { touch-action: pinch-zoom; }
 #content.paged { min-height: 100dvh; padding-bottom: 100dvh; }
+#content.paged:not(.pages) { padding-top: calc(env(safe-area-inset-top) + var(--vpad, 0px)); }
 #content.paged figure img { max-height: calc(var(--page) - 16px); object-fit: contain; }
 #content.paged .folded .table-scroll { max-height: none; border-bottom: 0; }
 #content.paged .table-more { display: none; }
@@ -421,7 +425,7 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 #light-bar { position: fixed; left: max(20px, env(safe-area-inset-left)); top: 50%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 44px; height: 200px; margin-top: -100px; padding: 14px 0 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--fg); font-size: 13px; font-weight: 700; line-height: 1; pointer-events: none; }
 #light-bar .track { position: relative; flex: 1; width: 4px; overflow: hidden; border-radius: 2px; background: var(--off); }
 #light-bar .track i { position: absolute; right: 0; bottom: 0; left: 0; background: var(--on); }
-.page-mask { position: fixed; left: 0; right: 0; z-index: 1; background: var(--bg); pointer-events: none; }
+.page-mask { position: fixed; left: 0; right: 0; z-index: 1; background: var(--bg); -webkit-user-select: none; user-select: none; }
 :root[data-theme=paper] body:has(#content:not(.pages)) .page-mask { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
 /* 진행 막대 모양의 조절 막대 */
 .bar-range { flex: 1; min-width: 0; max-width: 13rem; height: 48px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; --fill: 100%; }
@@ -461,7 +465,7 @@ figure img, .original canvas { display: block; max-width: 100%; height: auto; ma
 table { border-collapse: collapse; font-size: .8em; line-height: 1.4; }
 td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .folded .table-scroll { max-height: 45vh; overflow-y: hidden; border-bottom: 1px dashed var(--line); }
-.table-more { display: block; width: 100%; margin-top: 6px; font-size: 14px; }
+.table-more { display: block; width: 100%; margin-top: 8px; }
 .table-more[hidden] { display: none; }
 /* 원본 표 보기: 표 위 오른쪽의 글자 단추 */
 .table-original { position: relative; display: block; min-height: 32px; margin: 0 0 4px auto; padding: 0; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
@@ -552,8 +556,11 @@ section[data-page] { position: relative; }
 #figure-body .table-box { margin: 0; }
 #figure-body .table-scroll { max-height: 45dvh; overflow: auto; }
 #figure-caption { margin: 10px 0 0; max-height: 6em; overflow-y: auto; }
-#zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); }
-#zoom-close { position: fixed; top: 10px; right: 10px; z-index: 1; }
+#zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); touch-action: pan-x pan-y; }
+#zoom:focus { outline: none; }
+/* 그림을 크게 볼 때 그림 둘레는 검게 한다. 표 전체 보기는 읽는 화면이라 테마를 따른다. */
+#zoom:not(.sheet) { background: var(--stage); }
+#zoom-close { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); z-index: 4; }
 /* 어두운 본문(리플로우, EPUB): 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js).
    PDF 원본의 종이는 항상 흰색이고, 더보기의 야간 반전을 켠 때만 뒤집는다. */
 :root[data-theme=dark] #content:not(.pages) [data-tone=light], :root[data-theme=dark] :is(#zoom, #figure) [data-tone=light], #content.pages.invert canvas[data-tone=light] { filter: invert(.955) hue-rotate(180deg); }
@@ -563,12 +570,13 @@ section[data-page] { position: relative; }
 #content.pages.invert canvas[data-tone=light] ~ .marks .mark.highlight, :root[data-theme=dark] #content:not(.pages) canvas[data-tone=light] ~ .marks .mark.highlight { mix-blend-mode: screen; opacity: .35; }
 #content.pages.invert canvas[data-tone=light] ~ .marks .mark.memo, :root[data-theme=dark] #content:not(.pages) canvas[data-tone=light] ~ .marks .mark.memo { mix-blend-mode: screen; }
 :root[data-theme] #zoom.true-color [data-tone] { filter: none; }
-#zoom-color { display: none; position: fixed; top: 10px; left: 10px; z-index: 1; }
+#zoom-color { display: none; position: fixed; top: calc(16px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 4; height: 44px; padding: 0 16px; border-radius: 22px; }
 #zoom-color[aria-pressed=true] { border-color: var(--on); color: var(--on); }
 :root[data-theme=dark] #zoom:has([data-tone]) #zoom-color { display: block; }
-#zoom-body { width: 100%; height: calc(100% - 64px); margin-top: 64px; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
+#zoom-body { width: 100%; height: calc(100% - 76px - env(safe-area-inset-top)); margin-top: calc(76px + env(safe-area-inset-top)); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+#zoom:not(.sheet) #zoom-body { display: flex; flex-direction: column; }
+#zoom:not(.sheet) #zoom-body img { flex: none; margin: auto 0; }
 #zoom-body img { display: block; width: 100%; background: var(--paper); }
-#zoom-body img.big { width: 250%; }
 #zoom.sheet { background: var(--bg); color: var(--fg); }
 .sheet #zoom-body { word-break: keep-all; }
 /* 고정한 칸의 테두리가 함께 움직이도록 테두리를 따로 그린다. */

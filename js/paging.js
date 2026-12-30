@@ -5,14 +5,15 @@ import { openViewer } from './render.js';
 
 const BOTTOM = 24; // 화면 아래에 비워 두는 높이
 const EDGE = 24; // 화면 좌우 끝은 휴대폰의 뒤로 가기 몸짓에 맡긴다.
-let on = false, top = () => 0, jumped = () => {}, turned = () => {}, turning = () => {}, light = null; // { enabled(), range(), set(value, done) }
+let on = false, edge = () => 0, top = () => 0, jumped = () => {}, turned = () => {}, turning = () => {}, light = null; // { enabled(), range(), set(value, done) }
 let timer = 0;
 
 // PDF 원본은 아래를 비우지 않고 화면을 다 쓴다.
-const bottom = () => window.innerHeight - ($('content').matches('.pages') ? 0 : BOTTOM);
+const bottom = () => window.innerHeight - ($('content').matches('.pages') ? 0 : BOTTOM + edge());
 const height = () => bottom() - top();
 const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.05;
 export const paged = () => on;
+export const turnable = () => on && !zoomed();
 
 // 장과 원본의 쪽, 단 맞춤의 오른쪽 단은 새 화면에서 시작한다. 리플로우는 이어 붙인다.
 // 첫 장의 시작은 문서의 처음이라 나눌 자리가 아니다.
@@ -86,7 +87,7 @@ function shrink() {
 }
 function enlarge(e) {
   const box = e.target.closest('.shrunk');
-  if (!box || !window.getSelection().isCollapsed || e.target.closest('button, [data-go]')) return;
+  if (!box || e.turns || !window.getSelection().isCollapsed || e.target.closest('button, [data-go]')) return;
   e.preventDefault();
   const table = box.querySelector('table').cloneNode(true);
   table.style.zoom = '';
@@ -153,6 +154,14 @@ export function reveal(y) {
   if (start) move(start - top());
 }
 
+// 글자 크기나 여백이 바뀌면 표를 다시 맞춘다.
+export function remeasure() {
+  if (!on) return;
+  for (const table of $('content').querySelectorAll('.shrunk table')) table.style.zoom = '';
+  for (const box of $('content').querySelectorAll('.shrunk')) box.classList.remove('shrunk');
+  shrink();
+}
+
 export function set(next) {
   on = next;
   $('content').classList.toggle('paged', on);
@@ -163,8 +172,8 @@ export function set(next) {
   refresh(0);
 }
 
-// 화면 왼쪽을 위아래로 밀면 밝기가 바뀐다. 쪽 넘김에서는 손가락 스크롤이 없어 비어 있는 몸짓이다.
-// 맨 가장자리(EDGE)는 뒤로 가기 몸짓에, 누르기와 옆으로 밀기는 넘김에, 길게 누르기는 글자 선택에 남긴다.
+// 화면 가운데를 위아래로 밀면 밝기가 바뀐다. 쪽 넘김에서는 손가락 스크롤이 없어 비어 있는 몸짓이다.
+// 좌우는 넘기는 자리라 밝기를 바꾸지 않는다. 누르기와 옆으로 밀기는 넘김에, 길게 누르기는 글자 선택에 남긴다.
 const SLOP = 16, HOLD = 450;
 let turnFrom = null; // 옆으로 밀어 넘기기의 시작점
 function slideLight() {
@@ -191,7 +200,7 @@ function slideLight() {
     if (!e.isPrimary) return end(); // 두 손가락은 확대다.
     end();
     if (!on || !light.enabled() || zoomed() || e.pointerType === 'mouse' || !onPage(e.target)) return;
-    if (e.clientX <= EDGE || e.clientX >= window.innerWidth * 0.3 || !window.getSelection().isCollapsed) return;
+    if (e.clientX < window.innerWidth * 0.3 || e.clientX > window.innerWidth * 0.7 || !window.getSelection().isCollapsed) return;
     from = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, active: false };
   });
   document.addEventListener('pointermove', (e) => {
@@ -217,7 +226,7 @@ function slideLight() {
 }
 
 export function init(actions) {
-  ({ top, jumped, turned, turning, light } = actions);
+  ({ top, edge, jumped, turned, turning, light } = actions);
   slideLight();
   window.addEventListener('scroll', () => { if (on) refresh(120); }, { passive: true });
   window.addEventListener('resize', () => { if (on) refresh(); });

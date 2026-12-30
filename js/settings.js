@@ -9,7 +9,7 @@ const APP = {
   theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
   // 서재: 보고 있는 칸(pdf, epub), 칸마다의 정렬(libSort는 PDF), PDF 보기, EPUB 보기
   libFilter: 'pdf', hlColor: 'yellow',
-  // 쪽 넘김에서 왼쪽을 눌렀을 때(split: 이전, next: 다음)와 왼쪽을 위아래로 밀어 밝기를 바꿀지.
+  // 쪽 넘김에서 왼쪽을 눌렀을 때(split: 이전, next: 다음)와 가운데를 위아래로 밀어 밝기를 바꿀지.
   tap: 'split', swipeLight: true,
   // 안드로이드 앱: 읽는 동안의 화면 밝기(%). null이면 폰 설정을 따른다. 볼륨키의 역할(light, page, off).
   screen: null, volumeKeys: 'light', libSort: 'opened', epubSort: 'name', pdfView: 'thumbs', epubView: 'grid',
@@ -17,7 +17,7 @@ const APP = {
   backupFiles: true, backedUp: 0,
 };
 const VIEW = {
-  flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24,
+  flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24, edge: 0,
   align: 'left', tables: 'flow', figures: 'normal', hideMargins: true,
 };
 

@@ -209,7 +209,7 @@ function rename(file) {
 
 function fileMenu(file) {
   $('menu-name').textContent = nameOf(file);
-  $('menu-info').textContent = `${isEpub(file) ? '책' : '문서'} 정보`;
+  $('menu-info').querySelector('span').textContent = `${isEpub(file) ? '책' : '문서'} 정보`;
   $('menu-done').hidden = state(file) === 'done';
   $('menu-new').hidden = state(file) === 'new';
   const then = (run) => () => { $('menu').close(); run(); };
@@ -218,13 +218,14 @@ function fileMenu(file) {
   $('menu-done').onclick = then(() => change(file, { status: 'done' }).catch(console.error));
   // 안 읽음은 읽던 곳도 지운다. 다시 열면 처음부터다.
   $('menu-new').onclick = then(() => change(file, { status: undefined, pos: undefined }).catch(console.error));
-  $('delete').textContent = '삭제';
+  const removeText = $('delete').querySelector('span');
+  removeText.textContent = '삭제';
   const kept = [['주석', file.notes?.length], ['책갈피', file.bookmarks?.length]].filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
   let sure = false;
   $('delete').onclick = async () => {
     if (!sure) {
       sure = true;
-      $('delete').textContent = kept ? `${kept}도 함께 지워집니다. 삭제` : '서재에서 지웁니다. 삭제';
+      removeText.textContent = kept ? `${kept}도 함께 지워집니다. 삭제` : '서재에서 지웁니다. 삭제';
       return;
     }
     $('menu').close();
@@ -619,7 +620,6 @@ export function init(actions) {
     if (history.state?.search) history.back();
     else show('home');
   });
-  $('menu-cancel').addEventListener('click', () => $('menu').close());
   // 키보드가 화면을 줄이지 않는 브라우저(iOS)에서도 입력창이 키보드 바로 위에 있게 한다.
   const view = window.visualViewport;
   const lift = () => document.documentElement.style.setProperty('--kb', `${Math.max(0, window.innerHeight - view.height - view.offsetTop)}px`);

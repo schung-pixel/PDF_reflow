@@ -57,18 +57,53 @@ const toUrl = (canvas, urls) => new Promise((res, rej) => canvas.toBlob((b) => {
   res(url);
 }, 'image/png'));
 
-// 확대 창의 그림을 화면 폭의 k배와 1배 사이에서 누를 때마다 바꾼다. 화면보다 낮으면 가운데에 둔다.
+// 확대 창에서 내용의 크기. 그림은 창 폭의 몇 배인지, 표는 zoom 값이다.
+const scaleOf = (node) => (node.matches('img') ? node.offsetWidth / document.getElementById('zoom-body').clientWidth : Number(node.style.zoom) || 1);
+function resize(node, k) {
+  if (node.matches('img')) node.style.width = `${k * 100}%`;
+  else node.style.zoom = k;
+}
+
+// 두 손가락 확대는 화면이 아니라 내용만 키운다. 화면을 키우면 닫기 단추가 함께 밀려난다.
+const MOST = 6;
+function pinch(dialog, body) {
+  let from = null; // { node, distance, k, fx, fy }
+  const fingers = ([a, b]) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) });
+  dialog.addEventListener('touchstart', (e) => {
+    const node = body.firstElementChild;
+    if (!node || e.touches.length !== 2) return void (from = null);
+    const now = fingers(e.touches), r = node.getBoundingClientRect();
+    from = { node, distance: now.distance || 1, k: scaleOf(node), fx: (now.x - r.left) / r.width, fy: (now.y - r.top) / r.height };
+  }, { passive: true });
+  dialog.addEventListener('touchmove', (e) => {
+    if (!from || e.touches.length !== 2) return;
+    e.preventDefault();
+    const now = fingers(e.touches);
+    resize(from.node, Math.min(MOST, Math.max(1, (from.k * now.distance) / from.distance)));
+    // 처음 손가락 사이에 있던 곳이 손가락을 따라가게 민다.
+    const r = from.node.getBoundingClientRect();
+    body.scrollBy(r.left + from.fx * r.width - now.x, r.top + from.fy * r.height - now.y);
+  }, { passive: false });
+  for (const type of ['touchend', 'touchcancel']) dialog.addEventListener(type, () => { from = null; });
+  for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, () => { if (dialog.open) fitScreen(dialog); });
+}
+
+// 읽는 화면을 키운 채로 열면 창과 닫기 단추가 화면 밖에 놓인다. 지금 보이는 곳에 맞춘다.
+function fitScreen(dialog) {
+  const v = window.visualViewport, s = v?.scale ?? 1;
+  Object.assign(dialog.style, s > 1.01
+    ? { left: `${v.offsetLeft}px`, top: `${v.offsetTop}px`, width: `${v.width * s}px`, height: `${v.height * s}px`, transformOrigin: '0 0', transform: `scale(${1 / s})` }
+    : { left: '', top: '', width: '', height: '', transformOrigin: '', transform: '' });
+}
+
+// 확대 창의 그림을 화면 폭의 k배와 1배 사이에서 누를 때마다 바꾼다. 화면보다 낮으면 가운데에 놓인다(css).
 // k는 그림이 화면 높이를 채우는 배율을 받아 정한다.
 function enlarged(img, scale) {
   const body = document.getElementById('zoom-body');
   const k = scale(img.naturalWidth ? (body.clientHeight * img.naturalWidth) / (body.clientWidth * img.naturalHeight) : 1);
-  const set = (width) => {
-    img.style.width = width;
-    img.style.marginTop = '0';
-    img.style.marginTop = `${Math.max(0, (body.clientHeight - img.clientHeight) / 2)}px`;
-  };
-  set(`${Math.round(k * 100)}%`);
-  img.addEventListener('click', () => set(img.style.width === '100%' ? `${Math.round(k * 100)}%` : '100%'));
+  const large = `${Math.round(k * 100)}%`;
+  img.style.width = large;
+  img.addEventListener('click', () => { img.style.width = img.style.width === '100%' ? large : '100%'; });
 }
 
 // fill이면 화면 높이를 채우도록 키워서 연다(원본 표).
@@ -79,7 +114,7 @@ export function zoomable(img, fill = false) {
   if (img.dataset.tone) big.dataset.tone = img.dataset.tone;
   openViewer(big);
   if (fill) enlarged(big, (k) => Math.max(1.6, Math.min(3, k)));
-  else big.addEventListener('click', () => big.classList.toggle('big'));
+  else big.addEventListener('click', () => resize(big, scaleOf(big) > 1.01 ? 1 : 2.5));
 }
 
 // 원본 쪽을 크게 다시 그려, 누른 자리가 가운데에 오게 연다.
@@ -113,7 +148,14 @@ export function openViewer(node, sheet = false) {
   dialog.classList.remove('true-color');
   document.getElementById('zoom-color').setAttribute('aria-pressed', 'false');
   body.replaceChildren(node);
+  if (!dialog.dataset.ready) {
+    dialog.dataset.ready = '1';
+    dialog.tabIndex = -1;
+    pinch(dialog, body);
+  }
   dialog.showModal();
+  dialog.focus({ preventScroll: true }); // 닫기 단추에 초점 테두리가 생기지 않게 창이 초점을 받는다.
+  fitScreen(dialog);
   body.scrollTo(0, 0);
   // 머리행이 여러 줄이면 앞 줄 높이만큼 내려서 고정한다. 창이 열려 있어야 높이를 잴 수 있다.
   const head = node.querySelector('.r0')?.parentElement.offsetTop; // 표 제목이 있으면 그 높이는 뺀다.
@@ -161,7 +203,7 @@ function renderTable(rows, page) {
   });
   scroll.append(table);
 
-  const more = el('button', 'table-more', '표 전체 보기');
+  const more = el('button', 'chip table-more', '표 전체 보기');
   more.type = 'button';
   more.hidden = true;
   more.setAttribute('aria-label', `${page}쪽의 표 전체 보기`);
@@ -333,7 +375,7 @@ export async function renderBlocks(doc, num, urls, view = {}) {
       const button = el('button');
       button.type = 'button';
       button.setAttribute('aria-label', `${img.alt} 확대`);
-      button.addEventListener('click', () => zoomable(img));
+      button.addEventListener('click', (e) => { if (!e.turns) zoomable(img); });
       button.append(img);
       node.append(button);
     } else {

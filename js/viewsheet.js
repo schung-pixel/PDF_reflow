@@ -3,7 +3,7 @@ import { $, el, sheet, setSwitch, isOn, toast } from './ui.js';
 import { app, setApp, view, setView, paintTheme, appDark, ENGLISH_FONTS } from './settings.js';
 import { android } from './native.js';
 
-const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4] };
+const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4], edge: [0, 64, 8] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
 const REBUILD = new Set(['tables', 'hideMargins', 'flip']); // 본문을 새로 만들어야 하는 것
 const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 그대로인 것
@@ -20,7 +20,7 @@ export function apply() {
   const v = current();
   const body = ctx.reading() && !$('content').classList.contains('pages');
   paintTheme(body ? v : null);
-  for (const [name, value] of [['--size', `${v.size}px`], ['--line-height', v.line], ['--para', `${v.para}px`], ['--side', `${v.side}px`], ['--figure', FIGURES[v.figures]]]) {
+  for (const [name, value] of [['--size', `${v.size}px`], ['--line-height', v.line], ['--para', `${v.para}px`], ['--side', `${v.side}px`], ['--vpad', `${v.edge}px`], ['--figure', FIGURES[v.figures]]]) {
     root.style.setProperty(name, value);
   }
   Object.assign(root.dataset, { align: v.align, font: fontNow(), weight: v.weight });

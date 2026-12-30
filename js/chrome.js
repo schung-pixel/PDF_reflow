@@ -145,14 +145,22 @@ export function init(actions) {
   // 화면 가운데를 누르면 막대를 보이거나 숨긴다.
   let had = false;
   document.addEventListener('pointerdown', () => { had = !window.getSelection().isCollapsed; });
+  // 쪽 넘김의 좌우는 넘기는 자리다. 거기의 그림과 줄인 표는 크게 보지 않게, 본문의 처리보다 먼저 표시해 둔다.
+  const sideOf = (x) => (x < window.innerWidth * 0.3 ? -1 : x > window.innerWidth * 0.7 ? 1 : 0);
+  document.addEventListener('click', (e) => {
+    const picture = e.target.closest?.('figure > button, .shrunk') && !e.target.closest('.table-original, a, [data-go]');
+    e.turns = Boolean(picture && e.detail && sideOf(e.clientX) && state.on && state.face === 'base' && act.turnable()); // detail 0은 자판
+  }, true);
   // 문서에 걸어, 본문의 누르기 처리(표시 열기, 표 크게 보기)가 먼저 일어나게 한다.
   document.addEventListener('click', (e) => {
     if (!state.on || !onPage(e.target)) return;
+    // 띠는 글을 고를 수 없는 곳이라 눌러도 선택이 안 풀린다. 옆 여백처럼 풀리게 한다.
+    if (e.target.classList?.contains('page-mask')) window.getSelection().removeAllRanges();
     if (had || !window.getSelection().isCollapsed || state.face !== 'base' || e.defaultPrevented) return;
     // 누르면 하는 일이 있는 것만 뺀다. 그림까지 빼면 그림만 있는 책에서 막대를 띄울 수 없다.
-    if (e.target.closest('button, a, input, [data-go]') || document.querySelector('dialog[open]')) return;
+    if ((!e.turns && e.target.closest('button, a, input, [data-go]')) || document.querySelector('dialog[open]')) return;
     // 쪽 넘김에서는 왼쪽과 오른쪽을 눌러 넘긴다.
-    const side = e.clientX < window.innerWidth * 0.3 ? -1 : e.clientX > window.innerWidth * 0.7 ? 1 : 0;
+    const side = sideOf(e.clientX);
     if (side && act.turn(side)) return;
     if (e.clientX < window.innerWidth * 0.2 || e.clientX > window.innerWidth * 0.8) return;
     setBars(!barsShown());
