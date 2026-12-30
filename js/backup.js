@@ -71,19 +71,28 @@ export const summary = (list) => ({
 });
 
 const sorted = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
-// 번호, 색, 묶음 번호를 뺀 내용. 색을 다시 고르면 항목 순서가 바뀌어 순서도 맞춘다.
-const content = ({ id, color, group, ...rest }) => JSON.stringify(rest, sorted);
+// 번호, 색, 묶음 번호, 고친 시각을 뺀 내용. 색을 다시 고르면 항목 순서가 바뀌어 순서도 맞춘다.
+const content = ({ id, color, group, edited, ...rest }) => JSON.stringify(rest, sorted);
 const free = (taken, base) => {
   let name = base;
   for (let n = 1; taken.has(name); n++) name = `${base}-${n}`;
   return name;
 };
 
-// 양쪽 것을 모두 남긴다. 내용이 같은 것은 하나로 치고, 번호만 같고 내용이 다르면 번호를 새로 붙인다.
-function union(mine = [], theirs = []) {
+// 양쪽 것을 합친다. 번호가 같은 것은 나중에 고친 쪽 하나만 남기고, 이 폰에서 지운 것(gone)은 되살리지 않는다.
+// 고친 시각이 양쪽 다 없는데 내용이 다르면(이전 앱에서 고친 것) 어느 쪽이 새것인지 몰라 번호를 새로 붙여 둘 다 남긴다.
+function union(mine = [], theirs = [], gone = {}) {
   const out = [...mine], seen = new Set(mine.map(content)), ids = new Set(mine.map((x) => x.id));
   const groups = new Set(mine.map((x) => x.group).filter(Boolean)), renamed = new Map();
+  const at = new Map(mine.map((x, i) => [x.id, i]));
   for (const x of theirs) {
+    if (gone[x.id] > (x.edited ?? 0)) continue;
+    const i = at.get(x.id);
+    if (i !== undefined && out[i].page === x.page) {
+      const old = out[i], same = content(old) === content(x);
+      if ((x.edited ?? 0) > (old.edited ?? 0)) out[i] = { ...x, ...(old.group ? { group: old.group } : {}) };
+      if (same || old.edited || x.edited) continue;
+    }
     if (seen.has(content(x))) continue;
     const next = { ...x, id: free(ids, x.id) };
     // 두 쪽에 걸친 주석은 묶음 번호가 같다. 이 폰 것과 겹치면 새로 묶어야 따로 고치고 지운다.
@@ -104,15 +113,21 @@ const atStart = (p) => !p || (p.page <= 1 && !p.i && !(p.f > 0.05) && !p.end);
 // 같은 문서가 이 폰에 있을 때. replace면 주석과 책갈피를 백업 것으로 바꾸고, 아니면 모두 남긴다.
 // 읽던 곳은 더 나중에 연 쪽을 따르되 첫머리인 쪽은 지고, 바꾼 이름과 읽음 표시는 이 폰에 없을 때만 가져온다.
 function merged(old, record, replace) {
+  // 지운 기록: 바꾸기는 백업의 것을 따르고, 합치기는 양쪽을 모은다.
+  const gone = { ...record.gone };
+  if (!replace) for (const [id, time] of Object.entries(old.gone ?? {})) gone[id] = Math.max(time, gone[id] ?? 0);
   const theirs = !atStart(record.pos) && (atStart(old.pos) || (record.opened ?? 0) > (old.opened ?? 0));
   const next = {
     ...record, ...old,
-    notes: replace ? record.notes ?? [] : union(old.notes, record.notes),
-    bookmarks: replace ? record.bookmarks ?? [] : union(old.bookmarks, record.bookmarks),
+    notes: replace ? record.notes ?? [] : union(old.notes, record.notes, old.gone),
+    bookmarks: replace ? record.bookmarks ?? [] : union(old.bookmarks, record.bookmarks, old.gone),
     pos: theirs ? record.pos : old.pos ?? record.pos,
     opened: Math.max(old.opened ?? 0, record.opened ?? 0),
   };
   if (!next.pos) delete next.pos;
+  for (const x of [...next.notes, ...next.bookmarks]) delete gone[x.id];
+  if (Object.keys(gone).length) next.gone = gone;
+  else delete next.gone;
   return next;
 }
 

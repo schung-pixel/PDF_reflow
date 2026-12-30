@@ -43,7 +43,12 @@ const update = (id, next) => tx(['files'], 'readwrite', (s) => {
   req.onsuccess = () => { if (req.result) s('files').put(next(req.result)); };
 });
 // 읽던 곳을 저장할 때 주석은 건드리지 않는다. 다른 창의 낡은 기록이 덮어쓸 수 있다.
-export const save = (file) => update(file.id, (old) => ({ ...file, notes: old.notes, bookmarks: old.bookmarks }));
+export const save = (file) => update(file.id, (old) => {
+  const next = { ...file, notes: old.notes, bookmarks: old.bookmarks };
+  if (old.gone) next.gone = old.gone;
+  else delete next.gone;
+  return next;
+});
 // 서재에서 고친 것(이름, 읽음 표시). 값이 undefined인 것은 지운다.
 export const edit = (id, patch) => update(id, (old) => {
   const next = { ...old, ...patch };
@@ -51,8 +56,23 @@ export const edit = (id, patch) => update(id, (old) => {
   return next;
 });
 // 주석은 저장된 목록에 이번 변경(추가, 수정, 삭제)만 적용한다.
-export const editNotes = (id, mutate) => update(id, (old) => ({ ...old, notes: mutate(old.notes ?? []) }));
-export const editBookmarks = (id, mutate) => update(id, (old) => ({ ...old, bookmarks: mutate(old.bookmarks ?? []) }));
+// 백업을 합칠 때 쓰도록 고친 시각(edited)과 지운 것의 번호(gone)를 남긴다.
+const editList = (key) => (id, mutate) => update(id, (old) => {
+  const before = old[key] ?? [], now = Date.now(), gone = { ...old.gone };
+  const was = new Map(before.map((x) => [x.id, x]));
+  const after = mutate(before).map((x) => {
+    const b = was.get(x.id);
+    return b && (b.comment !== x.comment || b.kind !== x.kind || b.color !== x.color) ? { ...x, edited: now } : x;
+  });
+  const kept = new Set(after.map((x) => x.id));
+  for (const x of before) if (!kept.has(x.id)) gone[x.id] = now;
+  for (const x of kept) delete gone[x];
+  const next = { ...old, [key]: after, gone };
+  if (!Object.keys(gone).length) delete next.gone;
+  return next;
+});
+export const editNotes = editList('notes');
+export const editBookmarks = editList('bookmarks');
 // 서재에 보이는 첫 쪽 그림과 표지. 문서와 같은 곳(data)에 'cover-<id>'로 둔다.
 const coverKey = (id) => `cover-${id}`;
 export const covers = async () => new Map((await tx(['data'], 'readonly', (s) => s('data').getAll(IDBKeyRange.bound('cover-', 'cover-\uffff')))).map((c) => [c.id, c]));

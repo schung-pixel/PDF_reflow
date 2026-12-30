@@ -490,7 +490,7 @@ function makeBackup() {
 let chosen = null, replace = false, restoring = false;
 function paintRestore() {
   press('restore-mode', replace ? 'replace' : 'merge');
-  $('restore-note').textContent = replace ? '이 폰의 주석과 책갈피를 백업 것으로 바꿈' : '양쪽 주석을 모두 남김';
+  $('restore-note').textContent = replace ? '이 폰의 주석과 책갈피를 백업 것으로 바꿈' : '양쪽 주석을 합침. 이 폰에서 지운 것은 되살리지 않음';
 }
 
 // 창이 열려 있으면 아래 알림이 가려진다. 오류는 창 안에 적는다.
