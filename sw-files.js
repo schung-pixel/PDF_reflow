@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '1620e5a646c5';
+export const VERSION = 'e787cdabd94c';
 export const FILES = [
 "./",
 "index.html",
@@ -35,6 +35,7 @@ export const FILES = [
 "js/ocr/regions.js",
 "js/ocr/table.js",
 "js/page.js",
+"js/pager.js",
 "js/paging.js",
 "js/pick.js",
 "js/press.js",
@@ -406,11 +407,11 @@ export const FILES = [
 "vendor/source-serif-4/SourceSerif4.ttf"
 ];
 export const HASHES = {
-"./": "0105feb928e50c9d",
-"index.html": "0105feb928e50c9d",
+"./": "0de0b3ab978e22e9",
+"index.html": "0de0b3ab978e22e9",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
-"css/app.css": "d61d16869d55a74a",
-"js/app.js": "0e8d8d6f2ceff1db",
+"css/app.css": "bd3c518fbc40bbba",
+"js/app.js": "1c827c0521b927f7",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "e886b5fc9aa305f6",
 "js/booknotes.js": "1ca343e6818dcaa5",
@@ -426,7 +427,7 @@ export const HASHES = {
 "js/epub/write.js": "4c889ac8e991bb46",
 "js/epub/zip.js": "3c8cb6dc0a949bb6",
 "js/figures.js": "9fa8b9d8a136dac9",
-"js/find.js": "8b49720eb4d992cc",
+"js/find.js": "ddf73fe6536a22d7",
 "js/fulltext.js": "3d6a827d10c72d34",
 "js/justify.js": "2570f3756560d007",
 "js/library.js": "8186a4c95945f654",
@@ -440,10 +441,11 @@ export const HASHES = {
 "js/ocr/regions.js": "7e8c1c2f94af0b1c",
 "js/ocr/table.js": "8c704143b6cddadb",
 "js/page.js": "5a0f04689e5ce7d0",
-"js/paging.js": "843cf71456cac021",
+"js/pager.js": "78c1b186375cea0b",
+"js/paging.js": "8c903bcdcf75dad6",
 "js/pick.js": "80f4a41de6bba201",
 "js/press.js": "b4ff753c49414e9c",
-"js/reader.js": "6f249c5751e39d38",
+"js/reader.js": "10f4b9def6f930f8",
 "js/reflow/document.js": "a6b9f040e56030fe",
 "js/reflow/extract.js": "5c390af8f5e67101",
 "js/reflow/graphics.js": "f9912b4393b50702",
@@ -461,7 +463,7 @@ export const HASHES = {
 "js/toc.js": "a75721f1b5ceb60b",
 "js/tone.js": "55d999ffbec35813",
 "js/ui.js": "03d07e74627f34c2",
-"js/viewsheet.js": "8cdcee60aabc7d44",
+"js/viewsheet.js": "101b3ec6d4fdf9f2",
 "js/words.js": "495b596c0624b2ce",
 "icons/app/bookmark.svg": "fdca7c96aefeebae",
 "icons/app/brush_r.svg": "1e7eca4cced830ff",

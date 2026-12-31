@@ -3,6 +3,7 @@ import { renderBlocks, renderOriginal, renderParts, foldTables } from './render.
 import { regions } from './columns.js';
 import { balance } from './justify.js';
 import { holdText, dropPapers } from './page.js';
+import { createPager } from './pager.js';
 
 const KEEP = 12; // 화면에 채워 두는 쪽 수
 const KEEP_ORIGINAL = 8; // 원본은 캔버스가 메모리를 많이 쓴다
@@ -17,7 +18,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
   const filled = new Map(); // 쪽 번호 → 그림 주소
   const wanted = new Set();
   const sections = [];
-  let dead = false, held = false, chain = Promise.resolve(), pumping = false, current = 1;
+  let dead = false, held = false, chain = Promise.resolve(), pumping = false, current = 1, turning = false, going = 0;
 
   // view.column은 단 맞춤일 때의 단 사이 자리(쪽 폭에 대한 비율)다. 두 단을 이어 놓으면 세 배쯤 길다.
   const height = original ? root.clientWidth * (first.height / first.width) * (view.column ? 3 : 1) : window.innerHeight * 1.2;
@@ -29,6 +30,8 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     sections.push(section);
     root.append(section);
   }
+  // EPUB의 쪽 넘김은 한 장씩 펴서 단으로 나눈다. PDF는 늘 스크롤이다.
+  const pager = book && view.flip === 'page' ? createPager(root) : null;
 
   // 한 번에 한 쪽씩만 처리한다.
   const run = (job) => (chain = chain.then(job).catch((e) => console.error(e)));
@@ -58,11 +61,11 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     }
     // 위쪽 쪽이 채워지며 높이가 바뀌어도 읽던 줄은 그 자리에 있게 한다.
     const before = section.getBoundingClientRect();
-    const above = before.top < top() && before.bottom < top() + window.innerHeight * 0.5;
+    const above = !pager && before.top < top() && before.bottom < top() + window.innerHeight * 0.5;
     section.replaceChildren(...nodes);
     section.style.minHeight = '';
     foldTables(section);
-    if (!original) balance(section);
+    if (!original && !pager) balance(section); // 쪽 넘김은 펼 때 맞춘다.
     if (above) window.scrollBy(0, section.getBoundingClientRect().height - before.height);
     filled.set(n, urls);
     trim();
@@ -99,10 +102,47 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     for (const e of entries) wanted[e.isIntersecting ? 'add' : 'delete'](Number(e.target.dataset.page));
     pump();
   }, { rootMargin: AROUND });
-  sections.forEach((s) => observer.observe(s));
+  if (!pager) sections.forEach((s) => observer.observe(s));
+
+  // 쪽 넘김: 지금 장을 편 뒤, 넘길 때 기다리지 않게 앞뒤 장을 채워 둔다.
+  function open(n, i, f) {
+    current = n;
+    pager.show(sections[n - 1], i, f);
+    drawn?.(); // 정렬을 손보며 글 조각이 바뀌었으면 표시를 다시 칠한다.
+    for (const near of [n + 1, n - 1]) if (near >= 1 && near <= count) run(() => load(near));
+  }
+  // 한 쪽을 넘긴다. 옮겼으면 done을 부른다(장을 채우느라 늦을 수 있다).
+  function turn(direction, done) {
+    if (turning || going) return; // 옮겨 갈 장을 채우는 동안에는 넘기지 않는다. 읽던 자리를 덮어쓴다.
+    if (pager.turn(direction)) return done();
+    const n = current + direction;
+    if (n < 1 || n > count) return;
+    const go = () => {
+      open(n, 0, 0);
+      if (direction < 0) pager.last();
+      done();
+    };
+    if (filled.has(n)) return go();
+    turning = true;
+    run(() => load(n)).then(() => {
+      turning = false;
+      if (!dead) go();
+    });
+  }
+  // 창 크기나 글꼴이 바뀌면 다시 나눈다.
+  const repage = () => { pager.layout(); drawn?.(); };
+  if (pager) {
+    window.addEventListener('resize', repage);
+    document.fonts.addEventListener('loadingdone', repage);
+  }
 
   // 화면 맨 위에 걸린 것: 쪽, 그 쪽의 몇째 덩어리, 그 안의 높이 비율.
   function anchor() {
+    if (pager) {
+      const { i, f } = pager.spot();
+      const node = [...sections[current - 1].children].filter((c) => !c.classList.contains('hit'))[i];
+      return { page: current, i, f, at: Number(node?.dataset.at || 0), original };
+    }
     // 맨 위에서는 위 막대가 첫 줄을 덮고 있어도 문서의 처음을 읽는 자리로 본다.
     const edge = window.scrollY ? top() : 0;
     let lo = 0, hi = count - 1;
@@ -139,6 +179,16 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
 
   // keep: 같은 화면을 다시 만들며 읽던 자리로 돌아올 때. 새로 옮겨 가는 것이 아니다.
   async function goTo(pos, keep) {
+    if (pager) {
+      const n = Math.min(count, pos?.page ?? 1);
+      going++;
+      wanted.add(n); // 지금 장에서 먼 장이라도 펴기 전에 비우지 않는다.
+      await run(() => load(n));
+      wanted.delete(n);
+      going--;
+      if (!dead) open(n, pos?.i ?? 0, pos?.f ?? 0);
+      return;
+    }
     if (!keep) landing(); // 옮겨 갈 화면이 어디에서 시작할지 먼저 정한다.
     if (!pos) return window.scrollTo(0, 0);
     current = Math.min(count, pos.page);
@@ -167,6 +217,16 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
   return {
     original,
     anchor,
+    pages: pager && {
+      turn,
+      reveal: pager.reveal,
+      visible: pager.visible,
+      reached: pager.reached,
+      seek: pager.seek,
+      // 장 안에서 읽은 비율
+      progress: pager.progress,
+      atEnd: () => current === count && pager.atLast(),
+    },
     section: (n) => sections[n - 1],
     // 그 쪽을 채우고 맨 위로 옮긴다.
     show: (n) => goTo({ page: n, i: 0, f: 0, at: 0, original }),
@@ -186,6 +246,7 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       run(() => load(n));
     },
     refold: () => {
+      if (pager) return repage();
       filled.forEach((_, n) => {
         foldTables(sections[n - 1]);
         if (!original) balance(sections[n - 1]);
@@ -195,6 +256,11 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
     destroy() {
       dead = true;
       observer.disconnect();
+      if (pager) {
+        window.removeEventListener('resize', repage);
+        document.fonts.removeEventListener('loadingdone', repage);
+        pager.destroy();
+      }
       filled.forEach((urls) => urls.forEach((u) => URL.revokeObjectURL(u)));
       dropPapers([root]);
       if (held) holdText(false);

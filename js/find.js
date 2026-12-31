@@ -152,7 +152,7 @@ export async function show(section, query, result, top, reveal) {
   const target = closest(section, found, result);
   const box = target.getBoundingClientRect();
   window.scrollBy(0, box.top - top - window.innerHeight * 0.25);
-  reveal?.(target.getBoundingClientRect().top);
+  reveal?.(target.getBoundingClientRect().top, target);
   const shown = target.getBoundingClientRect(); // 지금 보는 결과의 자리
   // 리플로우와 EPUB은 글자에 바로 칠한다. 지금 보는 결과는 글자색과 바탕색을 뒤집는다.
   if (!section.querySelector('.textLayer') && globalThis.CSS?.highlights) {

@@ -77,7 +77,8 @@ export function paintControls() {
   press('.volume-seg', app.volumeKeys);
   for (const b of document.querySelectorAll('.swipe-light')) setSwitch(b, app.swipeLight);
   // 누르는 자리와 밀어서 밝기는 쪽 넘김에서만 쓴다. 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
-  for (const [id, flip, dims] of [['settings', view.flip, true], ['fit', app.flip, !!android]]) {
+  // PDF 리플로우는 넘김 방식과 상관없이 스크롤이다.
+  for (const [id, flip, dims] of [['settings', ctx.open()?.book ? view.flip : 'scroll', true], ['fit', app.flip, !!android]]) {
     const sheet = $(id), paged = flip === 'page';
     sheet.querySelector('.tap-row').hidden = !paged;
     sheet.querySelector('.swipe-row').hidden = !paged || !dims;
@@ -131,8 +132,9 @@ const panel = (name) => {
 };
 
 export function show() {
-  // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이다.
+  // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이고, 넘김 방식은 EPUB에만 있다.
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
+  for (const row of $('settings').querySelectorAll('.book-only')) row.hidden = !ctx.open()?.book;
   panel('text');
   paint(current());
   $('settings').showModal();

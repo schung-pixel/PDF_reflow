@@ -435,18 +435,20 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 #dim { position: fixed; inset: 0; z-index: 2; background: var(--shade); opacity: 0; pointer-events: none; }
 /* 쪽 넘김: 손가락으로 밀어 스크롤하지 않는다. 남는 곳은 바탕색으로 가린다. */
 #content.paged:not(.zoomed), :root:has(#content.paged:not(.zoomed):not([hidden])), :root:has(#content.paged:not(.zoomed):not([hidden])) body { touch-action: pinch-zoom; }
-#content.paged { min-height: 100dvh; padding-bottom: 100dvh; }
-#content.paged:not(.pages) { padding-top: calc(env(safe-area-inset-top) + var(--vpad, 0px)); }
-#content.paged figure img { max-height: calc(var(--page) - 16px); object-fit: contain; }
-#content.paged .folded .table-scroll { max-height: none; border-bottom: 0; }
-#content.paged .table-more { display: none; }
-#content.paged:not(.zoomed) .table-scroll { overflow: hidden; touch-action: pinch-zoom; }
-#content.paged .shrunk { cursor: zoom-in; }
+/* EPUB 쪽 넘김: 지금 장만 화면 크기의 단으로 흘려 옆으로 늘어놓는다(js/pager.js). 다음 단은 본문 밖이라 보이지 않는다. */
+#content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + var(--vpad, 0px)); padding-bottom: calc(24px + var(--vpad, 0px)); overflow: clip; }
+#content.columns > section:not(.now) { display: none; }
+#content.columns:not(.flat) > section.now { display: block; height: 100%; column-count: 1; column-gap: calc(2 * var(--side, 24px)); column-fill: auto; }
+#content.columns :is(h2, h3, h4) { break-after: avoid; }
+#content.columns :is(img, .book-table, tr) { break-inside: avoid; }
+#content.columns img { max-height: calc(var(--page) - 16px); object-fit: contain; }
+#content.columns:not(.zoomed) .table-scroll { overflow: hidden; touch-action: pinch-zoom; }
+#content.columns .book-table.long { overflow-x: clip; overflow-y: visible; break-inside: auto; }
+#content.columns .shrunk { cursor: zoom-in; }
 #light-bar { position: fixed; left: max(20px, env(safe-area-inset-left)); top: 50%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 44px; height: 200px; margin-top: -100px; padding: 14px 0 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--fg); font-size: 13px; font-weight: 700; line-height: 1; pointer-events: none; }
 #light-bar .track { position: relative; flex: 1; width: 4px; overflow: hidden; border-radius: 2px; background: var(--off); }
 #light-bar .track i { position: absolute; right: 0; bottom: 0; left: 0; background: var(--on); }
 .page-mask { position: fixed; left: 0; right: 0; z-index: 1; background: var(--bg); -webkit-user-select: none; user-select: none; }
-:root[data-theme=paper] body:has(#content:not(.pages)) .page-mask { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
 /* 진행 막대 모양의 조절 막대 */
 .bar-range { flex: 1; min-width: 0; max-width: 13rem; height: 48px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; --fill: 100%; }
 .bar-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--on) 0 0) 0 / var(--fill) 100% no-repeat var(--off); }
@@ -517,7 +519,7 @@ td.whole { white-space: nowrap; }
 /* 원본 보기는 뷰어답게 쪽을 화면 폭에 꽉 채운다. */
 #content.pages { padding: env(safe-area-inset-top) 0 calc(152px + env(safe-area-inset-bottom)); }
 /* 쪽 넘김에서는 마지막 화면까지 올릴 수 있게 아래를 비워 둔다. */
-#content.pages.paged { padding-bottom: 100dvh; }
+#content.pages.paged { min-height: 100dvh; padding-bottom: 100dvh; }
 .pages section[data-page] { margin-bottom: 8px; }
 .pages .original { margin: 0; }
 .pages .original canvas { border: 0; }
