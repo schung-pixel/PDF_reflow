@@ -218,6 +218,7 @@ export function noteRow(n, where, onClick) {
   b.type = 'button';
   const quote = el('span', 'quote');
   const mark = el('mark', null, n.text || n.comment || '(내용 없음)');
+  mark.dataset.kind = n.kind;
   if (n.color) mark.dataset.color = n.color;
   quote.append(mark);
   b.append(quote);

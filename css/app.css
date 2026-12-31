@@ -407,6 +407,9 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 .notes mark[data-color=green] { background: var(--mark-green); }
 .notes mark[data-color=blue] { background: var(--mark-blue); }
 .notes mark[data-color=pink] { background: var(--mark-pink); }
+/* 밑줄과 취소선은 본문처럼 빨간 줄만. 색 규칙 뒤에 두어 남은 색이 있어도 바탕을 칠하지 않는다. */
+.notes mark[data-kind=underline] { background: none; text-decoration: underline 2px var(--ink-red); }
+.notes mark[data-kind=strike] { background: none; text-decoration: line-through 1.5px var(--ink-red); }
 .notes .memo { display: block; margin-top: 6px; font-size: 14px; }
 .notes small { display: block; margin-top: 4px; font-size: 12px; color: var(--sub); }
 /* 본문 검색: 입력창은 키보드 바로 위, 결과는 그 위 */
