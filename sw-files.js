@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'e787cdabd94c';
+export const VERSION = 'ae5827ef9a4b';
 export const FILES = [
 "./",
 "index.html",
@@ -410,7 +410,7 @@ export const HASHES = {
 "./": "0de0b3ab978e22e9",
 "index.html": "0de0b3ab978e22e9",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
-"css/app.css": "bd3c518fbc40bbba",
+"css/app.css": "e27b70e488a05239",
 "js/app.js": "1c827c0521b927f7",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "e886b5fc9aa305f6",
@@ -430,7 +430,7 @@ export const HASHES = {
 "js/find.js": "ddf73fe6536a22d7",
 "js/fulltext.js": "3d6a827d10c72d34",
 "js/justify.js": "2570f3756560d007",
-"js/library.js": "8186a4c95945f654",
+"js/library.js": "c931d78c6062b987",
 "js/locate.js": "302944e3bfb9b361",
 "js/marks.js": "8d4182b3aa8755ee",
 "js/native.js": "01e69c45151aec87",
@@ -462,8 +462,8 @@ export const HASHES = {
 "js/symbols.js": "3c27ba80594f614a",
 "js/toc.js": "a75721f1b5ceb60b",
 "js/tone.js": "55d999ffbec35813",
-"js/ui.js": "03d07e74627f34c2",
-"js/viewsheet.js": "101b3ec6d4fdf9f2",
+"js/ui.js": "5422af7d8db7c673",
+"js/viewsheet.js": "c262f375a4427933",
 "js/words.js": "495b596c0624b2ce",
 "icons/app/bookmark.svg": "fdca7c96aefeebae",
 "icons/app/brush_r.svg": "1e7eca4cced830ff",

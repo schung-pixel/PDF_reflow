@@ -96,11 +96,14 @@ export function crossfade(run, limit = 500) {
 export const fadeIn = (node, duration = 100) => { if (!still()) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration }); };
 
 // 고른 칸의 바탕(::before)이 앞서 고른 자리에서 미끄러져 온다.
+// 옮기기는 transform만 쓴다. 화면을 다시 그리느라 바빠도 따로 움직여 끊기지 않는다. 폭은 칸 너비가 다를 때만 바꾼다.
 function slide(from, node) {
   if (still() || !node) return;
   const to = node.getBoundingClientRect();
   if (!from.width || !to.width) return;
-  node.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px`, width: `${from.width}px` }, { translate: '0px 0px', width: `${to.width}px` }], { duration: 150, easing: 'ease-out', pseudoElement: '::before' });
+  const start = { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, end = { transform: 'translate(0px, 0px)' };
+  if (Math.abs(from.width - to.width) > 0.5) Object.assign(start, { width: `${from.width}px` }), Object.assign(end, { width: `${to.width}px` });
+  node.animate([start, end], { duration: 260, easing: 'cubic-bezier(.3, .7, .2, 1)', pseudoElement: '::before' });
 }
 // 여러 칸 중 하나를 고르는 자리(.seg)는 어디서 바꾸든 같게 움직인다.
 new MutationObserver((records) => {

@@ -81,6 +81,7 @@
 :root[data-theme=paper] body:has(> #content:not(.pages):not([hidden])) { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
 ::selection { background: var(--select); }
 * { box-sizing: border-box; }
+html { -webkit-tap-highlight-color: transparent; } /* 누를 때 안드로이드가 칠하는 파란 상자를 끈다. */
 [hidden] { display: none !important; }
 /* 앱 화면은 함께 담은 Pretendard로 고정한다. 고른 글꼴, 크기, 줄 간격은 읽는 본문(리플로우, EPUB, 크게 보는 표)에만 적용한다. */
 :root { --ui-font: 'Pretendard Variable', system-ui, sans-serif; }
@@ -436,7 +437,7 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 /* 쪽 넘김: 손가락으로 밀어 스크롤하지 않는다. 남는 곳은 바탕색으로 가린다. */
 #content.paged:not(.zoomed), :root:has(#content.paged:not(.zoomed):not([hidden])), :root:has(#content.paged:not(.zoomed):not([hidden])) body { touch-action: pinch-zoom; }
 /* EPUB 쪽 넘김: 지금 장만 화면 크기의 단으로 흘려 옆으로 늘어놓는다(js/pager.js). 다음 단은 본문 밖이라 보이지 않는다. */
-#content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + var(--vpad, 0px)); padding-bottom: calc(24px + var(--vpad, 0px)); overflow: clip; }
+#content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 16px + var(--vpad, 0px)); padding-bottom: calc(env(safe-area-inset-bottom) + 16px + var(--vpad, 0px)); overflow: clip; orphans: 1; widows: 1; }
 #content.columns > section:not(.now) { display: none; }
 #content.columns:not(.flat) > section.now { display: block; height: 100%; column-count: 1; column-gap: calc(2 * var(--side, 24px)); column-fill: auto; }
 #content.columns :is(h2, h3, h4) { break-after: avoid; }

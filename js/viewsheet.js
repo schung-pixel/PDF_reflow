@@ -3,7 +3,7 @@ import { $, el, sheet, setSwitch, isOn, toast } from './ui.js';
 import { app, setApp, view, setView, paintTheme, ENGLISH_FONTS } from './settings.js';
 import { android } from './native.js';
 
-const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4], edge: [0, 64, 8] };
+const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4], edge: [0, 64, 4] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
 const REBUILD = new Set(['tables', 'hideMargins', 'flip']); // 본문을 새로 만들어야 하는 것
 const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 그대로인 것

@@ -435,7 +435,10 @@ async function pick(value) {
   keepScroll();
   setApp({ libFilter: value });
   drawDock();
+  // 스위치가 움직이기 시작한 뒤에 목록을 다시 그린다. 같이 시작하면 첫 장면들이 빠진다.
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   await render();
+  if (tab !== 'home' || slot() !== value) return; // 그사이에 검색을 열었거나 다른 탭을 골랐다.
   window.scrollTo(0, offsets[value]);
   for (const id of ['continue', 'files', 'none']) fadeIn($(id));
 }
