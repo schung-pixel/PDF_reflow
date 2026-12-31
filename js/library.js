@@ -1,5 +1,5 @@
 // 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
-import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn } from './ui.js';
+import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn, day } from './ui.js';
 import { app, setApp } from './settings.js';
 import * as store from './store.js';
 import { android } from './native.js';
@@ -7,6 +7,7 @@ import * as covers from './covers.js';
 import * as find from './find.js';
 import * as fulltext from './fulltext.js';
 import * as backup from './backup.js';
+import * as drivesheet from './drivesheet.js';
 import * as ocr from './ocr/index.js';
 
 let tab = 'home'; // home | search
@@ -21,7 +22,7 @@ export const keepScroll = () => { if (tab === 'home') offsets[onScreen] = window
 let files = [];
 let pictures = new Map(); // id → 저장해 둔 첫 쪽 그림이나 표지
 const urls = new Map(); // id → 그 그림의 주소
-let act = { open() {}, remove() {}, changed() {}, edit() {}, offer() {}, release() {} };
+let act = { open() {}, remove() {}, changed() {}, edit() {}, offer() {}, release() {}, busy: () => false };
 
 export const baseName = (file) => file.name.replace(/\.(pdf|epub)$/i, '').normalize('NFC');
 export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -472,16 +473,10 @@ function paintSettings() {
   }
   setSwitch($('backup-files'), app.backupFiles);
   $('backup-files-note').textContent = app.backupFiles ? '다른 폰에서 바로 이어 읽기' : '주석과 읽던 위치만 저장';
-  $('backup-last').textContent = app.backedUp ? `마지막 백업 ${day(app.backedUp)}` : '아직 만든 적 없음';
+  drivesheet.paint();
 }
 
 // ── 백업과 복원 ──
-function day(time) {
-  const d = new Date(time);
-  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
-  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일`;
-}
-
 function makeBackup() {
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
   const name = `Read_백업_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${backup.EXTENSION}`;
@@ -505,27 +500,35 @@ function paintRestore() {
 }
 
 // 창이 열려 있으면 아래 알림이 가려진다. 오류는 창 안에 적는다.
-function showRestore(error) {
-  $('restore-mode').parentElement.hidden = $('restore-note').hidden = $('restore-go').hidden = !!error;
+function showRestore(error, fresh) {
+  $('restore-go').hidden = !!error;
+  $('restore-mode').parentElement.hidden = $('restore-note').hidden = !!error || !!fresh;
   $('restore-cancel').textContent = error ? '닫기' : '취소';
-  if (error) $('restore-summary').textContent = `${error}서재는 그대로입니다.`;
+  if (error) $('restore-summary').textContent = error;
   if (!$('restore').open) $('restore').showModal();
+}
+
+// run(replace, say, ready)은 백업 파일이나 드라이브에서 되돌리는 일. 드라이브 것은 문서를 나눠 받아 되돌린다.
+function askRestore(list, run, cloud, note = '') {
+  chosen = { list, run, cloud };
+  const s = backup.summary(list);
+  replace = false;
+  paintRestore();
+  const without = !cloud && s.files < s.docs ? (s.files ? `, 문서 파일 ${s.files}개` : ', 문서 파일 없음') : '';
+  $('restore-summary').textContent = `${day(s.made)} 백업, 문서 ${s.docs}개, 주석 ${s.notes}개${without}${note && `. ${note}`}`;
+  // 서재가 비어 있으면 합칠 것이 없어 묻지 않는다.
+  showRestore(null, cloud && !files.length);
 }
 
 async function pickBackup(file) {
   try {
     const list = await backup.inspect(file);
-    chosen = { file, list };
-    const s = backup.summary(list);
-    replace = false;
-    paintRestore();
-    $('restore-summary').textContent = `${day(s.made)} 백업, 문서 ${s.docs}개, 주석 ${s.notes}개${s.files < s.docs ? (s.files ? `, 문서 파일 ${s.files}개` : ', 문서 파일 없음') : ''}`;
-    showRestore();
+    askRestore(list, (how, say, ready) => backup.restore(file, list, how, say, ready));
   } catch (e) {
     console.error(e);
     chosen = null;
     // 브라우저가 내는 오류 문구는 영어라 보이지 않는다.
-    showRestore(e instanceof DOMException ? '백업 파일을 읽지 못했습니다. ' : `${e.message} `);
+    showRestore(`${e instanceof DOMException ? '백업 파일을 읽지 못했습니다.' : e.message} 서재는 그대로입니다.`);
   }
 }
 
@@ -534,15 +537,17 @@ async function restoreBackup() {
   restoring = true;
   $('restore').dataset.busy = ''; // 쓰는 동안에는 바깥을 누르거나 끌어내려 닫지 못한다.
   $('restore-go').disabled = $('restore-cancel').disabled = true;
-  const { file, list } = chosen;
+  const { run, cloud } = chosen;
   let done;
   try {
     // 열어 둔 문서가 남아 있으면 그 낡은 기록이 되돌린 것을 덮을 수 있어 쓰기 전에 닫는다.
-    done = await backup.restore(file, list, replace, (n, all) => { $('restore-summary').textContent = `복원하는 중… ${n}/${all}`; }, act.release);
+    done = await run(replace, (n, all) => { $('restore-summary').textContent = `복원하는 중… ${n}/${all}`; }, act.release);
   } catch (e) {
     console.error(e);
-    const why = e.name === 'QuotaExceededError' ? '저장 공간이 부족합니다. ' : e instanceof DOMException ? '' : `${e.message} `;
-    showRestore(`복원하지 못했습니다. ${why}`);
+    const why = e.name === 'QuotaExceededError' ? '저장 공간이 부족합니다.' : e instanceof DOMException ? '' : cloud ? drivesheet.reason(e) : e.message;
+    // 드라이브에서는 묶음마다 되돌려, 중간에 멈추면 앞의 묶음은 들어가 있다.
+    showRestore(`복원하지 못했습니다. ${why} ${cloud ? '일부만 복원됐을 수 있습니다. 다시 복원하면 이어집니다.' : '서재는 그대로입니다.'}`);
+    if (cloud) await render();
     return;
   } finally {
     restoring = false;
@@ -551,12 +556,14 @@ async function restoreBackup() {
     $('restore-go').disabled = $('restore-cancel').disabled = false;
   }
   $('restore').close();
+  $('backup').close();
   $('lib-settings').close();
   act.changed();
   paintSettings();
   await show(); // 설정이 되돌아오면 고른 칸도 바뀔 수 있어 아래 막대까지 다시 그린다.
   covers.need(done.ids);
   navigator.storage?.persist?.();
+  drivesheet.restored();
   const skipped = done.skipped ? ` 파일이 없는 문서 ${done.skipped}개는 건너뛰었습니다. 그 문서를 추가한 뒤 다시 복원하세요.` : '';
   toast(`복원했습니다. 새 문서 ${done.added}개, 있던 문서 ${done.changed}개.${skipped}`, done.skipped ? 8000 : 4000);
 }
@@ -566,6 +573,10 @@ export function init(actions) {
   sheet($('lib-settings'));
   sheet($('sort-sheet'));
   sheet($('restore'));
+  drivesheet.init({
+    busy: () => restoring || act.busy(),
+    restore: (list, run, note) => askRestore(list, run, true, note),
+  });
   $('backup-make').addEventListener('click', makeBackup);
   $('backup-files').addEventListener('click', () => {
     setApp({ backupFiles: !isOn($('backup-files')) });

@@ -38,6 +38,7 @@ const PDF = { cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: a
 let open = null; // { file, doc 또는 book, reader }
 const READING = 'reading'; // 읽는 중인 문서 번호. 앱이 다시 만들어지면 이 문서를 연다.
 let turn = 0; // 가장 마지막에 시킨 일만 화면에 반영한다.
+let loading = 0; // 여는 중인 문서 수. 그동안에는 자동 백업을 미룬다.
 let shows = 0;
 let moving = false; // 화면을 갈아 끼우는 동안에는 위치를 저장하지 않는다.
 
@@ -176,6 +177,7 @@ async function loadPdf(blob) {
 async function openFile(id) {
   const mine = ++turn;
   status('여는 중…');
+  loading++;
   try {
     if (open?.file.id !== id) {
       await closeFile();
@@ -218,6 +220,8 @@ async function openFile(id) {
     if (mine !== turn) return 'superseded';
     fail(e);
     return 'failed';
+  } finally {
+    loading--;
   }
 }
 
@@ -1314,6 +1318,7 @@ library.init({
   changed: applySettings,
   offer,
   release: closeFile,
+  busy: () => loading > 0,
   // 서재에서 고친 것은 열어 둔 문서에도 반영해야 나중의 저장이 되돌리지 않는다.
   async edit(id, patch) {
     // 읽던 곳을 지웠으면 열어 둔 화면도 닫는다. 그러지 않으면 그 화면의 자리에서 다시 열린다.

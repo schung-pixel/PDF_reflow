@@ -185,6 +185,13 @@ export function sheet(dialog) {
 export const setSwitch = (button, on) => button.setAttribute('aria-checked', String(!!on));
 export const isOn = (button) => button.getAttribute('aria-checked') === 'true';
 
+// 올해가 아니면 해도 적는다.
+export function day(time) {
+  const d = new Date(time);
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
 let toastTimer = 0;
 // 아래 막대 위에 잠깐 알린다. ms가 0이면 다음 알림까지 남는다.
 export function toast(text, ms = 4000) {

@@ -183,13 +183,36 @@
   <div class="row"><span id="left-hand-name">왼손 모드<small>원형 버튼을 왼쪽으로 옮김</small></span><button id="left-hand" type="button" role="switch" class="switch" aria-labelledby="left-hand-name"></button></div>
   <div class="row"><span>저장 공간</span><span id="storage" class="value"></span></div>
   <hr>
-  <button id="backup-make" type="button" class="row"><span>백업 만들기<small id="backup-last"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-  <div class="row"><span id="backup-files-name">문서 파일도 넣기<small id="backup-files-note"></small></span><button id="backup-files" type="button" role="switch" class="switch" aria-labelledby="backup-files-name"></button></div>
-  <button id="backup-open" type="button" class="row"><span>백업에서 복원</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-  <input id="backup-pick" type="file" hidden>
+  <button id="backup-row" type="button" class="row" aria-haspopup="dialog"><span>백업과 복원<small id="backup-state"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   <hr>
   <div class="row stack"><span id="app-theme-name">앱 테마</span><span class="seg wide" id="app-theme" role="group" aria-labelledby="app-theme-name"><button type="button" data-value="system">시스템</button><button type="button" data-value="light">라이트</button><button type="button" data-value="dark">다크</button></span></div>
   <div class="row stack" id="app-icon-row" hidden><span id="app-icon-name">앱 아이콘</span><div class="app-icons" id="app-icon" role="group" aria-labelledby="app-icon-name"><button type="button" data-value="cut_book" aria-label="오려 만든 책" aria-pressed="false"><img src="icons/app/cut_book.svg" alt="" width="56" height="56"></button><button type="button" data-value="drawn_book" aria-label="손으로 그린 책" aria-pressed="false"><img src="icons/app/drawn_book.svg" alt="" width="56" height="56"></button><button type="button" data-value="brush_r" aria-label="붓으로 쓴 R" aria-pressed="false"><img src="icons/app/brush_r.svg" alt="" width="56" height="56"></button><button type="button" data-value="lines" aria-label="손으로 그은 글줄" aria-pressed="false"><img src="icons/app/lines.svg" alt="" width="56" height="56"></button><button type="button" data-value="bookmark" aria-label="책갈피 꽂은 책" aria-pressed="false"><img src="icons/app/bookmark.svg" alt="" width="56" height="56"></button><button type="button" data-value="highlight_r" aria-label="테라코타 형광펜 R" aria-pressed="false"><img src="icons/app/highlight_r.svg" alt="" width="56" height="56"></button><button type="button" data-value="marker_r" aria-label="쓱쓱 칠한 R" aria-pressed="false"><img src="icons/app/marker_r.svg" alt="" width="56" height="56"></button><button type="button" data-value="marker_book" aria-label="형광펜 그은 책" aria-pressed="false"><img src="icons/app/marker_book.svg" alt="" width="56" height="56"></button></div></div>
+</dialog>
+<dialog id="backup" class="sheet-bottom" aria-labelledby="backup-title">
+  <h2 id="backup-title">백업과 복원</h2>
+  <div id="drive" hidden>
+    <h3>구글 드라이브</h3>
+    <p id="drive-say" class="hint" role="status"></p>
+    <div id="drive-off" class="row"><span>구글 계정 연결<small>새 폰이면 연결한 뒤 바로 복원</small></span><button id="drive-connect" type="button" class="chip go">연결</button></div>
+    <div id="drive-on">
+      <div id="drive-auto-row" class="row"><span id="drive-auto-name">자동 백업<small id="drive-auto-note"></small></span><button id="drive-auto" type="button" role="switch" class="switch" aria-labelledby="drive-auto-name"></button></div>
+      <div id="drive-failed" class="row"><span class="bad"><span id="drive-failed-name"></span><small id="drive-failed-why"></small></span><button id="drive-again" type="button" class="chip go">다시 연결</button></div>
+      <button id="drive-now" type="button" class="row"><span>지금 백업<small id="drive-now-note"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+      <div class="row"><span id="drive-wifi-name">문서는 Wi-Fi에서만<small>주석은 언제나 저장</small></span><button id="drive-wifi" type="button" role="switch" class="switch" aria-labelledby="drive-wifi-name"></button></div>
+      <button id="drive-restore" type="button" class="row" aria-haspopup="dialog"><span>드라이브에서 복원<small id="drive-restore-note"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+      <div class="row"><span>연결한 계정<small id="drive-account"></small></span><button id="drive-cut" type="button" class="chip">끊기</button></div>
+    </div>
+    <hr>
+    <h3>파일로 보관</h3>
+  </div>
+  <button id="backup-make" type="button" class="row"><span>백업 파일 만들기<small id="backup-last"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <div class="row"><span id="backup-files-name">문서 파일도 넣기<small id="backup-files-note"></small></span><button id="backup-files" type="button" role="switch" class="switch" aria-labelledby="backup-files-name"></button></div>
+  <button id="backup-open" type="button" class="row"><span>파일에서 복원</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+  <input id="backup-pick" type="file" hidden>
+</dialog>
+<dialog id="drive-days" class="sheet-bottom" aria-labelledby="drive-days-title">
+  <h2 id="drive-days-title">복원할 날짜</h2>
+  <div id="drive-list"></div>
 </dialog>
 <dialog id="restore" class="sheet-bottom" aria-labelledby="restore-title">
   <h2 id="restore-title">백업에서 복원</h2>

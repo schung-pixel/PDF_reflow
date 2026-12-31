@@ -89,9 +89,16 @@ export const saveText = (id, pages) => tx(['files', 'data'], 'readwrite', (s) =>
   req.onsuccess = () => { if (req.result) s('data').put(pages, textKey(id)); };
 });
 export const dropText = (id) => tx(['data'], 'readwrite', (s) => s('data').delete(textKey(id)));
+// 문서의 지문(sha256)과 크기. 문서는 바뀌지 않으므로 한 번만 계산해 'sum-<id>'로 둔다.
+const sumKey = (id) => `sum-${id}`;
+export const sum = (id) => tx(['data'], 'readonly', (s) => s('data').get(sumKey(id)));
+export const saveSum = (id, value) => tx(['files', 'data'], 'readwrite', (s) => {
+  const req = s('files').get(id);
+  req.onsuccess = () => { if (req.result) s('data').put(value, sumKey(id)); };
+});
 export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => {
   s('files').delete(id);
-  for (const key of [id, coverKey(id), textKey(id)]) s('data').delete(key);
+  for (const key of [id, coverKey(id), textKey(id), sumKey(id)]) s('data').delete(key);
 });
 
 // 맥에서 만든 한글 파일 이름은 자모가 풀려 있어(NFD), 같은 이름도 다르게 보일 수 있다.

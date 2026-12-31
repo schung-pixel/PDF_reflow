@@ -6,11 +6,19 @@ import { app, view, setApp, setView } from './settings.js';
 const MAGIC = 'PDFRBAK1';
 export const EXTENSION = 'rbak';
 
-const hash = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
+export const hash = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
   .map((b) => b.toString(16).padStart(2, '0')).join('');
 
+const pack = (body, parts) => {
+  const list = new TextEncoder().encode(JSON.stringify(body));
+  const length = new DataView(new ArrayBuffer(4));
+  length.setUint32(0, list.length);
+  return new Blob([MAGIC, length, list, ...parts], { type: 'application/octet-stream' });
+};
+
 // say(n, total)은 진행을 알린다. 그만뒀으면(stopped) null.
-export async function make(withFiles, say, stopped) {
+// sum(id)을 주면 문서를 담지 않고 지문과 크기(file)만 적는다. 문서를 따로 올리는 드라이브 백업에 쓴다.
+export async function make(withFiles, say, stopped, sum) {
   // 추가한 순서대로 담아야 되돌린 뒤에도 '추가한 순' 정렬이 같다.
   const records = (await store.list()).sort((a, b) => a.id - b.id);
   const docs = [], parts = [];
@@ -18,6 +26,8 @@ export async function make(withFiles, say, stopped) {
     if (stopped()) return null;
     say(i + 1, records.length);
     const doc = { record };
+    const file = sum && await sum(id);
+    if (file) doc.file = file;
     if (withFiles) {
       const blob = await store.data(id);
       if (blob) {
@@ -27,10 +37,19 @@ export async function make(withFiles, say, stopped) {
     }
     docs.push(doc);
   }
-  const list = new TextEncoder().encode(JSON.stringify({ version: 1, made: Date.now(), settings: { app, view }, docs }));
-  const length = new DataView(new ArrayBuffer(4));
-  length.setUint32(0, list.length);
-  return new Blob([MAGIC, length, list, ...parts], { type: 'application/octet-stream' });
+  return pack({ version: 1, made: Date.now(), settings: { app, view }, docs }, parts);
+}
+
+// 따로 받은 문서를 목록에 이어 붙여 문서가 담긴 백업으로 만든다. blobs[i]는 docs[i]의 문서이고 없으면 비운다.
+export function assemble(list, docs, blobs) {
+  const parts = [];
+  const out = docs.map(({ at, size, sha256, ...doc }, i) => {
+    const blob = blobs[i];
+    if (!blob) return doc;
+    parts.push(blob);
+    return { ...doc, size: blob.size, sha256: doc.file.sha256 };
+  });
+  return pack({ ...list, docs: out }, parts);
 }
 
 const broken = () => new Error('백업 파일이 아니거나 깨졌습니다.');

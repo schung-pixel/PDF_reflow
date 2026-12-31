@@ -55,6 +55,7 @@
   --tool-on: #1F5FD0; --bg: #F4F4F1; --card: #FFFFFF; --list-card: #FFFFFF; --line: #D5D5CF; --fg: #161616; --sub: #5C5C57; --sel: #E4E4DF;
   --on: #161616; --on-ink: #FFFFFF; --off: #C9C9C3; --knob: #FFFFFF; --knob-ink: #161616; --sheet-btn: #F4F4F1; --mark: #FFE58A; --mark-green: #C6EDB8; --mark-blue: #BFE0FF; --mark-pink: #FFCFE0; --select: #C9D8EE; --table-head: #F0F0EC; --heading: #1F6B4F;
   --cover: #56697A; --cover-ink: #FFFFFF;
+  --error: #B3261E;
   /* 서재의 아래 막대와 오른쪽 위 묶음 */
   --dock-bg: #FFFFFF; --dock-line: #CFCFC8; --dock-sel: #ECECE7; --dock-sel-line: #96968E; --dock-ink: #161616; --dock-dim: #6A6A63; --top-bg: #FFFFFF; --top-line: #CFCFC8;
   color-scheme: light;
@@ -64,6 +65,7 @@
   --tool-on: #7FB0FF; --bg: #0B0B0B; --card: #242424; --list-card: #181818; --line: #3A3A3A; --fg: #F2F2EF; --sub: #B5B5AF; --sel: #3A3A3A;
   --on: #F2F2EF; --on-ink: #0B0B0B; --off: #4A4A4A; --knob: #F2F2EF; --knob-ink: #0B0B0B; --sheet-btn: #0F0F0F; --mark: #5C4A00; --mark-green: #1F4D2B; --mark-blue: #1D3F66; --mark-pink: #5E2440; --select: #44536B; --table-head: #242424; --heading: #93CFB0;
   --cover: #34414D; --cover-ink: #F2F2EF;
+  --error: #FFB4AB;
   --dock-bg: #151515; --dock-line: #444444; --dock-sel: #2D2D2D; --dock-sel-line: #818181; --dock-ink: #F0EFEB; --dock-dim: #C2C2B6; --top-bg: #2D2D2D; --top-line: #3C3C3C;
   color-scheme: dark;
 }
@@ -284,6 +286,10 @@ body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fix
 .sheet-bottom .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--sub); }
 .row small.after { display: inline; margin-left: 6px; }
+.sheet-bottom h3:not(.fonts h3) { margin: 12px 0 0; font-size: 13px; font-weight: 400; color: var(--sub); }
+#drive-say:empty { display: none; }
+.sheet-bottom .bad, .sheet-bottom .bad small { color: var(--error); }
+.chip.go { flex: none; border-color: var(--on); background: var(--on); color: var(--on-ink); font-weight: 700; }
 .sheet-bottom hr { margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
 /* 누르면 다음으로 가는 줄 */
 .sheet-bottom button.row { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }

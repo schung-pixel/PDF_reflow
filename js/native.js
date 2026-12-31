@@ -55,6 +55,9 @@ export async function exportFile(file, share, saved) {
 }
 
 if (android) {
+  // 인터넷 권한은 드라이브 백업만 쓴다. WebRTC는 CSP와 웹뷰의 통신 차단을 지나가므로 화면에서 없앤다.
+  delete window.RTCPeerConnection;
+  delete window.webkitRTCPeerConnection;
   // 상태 표시줄 색을 테마에 맞춘다.
   const paint = () => {
     const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);

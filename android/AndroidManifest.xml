@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 인터넷 권한을 두지 않는다. PDF와 읽은 글은 기기 밖으로 나갈 수 없다. -->
+<!-- 인터넷 권한은 구글 드라이브 백업(사용자가 켠 때)에만 쓴다. 통신은 Drive.java만 하고 웹 화면은 막아 둔다(MainActivity).
+     백업을 켜지 않으면 PDF와 읽은 글은 기기 밖으로 나가지 않는다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.schung_pixel.pdfreflow">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <application android:label="Read" android:icon="@mipmap/icon_brush_r" android:allowBackup="false" android:largeHeap="true" android:enableOnBackInvokedCallback="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
         android:theme="@style/App" android:windowSoftInputMode="adjustResize"
@@ -80,6 +83,12 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity-alias>
+    <!-- 구글 로그인 라이브러리가 요구하는 것(각 라이브러리의 AndroidManifest에서 옮김). -->
+    <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>
+    <activity android:name="com.google.android.gms.auth.api.signin.internal.SignInHubActivity" android:excludeFromRecents="true"
+        android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+    <activity android:name="com.google.android.gms.common.api.GoogleApiActivity" android:exported="false"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
     <provider android:name=".ExportProvider" android:authorities="io.github.schung_pixel.pdfreflow.export"
         android:exported="false" android:grantUriPermissions="true"/>
   </application>

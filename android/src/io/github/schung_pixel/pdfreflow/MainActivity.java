@@ -66,7 +66,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 웹앱(assets/web)을 그대로 보여주고, 파일을 주고받는 일만 안드로이드가 맡는다. */
+/** 웹앱(assets/web)을 그대로 보여주고, 파일을 주고받는 일과 드라이브 백업의 통신(Drive)만 안드로이드가 맡는다. */
 public class MainActivity extends Activity {
     private static final String TAG = "pdfreflow";
     private static final String HOST = "appassets.androidplatform.net";
@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView web;
+    private Drive drive;
     private ValueCallback<Uri[]> picking;
     private OutputStream writing;
     private File exportFile;
@@ -93,6 +94,8 @@ public class MainActivity extends Activity {
         if (saved != null && saved.getString("export") != null) exportFile = new File(saved.getString("export"));
         restored = saved != null && saved.getBoolean("again");
         if (saved == null) clearExports(60 * 60 * 1000); // 보내기에 쓴 임시 파일. 받는 앱이 읽고 있을 수 있어 새것은 둔다.
+        if (saved == null) Drive.clear(this); // 주고받다 만 파일
+        drive = new Drive(this, js -> { if (!isDestroyed() && !crashed) web.evaluateJavascript(js, null); });
         root = new FrameLayout(this);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -116,6 +119,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
+        s.setBlockNetworkLoads(true); // 인터넷 권한은 Drive만 쓴다. 웹 화면은 밖과 통신하지 못한다.
         s.setTextZoom(100); // 글자 크기는 앱의 보기 설정으로 정한다.
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -311,6 +315,8 @@ public class MainActivity extends Activity {
         if (request == PICK && picking != null) {
             picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
             picking = null;
+        } else if (request == Drive.AUTH) {
+            drive.answered(result, data);
         } else if (request == SAVE && uri == null) {
             clearExports(0); // 저장 창을 그냥 닫았다.
         } else if (request == SAVE) {
@@ -372,6 +378,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(chosen);
+        drive.close();
         super.onDestroy();
     }
 
@@ -412,6 +419,7 @@ public class MainActivity extends Activity {
             try {
                 InputStream in = path.startsWith("/incoming/")
                         ? new FileInputStream(new File(incoming(), path.substring("/incoming/".length())))
+                        : path.startsWith("/drive/") ? new FileInputStream(new File(Drive.dir(MainActivity.this), path.substring("/drive/".length())))
                         : getAssets().open("web" + path);
                 return new WebResourceResponse(type(path), null, in);
             } catch (IOException e) {
@@ -617,6 +625,27 @@ public class MainActivity extends Activity {
             int color = Color.rgb(r, g, b);
             getPreferences(MODE_PRIVATE).edit().putInt("back", color).apply();
             runOnUiThread(() -> paint(color, dark(color)));
+        }
+
+        // ── 구글 드라이브 백업(js/drive.js). 결과는 window.pdfDrive로 돌려준다. ──
+        @JavascriptInterface
+        public void driveCall(int id, String op, String args) {
+            drive.call(id, op, args);
+        }
+
+        @JavascriptInterface
+        public void driveBegin() throws IOException {
+            drive.begin();
+        }
+
+        @JavascriptInterface
+        public void driveChunk(String base64) throws IOException {
+            drive.chunk(base64);
+        }
+
+        @JavascriptInterface
+        public String driveNetwork() {
+            return drive.network();
         }
 
         // ── 내보내기: 웹앱이 만든 PDF를 조각으로 받아 저장하거나 공유한다 ──

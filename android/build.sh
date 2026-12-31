@@ -1,5 +1,5 @@
 #!/bin/bash
-# APK를 만든다. Gradle 없이 SDK 도구만 쓴다.
+# APK를 만든다. Gradle 없이 SDK 도구만 쓴다. 처음에는 fetch-libs.sh가 라이브러리를 받는다.
 #   bash android/build.sh          시험용 서명(에뮬레이터)
 #   bash android/build.sh release  배포용 서명(폰에 설치). 키 암호를 묻는다.
 set -euo pipefail
@@ -11,16 +11,37 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/assets/web" "$work/classes" "$work/dex" "$here/out"
 debug=(); [ "$mode" = release ] || debug=(--debug-mode)
 
+# 라이브러리(libs.lock)를 푼다. 저장소 경로의 한글 때문에 임시 폴더로 옮겨 쓴다.
+bash "$here/fetch-libs.sh"
+mkdir -p "$work/jars" "$work/aar" "$work/gen" "$work/java-res"
+cp "$here"/libs/*.jar "$work/jars/"
+libres=(); packages=""
+for f in "$here"/libs/*.aar; do
+  n="$(basename "$f" .aar)"; d="$work/aar/$n"; mkdir -p "$d"
+  unzip -q "$f" -d "$d"
+  cp "$d/classes.jar" "$work/jars/$n.jar"
+  packages="$packages${packages:+:}$(sed -n 's/.*package="\([^"]*\)".*/\1/p' "$d/AndroidManifest.xml" | head -1)"
+  if [ -n "$(find "$d/res" -type f 2>/dev/null)" ]; then
+    "$tools/aapt2" compile --dir "$d/res" -o "$work/aar/$n.zip"
+    libres+=(-R "$work/aar/$n.zip")
+  fi
+done
+classpath="$jar$(printf ':%s' "$work"/jars/*.jar)"
+
 # 웹앱을 그대로 담는다. 서비스 워커는 APK에서 쓰지 않는다.
 cp -R "$root/index.html" "$root/manifest.webmanifest" "$root/css" "$root/js" "$root/icons" "$root/vendor" "$work/assets/web/"
 find "$work/assets" -name '.DS_Store' -delete
 
 "$tools/aapt2" compile --dir "$here/res" -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/base.apk" -I "$jar" --manifest "$here/AndroidManifest.xml" -A "$work/assets" \
-  --min-sdk-version 30 --target-sdk-version 36 --version-code "$(( $(date +%s) / 60 ))" --version-name "$(date +%Y.%m.%d)" ${debug[@]+"${debug[@]}"} "$work/res.zip"
-(cd "$here" && javac -Xlint:-options -source 11 -target 11 -encoding utf-8 -classpath "$jar" -d "$work/classes" $(find src -name '*.java'))
-"$tools/d8" --release --lib "$jar" --min-api 30 --output "$work/dex" $(find "$work/classes" -name '*.class')
-(cd "$work/dex" && zip -q "$work/base.apk" classes.dex)
+  --min-sdk-version 30 --target-sdk-version 36 --version-code "$(( $(date +%s) / 60 ))" --version-name "$(date +%Y.%m.%d)" ${debug[@]+"${debug[@]}"} \
+  -c ko --java "$work/gen" --extra-packages "$packages" --auto-add-overlay "${libres[@]}" -R "$work/res.zip"
+(cd "$here" && javac -nowarn -Xlint:-options -source 11 -target 11 -encoding utf-8 -classpath "$classpath" -d "$work/classes" $(find src "$work/gen" -name '*.java'))
+"$tools/d8" --release --lib "$jar" --min-api 30 --output "$work/dex" $(find "$work/classes" -name '*.class') "$work"/jars/*.jar
+(cd "$work/dex" && zip -q "$work/base.apk" classes*.dex)
+# 라이브러리가 실행 중에 찾아 읽는 목록(META-INF/services)은 APK에도 있어야 한다.
+for f in "$work"/jars/*.jar; do unzip -qo "$f" 'META-INF/services/*' -d "$work/java-res" 2>/dev/null || true; done
+if [ -d "$work/java-res/META-INF" ]; then (cd "$work/java-res" && zip -qr "$work/base.apk" META-INF); fi
 "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
 
 if [ "$mode" = release ]; then
