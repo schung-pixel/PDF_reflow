@@ -107,6 +107,34 @@ function paint(v) {
   $('font-name').textContent = font?.textContent ?? '';
 }
 
+// 여백을 조절하는 동안에는 시트를 작게 줄이고 막대를 치운 뒤, 비워 두는 자리를 칠해 보인다.
+const MARGINS = new Set(['side', 'edge']);
+function paintGuide() {
+  const guide = $('margin-guide');
+  if (guide.hidden) return;
+  const node = $('content'), box = node.getBoundingClientRect(), pad = getComputedStyle(node);
+  const paged = node.classList.contains('columns');
+  const left = box.left + parseFloat(pad.paddingLeft), right = box.right - parseFloat(pad.paddingRight);
+  // 스크롤 보기에는 위아래 여백이 없다. 테두리 선은 화면 밖으로 보낸다.
+  const top = paged ? box.top + parseFloat(pad.paddingTop) : -2;
+  const bottom = paged ? box.bottom - parseFloat(pad.paddingBottom) : innerHeight + 2;
+  Object.assign(guide.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+}
+// 작은 판에서는 바깥 누르기와 끌어 내리기로 닫지 않는다(sheet()의 busy). 같은 자리를 한 번 더 눌러도 닫히면 안 된다.
+function margins(on) {
+  $('settings').classList.toggle('margins', on);
+  if (!on) return endGuide();
+  $('settings').dataset.busy = '';
+  root.classList.add('margin-edit');
+  $('margin-guide').hidden = false;
+  paintGuide();
+}
+function endGuide() {
+  delete $('settings').dataset.busy;
+  root.classList.remove('margin-edit');
+  $('margin-guide').hidden = true;
+}
+
 async function change(key, value) {
   const open = ctx.open();
   if (!open) return;
@@ -116,6 +144,7 @@ async function change(key, value) {
   // 영어 문서에서 다른 글꼴을 고르면 영문 전용 글꼴은 그만 쓴다.
   else setView(english() ? { font: value, fontEn: '' } : { font: value });
   apply();
+  paintGuide();
   if (PAINT.has(key) || !pos) return;
   if (REBUILD.has(key)) await ctx.rebuild(pos);
   else await ctx.relayout(pos);
@@ -135,6 +164,7 @@ export function show() {
   // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이고, 넘김 방식은 EPUB에만 있다.
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
   for (const row of $('settings').querySelectorAll('.book-only')) row.hidden = !ctx.open()?.book;
+  margins(false);
   panel('text');
   paint(current());
   $('settings').showModal();
@@ -153,10 +183,19 @@ export function init(actions) {
   for (const stepper of $('settings').querySelectorAll('[data-step]')) {
     const key = stepper.dataset.step, [min, max, step] = LIMITS[key];
     const [less, , more] = stepper.children;
-    const move = (d) => change(key, Math.round(Math.min(max, Math.max(min, current()[key] + d * step)) * 100) / 100);
+    const move = (d) => {
+      // PDF 원본 화면은 이 여백을 쓰지 않는다.
+      if (MARGINS.has(key) && !$('content').classList.contains('pages')) margins(true);
+      change(key, Math.round(Math.min(max, Math.max(min, current()[key] + d * step)) * 100) / 100);
+    };
     less.addEventListener('click', () => move(-1));
     more.addEventListener('click', () => move(1));
   }
+  const dialog = $('settings');
+  $('margin-done').firstElementChild.addEventListener('click', () => margins(false));
+  // 닫히는 동안 판이 큰 창으로 바뀌어 보이지 않게, 모양은 다음에 열 때 되돌린다.
+  dialog.addEventListener('close', endGuide);
+  addEventListener('resize', paintGuide);
   $('justify').addEventListener('click', () => change('align', isOn($('justify')) ? 'left' : 'justify'));
   $('hide-margins').addEventListener('click', () => change('hideMargins', !isOn($('hide-margins'))));
   $('brightness').addEventListener('input', () => {

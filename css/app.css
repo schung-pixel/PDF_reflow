@@ -350,6 +350,13 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 #settings > * { flex: none; }
 #settings > [data-panel] { flex: 1; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow-y: auto; overscroll-behavior: contain; }
 #view-tabs { margin-bottom: 8px; }
+/* 여백을 조절하는 동안: 시트는 가운데의 작은 판이 되고 막대는 치워 위아래가 다 보인다. 여백 자리는 파랗게 칠한다. */
+dialog#settings.margins { width: min(20rem, calc(100% - 48px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 8px 20px 12px; border: 1px solid var(--line); border-radius: 24px; }
+#settings.margins::before, #settings.margins > #view-top, #settings.margins .row:not(:has([data-step=side], [data-step=edge])), #settings:not(.margins) > #margin-done { display: none; }
+#settings.margins > [data-panel] { flex: none; }
+#margin-done { justify-content: center; margin-top: 4px; }
+#margin-guide { position: fixed; z-index: 2; border: 1px dashed var(--hl-blue); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--hl-blue) 28%, transparent); pointer-events: none; }
+.margin-edit :is(#bar, #dock, #above) { visibility: hidden; }
 /* 가로로 누인 화면에서는 창 전체를 스크롤하고 낮게 두어 뒤의 글이 보이게 한다. */
 @media (max-height: 500px) {
   #settings[open] { display: block; height: auto; max-height: 60dvh; }

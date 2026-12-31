@@ -97,6 +97,7 @@
 <p id="column-mark" aria-hidden="true"></p>
 <div id="page-top" class="page-mask" aria-hidden="true" hidden></div>
 <div id="page-bottom" class="page-mask" aria-hidden="true" hidden></div>
+<div id="margin-guide" aria-hidden="true" hidden></div>
 <div id="dim" aria-hidden="true"></div>
 <div id="light-bar" aria-hidden="true" hidden><output></output><span class="track"><i></i></span><svg class="icon"><use href="#i-sun"/></svg></div>
 <dialog id="settings" class="sheet-bottom" aria-label="보기 설정">
@@ -109,12 +110,12 @@
     <div class="row"><span>글자 크기</span><span class="step" data-step="size"><button type="button" aria-label="글자 작게">−</button><output></output><button type="button" aria-label="글자 크게">+</button></span></div>
     <div class="row"><span>줄 간격</span><span class="step" data-step="line"><button type="button" aria-label="줄 간격 줄이기">−</button><output></output><button type="button" aria-label="줄 간격 늘리기">+</button></span></div>
     <div class="row"><span>문단 간격</span><span class="step" data-step="para"><button type="button" aria-label="문단 간격 줄이기">−</button><output></output><button type="button" aria-label="문단 간격 늘리기">+</button></span></div>
+    <div class="row"><span>좌우 여백</span><span class="step" data-step="side"><button type="button" aria-label="좌우 여백 줄이기">−</button><output></output><button type="button" aria-label="좌우 여백 늘리기">+</button></span></div>
+    <div class="row book-only"><span>상하 여백<small class="after">쪽 넘김</small></span><span class="step" data-step="edge"><button type="button" aria-label="상하 여백 줄이기">−</button><output></output><button type="button" aria-label="상하 여백 늘리기">+</button></span></div>
   </div>
   <div data-panel="screen" hidden>
     <div class="row"><span id="theme-name">테마</span><span class="seg" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto">자동</button><button type="button" data-value="white">흰색</button><button type="button" data-value="paper">종이</button><button type="button" data-value="black">검은색</button></span></div>
     <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
-    <div class="row"><span>좌우 여백</span><span class="step" data-step="side"><button type="button" aria-label="좌우 여백 줄이기">−</button><output></output><button type="button" aria-label="좌우 여백 늘리기">+</button></span></div>
-    <div class="row"><span>상하 여백<small class="after">쪽 넘김</small></span><span class="step" data-step="edge"><button type="button" aria-label="상하 여백 줄이기">−</button><output></output><button type="button" aria-label="상하 여백 늘리기">+</button></span></div>
     <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
     <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
     <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
@@ -142,6 +143,7 @@
     <div class="english-only"><button type="button" data-value="literata">Literata</button><button type="button" data-value="source">Source Serif 4</button></div>
     </div>
   </div>
+  <div id="margin-done" class="actions"><button type="button">완료</button></div>
 </dialog>
 <dialog id="menu" class="sheet-bottom" aria-label="파일 메뉴">
   <h2 id="menu-name"></h2>
