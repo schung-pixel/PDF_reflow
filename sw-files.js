@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '36bd7dc0b601';
+export const VERSION = '6e8aa2b90c64';
 export const FILES = [
 "./",
 "index.html",
@@ -466,10 +466,10 @@ export const FILES = [
 "vendor/source-serif-4/SourceSerif4.ttf"
 ];
 export const HASHES = {
-"./": "885eed0910c29609",
-"index.html": "885eed0910c29609",
+"./": "3a3ce7a533c403d5",
+"index.html": "3a3ce7a533c403d5",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
-"css/app.css": "5cd198c42159d281",
+"css/app.css": "3171780be7a55250",
 "js/app.js": "338ed8db9e418017",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "e886b5fc9aa305f6",
@@ -521,8 +521,8 @@ export const HASHES = {
 "js/symbols.js": "3c27ba80594f614a",
 "js/toc.js": "a75721f1b5ceb60b",
 "js/tone.js": "55d999ffbec35813",
-"js/ui.js": "8019b9a713a5d874",
-"js/viewsheet.js": "5b6fb110b2621922",
+"js/ui.js": "e5a2171cbff493c5",
+"js/viewsheet.js": "02328f56ffa711b9",
 "js/words.js": "495b596c0624b2ce",
 "icons/app/bookmark.svg": "fdca7c96aefeebae",
 "icons/app/brush_r.svg": "1e7eca4cced830ff",
