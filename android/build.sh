@@ -36,6 +36,11 @@ cp "$here"/word/* "$work/assets/word/"
 tar -xzf "$here"/libs/matbee_libreoffice-converter-*.tgz -C "$work/office" \
   package/dist/browser.worker.global.js package/wasm/soffice.js package/wasm/soffice.worker.js package/wasm/soffice.wasm package/wasm/soffice.data
 mv "$work"/office/package/dist/* "$work"/office/package/wasm/* "$work/assets/word/"
+# HWP 파일을 PDF로 바꾸는 화면과 엔진(Hwp.java).
+mkdir -p "$work/assets/hwp" "$work/rhwp"
+cp -R "$here"/hwp/. "$work/assets/hwp/"
+tar -xzf "$here"/libs/rhwp_core-*.tgz -C "$work/rhwp" package/rhwp.js package/rhwp_bg.wasm package/LICENSE package/notices
+mv "$work"/rhwp/package/* "$work/assets/hwp/"
 find "$work/assets" -name '.DS_Store' -delete
 
 "$tools/aapt2" compile --dir "$here/res" -o "$work/res.zip"

@@ -1,0 +1,8 @@
+HWP·HWPX 파일을 PDF로 바꾸는 데 쓰는 소프트웨어와 글꼴
+
+- rhwp (@rhwp/core 0.9.3, MIT)
+  https://www.npmjs.com/package/@rhwp/core
+  라이선스 전문은 APK의 assets/hwp/LICENSE와 assets/hwp/notices
+- 수식 문자 대응표는 rhwp의 src/renderer/equation/hancom_glyphs.rs를 따랐다.
+- PDF 잇기(PdfJoiner.java)와 쪽을 인쇄로 옮기는 방식은 한글 뷰어의 것을 옮겼다.
+- 글꼴: fonts/LICENSES.txt

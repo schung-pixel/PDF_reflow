@@ -1,0 +1,10 @@
+/* PDF로 옮길 쪽은 화면 밖에 펼쳐 둔다. 인쇄할 때는 이것만 남긴다. */
+#print { position: absolute; top: 0; left: -20000px; visibility: hidden; font-family: sans-serif; }
+.sheet { overflow: hidden; break-after: page; break-inside: avoid; }
+.sheet:last-child { break-after: auto; }
+.sheet svg { display: block; }
+@media print {
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+  main { display: none; }
+  #print { position: static; visibility: visible; }
+}

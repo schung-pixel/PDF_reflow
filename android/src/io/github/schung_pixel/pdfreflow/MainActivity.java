@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK = 1, SAVE = 2;
     private static final String CHOSEN = "io.github.schung_pixel.pdfreflow.CHOSEN";
-    static final String ADDED = "io.github.schung_pixel.pdfreflow.ADDED"; // Word.java가 PDF를 만들어 넣었다.
+    static final String ADDED = "io.github.schung_pixel.pdfreflow.ADDED"; // Word·HWP 파일 바꾸기(Convert.java)가 PDF를 만들어 넣었다.
 
     private FrameLayout root;
     private WebView web;
@@ -381,7 +381,7 @@ public class MainActivity extends Activity {
         else c.hide(WindowInsets.Type.statusBars());
     }
 
-    // 다른 화면에 있는 사이에 Word 파일 바꾸기가 끝났을 수 있다.
+    // 다른 화면에 있는 사이에 Word·HWP 파일 바꾸기가 끝났을 수 있다.
     @Override
     protected void onResume() {
         super.onResume();
@@ -438,10 +438,11 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK && picking != null) {
-            // Word 파일은 웹앱에 주지 않고 PDF로 바꾸는 화면에 넘긴다.
-            boolean word = adding && uri != null && Word.accepts(this, uri);
-            if (word) startActivity(new Intent(this, Word.class).setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-            picking.onReceiveValue(uri == null || word ? null : new Uri[]{uri});
+            // Word·HWP 파일은 웹앱에 주지 않고 PDF로 바꾸는 화면에 넘긴다.
+            Class<?> convert = !adding || uri == null ? null
+                    : Word.accepts(this, uri) ? Word.class : Hwp.accepts(this, uri) ? Hwp.class : null;
+            if (convert != null) startActivity(new Intent(this, convert).setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            picking.onReceiveValue(uri == null || convert != null ? null : new Uri[]{uri});
             picking = null;
         } else if (request == Drive.AUTH) {
             drive.answered(result, data);
@@ -523,7 +524,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    // 뒤에서 Word 파일 바꾸기가 끝났다(Word.java). 가져올 것이 없으면 아무 일도 없다.
+    // 뒤에서 Word·HWP 파일 바꾸기가 끝났다(Convert.java). 가져올 것이 없으면 아무 일도 없다.
     private final BroadcastReceiver added = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -540,8 +541,10 @@ public class MainActivity extends Activity {
             // 형식을 정하지 않은 입력(백업에서 복원)은 모든 파일을 보인다.
             adding = String.join("", params.getAcceptTypes()).contains("pdf");
             if (adding) {
-                String[] word = Word.types();
-                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip", word[0], word[1]});
+                List<String> types = new ArrayList<>(Arrays.asList("application/pdf", "application/epub+zip"));
+                types.addAll(Arrays.asList(Word.types()));
+                types.addAll(Arrays.asList(Hwp.types()));
+                i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
             }
             startActivityForResult(i, PICK);
             return true;

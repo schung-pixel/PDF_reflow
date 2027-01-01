@@ -43,6 +43,42 @@
         <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
       </intent-filter>
     </activity>
+    <!-- HWP·HWPX 파일을 PDF로 바꾸는 화면(Hwp.java). Word와 같은 프로세스를 쓴다.
+         한글 파일을 형식 표시 없이(octet-stream) 넘기는 앱이 많아 그것도 받고, 이름이 hwp가 아니면 화면에서 알린다. -->
+    <activity android:name=".Hwp" android:exported="true" android:process=":word" android:launchMode="singleTask"
+        android:taskAffinity="io.github.schung_pixel.pdfreflow.hwp" android:theme="@style/App"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content" android:mimeType="application/x-hwp"/>
+        <data android:scheme="content" android:mimeType="application/x-hwpx"/>
+        <data android:scheme="content" android:mimeType="application/haansofthwp"/>
+        <data android:scheme="content" android:mimeType="application/haansofthwpx"/>
+        <data android:scheme="content" android:mimeType="application/vnd.hancom.hwp"/>
+        <data android:scheme="content" android:mimeType="application/vnd.hancom.hwpx"/>
+        <data android:scheme="content" android:mimeType="application/hwp"/>
+        <data android:scheme="content" android:mimeType="application/hwpx"/>
+        <data android:scheme="content" android:mimeType="application/hwp+zip"/>
+        <data android:scheme="content" android:mimeType="application/octet-stream"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <action android:name="android.intent.action.SEND_MULTIPLE"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/x-hwp"/>
+        <data android:mimeType="application/x-hwpx"/>
+        <data android:mimeType="application/haansofthwp"/>
+        <data android:mimeType="application/haansofthwpx"/>
+        <data android:mimeType="application/vnd.hancom.hwp"/>
+        <data android:mimeType="application/vnd.hancom.hwpx"/>
+        <data android:mimeType="application/hwp"/>
+        <data android:mimeType="application/hwpx"/>
+        <data android:mimeType="application/hwp+zip"/>
+        <data android:mimeType="application/octet-stream"/>
+      </intent-filter>
+    </activity>
     <activity android:name=".Start" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
         android:taskAffinity="" android:excludeFromRecents="true"/>
     <!-- 홈 화면의 아이콘. 앱에서 고르면 하나만 켠다(MainActivity의 ICONS와 같아야 한다). -->

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 앱에 넣는 라이브러리(구글 드라이브 연결, Word 파일 바꾸기)를 libs/에 받는다. 무엇을 받을지는 libs.lock에 지문(SHA-256)까지 적어 두었고,
+# 앱에 넣는 라이브러리(구글 드라이브 연결, Word·HWP 파일 바꾸기)를 libs/에 받는다. 무엇을 받을지는 libs.lock에 지문(SHA-256)까지 적어 두었고,
 # 지문이 다르면 멈춘다. 받은 파일은 저장소에 올리지 않는다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

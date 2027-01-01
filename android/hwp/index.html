@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- HWP 파일을 PDF로 바꾸는 화면(APK 전용, Hwp.java). 모양은 Word 파일을 바꾸는 화면(../word/index.html)과 같다.
+     app.css는 화면에만 적용한다. PDF에 옮기는 쪽의 글자 모양이 앱의 설정을 물려받지 않게 하려는 것이다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/app.css" media="screen">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="page.css">
+<style media="screen">
+  body { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+  main.card { max-width: 26rem; padding: 24px; }
+  h1 { margin: 0; font-size: 19px; line-height: 1.4; }
+  #w-name { margin: 4px 0 0; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+  #w-step { margin: 8px 0 0; font-size: 13px; color: var(--sub); }
+  main .progress { margin-top: 20px; }
+  .progress span { width: 40%; border-radius: 2px; animation: slide 1.6s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+</style>
+<style id="pagesizes"></style>
+<title>HWP 파일 바꾸기</title>
+</head>
+<body>
+<main class="card">
+  <h1 id="w-title">PDF로 바꾸는 중</h1>
+  <p id="w-name"></p>
+  <div class="progress" id="w-bar" role="progressbar" aria-label="바꾸는 중"><span></span></div>
+  <p id="w-step" aria-live="polite">파일을 가져오는 중…</p>
+  <div class="actions">
+    <button id="w-close" type="button">취소</button>
+    <button id="w-retry" type="button" hidden>다시 시도</button>
+  </div>
+</main>
+<div id="print" aria-hidden="true"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
