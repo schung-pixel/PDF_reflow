@@ -117,7 +117,7 @@
     <h3>화면</h3>
     <div class="row"><span id="theme-name">테마</span><span class="seg" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto">자동</button><button type="button" data-value="white">흰색</button><button type="button" data-value="paper">종이</button><button type="button" data-value="black">검은색</button></span></div>
     <div class="papers" data-key="paper" role="group" aria-label="종이 종류" hidden><button type="button" data-value="plain"><i></i>누런 종이</button><button type="button" data-value="recycled"><i></i>재생지</button><button type="button" data-value="hanji"><i></i>한지</button></div>
-    <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
+    <div class="row"><span id="bright-name">화면 밝기</span><span class="slide"><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰</button><button type="button" data-value="own">직접</button></span></div>
     <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
     <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
     <div class="row reflow-only"><span id="figures-name">그림 크기</span><span class="seg" data-key="figures" role="group" aria-labelledby="figures-name"><button type="button" data-value="small">작게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="large">크게</button></span></div>
@@ -244,7 +244,7 @@
   <h2 id="fit-title">화면 맞춤</h2>
   <div class="row"><span id="trim-name">여백 자르기<small>쪽 둘레의 빈 곳을 잘라 글자를 키움</small></span><button id="trim" type="button" role="switch" class="switch" aria-labelledby="trim-name"></button></div>
   <div class="row"><span id="fit-name">맞춤</span><span class="seg" id="fit-mode" role="group" aria-labelledby="fit-name"><button type="button" data-value="width">폭 맞춤</button><button type="button" data-value="page">쪽 맞춤</button></span></div>
-  <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
+  <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><span class="slide"><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰</button><button type="button" data-value="own">직접</button></span></div>
   <hr class="hand-rule">
   <div class="row volume-row" hidden><span id="fit-volume-name">볼륨키</span><span class="seg volume-seg" role="group" aria-labelledby="fit-volume-name"><button type="button" data-value="light">밝기</button><button type="button" data-value="page">쪽 넘김</button><button type="button" data-value="off">끔</button></span></div>
 </dialog>

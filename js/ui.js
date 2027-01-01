@@ -157,7 +157,7 @@ export function sheet(dialog) {
     // 안에서 스크롤할 것이 남았거나 막대를 끌 때는 건드리지 않는다.
     let n = e.target;
     while (n !== dialog && !n.scrollTop) n = n.parentElement;
-    from = n === dialog && !dialog.scrollTop && !e.target.closest('input, textarea') ? e.touches[0] : null;
+    from = n === dialog && !dialog.scrollTop && !e.target.closest('input, textarea, .slide') ? e.touches[0] : null;
     pulled = 0;
   }, { passive: true });
   dialog.addEventListener('touchmove', (e) => {

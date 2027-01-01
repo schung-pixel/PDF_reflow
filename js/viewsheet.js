@@ -56,7 +56,42 @@ export function lightTo(value, done) {
   if (done) setView({ brightness: value });
   return value;
 }
-// 막대와 '폰 설정' 단추를 지금 밝기에 맞춘다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
+// 설정 창을 위아래로 넘기다 밝기 막대를 건드려도 바뀌지 않게 한다. 동그란 손잡이를 잡고
+// 가로로 분명히 민 만큼만 지금 값에서 더하고 뺀다. 키보드와 화면 읽기는 막대가 그대로 받는다.
+function slideOnly(bar) {
+  const area = bar.parentElement;
+  let from = null;
+  const end = (e) => {
+    if (e.pointerId !== from?.id) return;
+    if (from.moving) bar.dispatchEvent(new Event('change'));
+    from = null;
+  };
+  area.addEventListener('pointerdown', (e) => {
+    if (bar.disabled || !e.isPrimary || e.button !== 0) return; // 둘째 손가락은 밀던 것을 끊지 않는다.
+    const box = area.getBoundingClientRect(), at = (bar.value - bar.min) / (bar.max - bar.min);
+    if (Math.abs(e.clientX - box.left - 8 - at * (box.width - 16)) > 22) return; // 16px 손잡이 둘레 44px만 잡힌다.
+    from = { id: e.pointerId, x: e.clientX, y: e.clientY, moving: false };
+    area.setPointerCapture(e.pointerId); // 자리 밖에서 손을 떼어도 놓친 채 남지 않는다.
+  });
+  area.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== from?.id) return;
+    if (!from.moving) {
+      const dx = Math.abs(e.clientX - from.x), dy = Math.abs(e.clientY - from.y);
+      if (dy > 10 && dy >= dx) from = null; // 위아래로 넘기는 손짓
+      else if (dx > 12 && dx > dy * 1.5) {
+        Object.assign(from, { moving: true, x: e.clientX, value: Number(bar.value) });
+      }
+      return;
+    }
+    const before = bar.value;
+    bar.value = from.value + ((e.clientX - from.x) / area.clientWidth) * (bar.max - bar.min); // 칸과 끝값에는 막대가 맞춘다.
+    if (bar.value !== before) bar.dispatchEvent(new Event('input'));
+  });
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+}
+// 막대와 [폰|직접] 표시를 지금 밝기에 맞춘다. 폰 설정을 따를 때는 막대가 흐리고 움직이지 않는다.
+// '직접'을 누르거나, 화면을 밀거나 볼륨키로 밝기를 바꾸면 직접 설정이 된다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
 const bars = () => [$('brightness'), document.querySelector('#fit .screen-bar')];
 function paintLight() {
   const value = android ? level() : view.brightness;
@@ -65,7 +100,11 @@ function paintLight() {
     bar.style.setProperty('--fill', `${((value - bar.min) / (bar.max - bar.min)) * 100}%`);
   }
   if (!android) return;
-  for (const b of document.querySelectorAll('.screen-phone')) b.hidden = app.screen == null;
+  press('.screen-seg', app.screen == null ? 'phone' : 'own');
+  for (const bar of bars()) {
+    bar.disabled = app.screen == null;
+    bar.parentElement.toggleAttribute('data-phone', bar.disabled);
+  }
 }
 const press = (selector, value) => {
   for (const b of document.querySelectorAll(`${selector} button`)) b.setAttribute('aria-pressed', String(b.dataset.value === value));
@@ -236,11 +275,13 @@ export function init(actions) {
     setApp({ swipeLight: !isOn(b) });
     paintControls();
   });
+  for (const bar of bars()) slideOnly(bar);
   if (!android) return;
   Object.assign($('brightness'), { min: 1, max: 100, step: 1 });
   for (const row of document.querySelectorAll('.screen-row, .volume-row')) row.hidden = false;
   for (const bar of bars()) bar.addEventListener('input', () => setLight(Number(bar.value)));
-  for (const b of document.querySelectorAll('.screen-phone')) b.addEventListener('click', () => setLight(null));
+  for (const seg of document.querySelectorAll('.screen-seg')) seg.hidden = false;
+  pick('.screen-seg', (source) => setLight(source === 'own' ? level() : null));
   let turnedAt = 0;
   // 볼륨키(앱이 부른다). dir은 1이 위, -1이 아래. 밝기는 위가 밝게, 넘김은 위가 이전 쪽이다.
   window.pdfVolume = (dir) => {
