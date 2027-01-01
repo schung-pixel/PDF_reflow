@@ -46,6 +46,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.graphics.Bitmap;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.DisplayCutout;
+import android.view.Gravity;
+import android.widget.TextClock;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -80,6 +87,11 @@ public class MainActivity extends Activity {
     private OutputStream writing;
     private File exportFile;
     private boolean reading;
+    // 읽는 본문에서는 상태 표시줄을 숨기고 그 자리에 시각과 장 이름을 직접 적는다. 이름이 비면 원래 표시줄을 둔다.
+    private String heading = "", wanted = ""; // wanted는 웹앱이 적어 달라고 한 이름. 화면 분할에서는 적지 않는다.
+    private FrameLayout header;
+    private TextClock clock;
+    private TextView chapter;
     private boolean restored, crashed; // 시스템이 내렸다가 다시 만든 것인지, 화면이 죽어 다시 여는 것인지.
     private boolean touching, wantLift; // 손가락이 화면에 있는지, 떼면 웹앱에 알릴지
     private volatile boolean volumeKeys; // 읽는 동안 볼륨키를 웹앱이 쓴다(화면 밝기나 쪽 넘김).
@@ -96,13 +108,39 @@ public class MainActivity extends Activity {
         if (saved == null) clearExports(60 * 60 * 1000); // 보내기에 쓴 임시 파일. 받는 앱이 읽고 있을 수 있어 새것은 둔다.
         if (saved == null) Drive.clear(this); // 주고받다 만 파일
         drive = new Drive(this, js -> { if (!isDestroyed() && !crashed) web.evaluateJavascript(js, null); });
+        // Android 14까지는 앱이 직접 나서지 않으면, 표시줄을 숨길 때 카메라 구멍 줄이 검게 잘린다.
+        if (Build.VERSION.SDK_INT < 35) {
+            WindowManager.LayoutParams window = getWindow().getAttributes();
+            window.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            getWindow().setAttributes(window);
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        }
         root = new FrameLayout(this);
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가리지 않게 비운다.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
+            // 표시줄을 숨겨도 그만큼은 비워 두어, 글이 다시 나뉘지 않고 카메라 구멍이 없는 화면에도 자리가 있다.
+            int top = heading.isEmpty() ? i.top : Math.max(i.top, insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top);
+            v.setPadding(i.left, top, i.right, i.bottom);
+            if (!heading.isEmpty()) place(insets.getDisplayCutout(), i.left, top, i.right);
             return WindowInsets.CONSUMED;
         });
+        root.setClipToPadding(false); // 시각과 장 이름은 비운 자리에 그린다.
+        header = new FrameLayout(this);
+        header.setVisibility(View.GONE);
+        clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        chapter = new TextView(this);
+        chapter.setEllipsize(TextUtils.TruncateAt.END);
+        for (TextView view : new TextView[] { clock, chapter }) {
+            view.setSingleLine();
+            view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12); // 표시줄 높이는 정해져 있어 글자 크기 설정을 따르지 않는다.
+            view.setIncludeFontPadding(false);
+            header.addView(view);
+        }
         // 시험용 빌드에서만 Mac의 개발자 도구를 붙일 수 있다.
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this) {
@@ -127,6 +165,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chooser());
         root.addView(web);
+        root.addView(header, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0));
         setContentView(root);
         paint(back, dark(back));
         boolean fromHistory = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
@@ -249,18 +288,72 @@ public class MainActivity extends Activity {
 
     private void paint(int color, boolean dark) {
         root.setBackgroundColor(color);
+        int sub = dark ? 0xFFB5B5AF : 0xFF5C5C57; // css/app.css의 --sub
+        clock.setTextColor(sub);
+        chapter.setTextColor(sub);
         WindowInsetsController c = getWindow().getInsetsController();
         int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
     }
 
-    // 읽는 동안에는 내비게이션 바만 숨긴다. 시계가 있는 상태 표시줄은 둔다. 가장자리를 밀면 잠깐 나온다.
+    // 시각은 왼쪽, 장 이름은 오른쪽에 둔다. 카메라 구멍은 비켜 간다.
+    private void place(DisplayCutout cutout, int left, int top, int right) {
+        int width = getWindowManager().getCurrentWindowMetrics().getBounds().width() - left - right;
+        int pad = dp(28), gap = dp(10);
+        int start = pad, end = width - pad, from = width / 2;
+        Rect hole = cutout == null ? null : cutout.getBoundingRectTop();
+        if (hole != null && !hole.isEmpty()) {
+            int a = hole.left - left, b = hole.right - left, mid = (a + b) / 2;
+            if (mid < width * 3 / 10) start = Math.max(start, b + gap);
+            else if (mid > width * 7 / 10) end = Math.min(end, a - gap);
+            else from = b + gap;
+        }
+        from = Math.max(from, start + dp(48));
+        FrameLayout.LayoutParams bar = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, top);
+        bar.topMargin = -top;
+        header.setLayoutParams(bar);
+        FrameLayout.LayoutParams time = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        time.leftMargin = start;
+        clock.setLayoutParams(time);
+        FrameLayout.LayoutParams name = new FrameLayout.LayoutParams(Math.max(0, end - from), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        name.leftMargin = from;
+        chapter.setGravity(Gravity.RIGHT);
+        chapter.setLayoutParams(name);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // 화면 분할이나 작은 창에서는 표시줄을 숨길 수 없어, 겹치지 않게 적지 않는다.
+    @Override
+    public void onMultiWindowModeChanged(boolean in, Configuration config) {
+        super.onMultiWindowModeChanged(in, config);
+        head(wanted);
+    }
+
+    private void head(String text) {
+        wanted = text;
+        String name = isInMultiWindowMode() ? "" : text;
+        if (name.equals(heading)) return;
+        boolean moved = name.isEmpty() != heading.isEmpty();
+        heading = name;
+        chapter.setText(name);
+        header.setVisibility(name.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!moved) return;
+        bars();
+        root.requestApplyInsets();
+    }
+
+    // 읽는 동안에는 내비게이션 바를 숨긴다. 상태 표시줄은 시각과 장 이름을 직접 적을 때만 숨긴다. 가장자리를 밀면 잠깐 나온다.
     private void bars() {
         WindowInsetsController c = getWindow().getInsetsController();
         if (c == null) return;
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (reading) c.hide(WindowInsets.Type.navigationBars());
         else c.show(WindowInsets.Type.navigationBars());
+        if (heading.isEmpty()) c.show(WindowInsets.Type.statusBars());
+        else c.hide(WindowInsets.Type.statusBars());
     }
 
     // 다른 앱의 창(파일 고르기 따위)에 다녀오면 다시 숨긴다.
@@ -410,6 +503,11 @@ public class MainActivity extends Activity {
     }
 
     private class Client extends WebViewClient {
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            head(""); // 화면을 새로 열면 읽던 문서의 이름을 치운다.
+        }
+
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
@@ -609,6 +707,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void reading(boolean on) {
             runOnUiThread(() -> { reading = on; bars(); });
+        }
+
+        @JavascriptInterface
+        public void header(String name) {
+            runOnUiThread(() -> head(name == null ? "" : name));
         }
 
         @JavascriptInterface

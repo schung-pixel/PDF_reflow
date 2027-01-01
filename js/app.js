@@ -72,6 +72,14 @@ function screen(on) {
   for (const id of ['bar', 'content']) $(id).hidden = !on;
   if (on) $('lib-search').hidden = true;
   chrome.reading(on);
+  if (!on) paintHeader();
+}
+// 안드로이드에서는 읽는 본문(EPUB, 리플로우)의 상태 표시줄 자리에 시각과 장 이름(없으면 문서 이름)을 적는다.
+// 빈 이름을 주면 휴대폰의 상태 표시줄이 돌아온다(PDF 원본, 서재).
+function paintHeader() {
+  if (!android?.header) return;
+  const text = open && !$('content').hidden && !root.classList.contains('pdf-view');
+  android.header(text ? (open.reader && open.file.pos && sectionName(open.file.pos)) || titleOf(open) : '');
 }
 
 // ── 열기 ──
@@ -279,6 +287,7 @@ async function showReader(pos, original) {
     applySettings();
     const isPdf = original && !book;
     pdfView(isPdf);
+    paintHeader();
     // 가로에서는 여백을 잘라 글자를 키운다.
     const view = original ? { trim: app.trim || sideNow(), column: isPdf && current.file.view?.column ? current.file.columns || 0 : 0 } : viewsheet.current();
     $('offer').hidden = true;
@@ -532,6 +541,7 @@ function paintWhere() {
     ? (pos.percent >= 100 ? '끝' : `${100 - (pos.percent ?? 0)}% 남음`)
     : (open.file.pages > pos.page ? `${open.file.pages - pos.page}쪽 남음` : '마지막 쪽');
   $('title-where').replaceChildren(...(name ? [el('span', 'chapter', name), el('span', null, `· ${left}`)] : [el('span', null, left)]));
+  paintHeader();
 }
 function loadSections(current) {
   toc.sections(current).then((list) => {
