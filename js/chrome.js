@@ -120,12 +120,12 @@ export function setPosition({ value, max, min, from, to }) {
 
 // ── 이전 위치로 ──
 let returnTimer = 0, goBack = null;
-// keep이면 누르거나 닫을 때까지 남는다(검색).
-export function offerReturn(go, keep = false, wait = 6000) {
+// keep이면 누르거나 닫을 때까지 남는다(검색, 글 속 링크).
+export function offerReturn(go, keep = false) {
   clearTimeout(returnTimer);
   goBack = go;
   $('return').hidden = false;
-  if (!keep) returnTimer = setTimeout(hideReturn, wait);
+  if (!keep) returnTimer = setTimeout(hideReturn, 6000);
 }
 // 남겨 두었던 '이전 위치로'를 잠시 뒤에 치운다.
 export function expireReturn() {
@@ -193,7 +193,8 @@ export function init(actions) {
     act.seek(Number(range.value));
   });
   $('seek-from').addEventListener('click', () => act.goto());
-  $('return').addEventListener('click', () => {
+  $('return-close').addEventListener('click', hideReturn);
+  $('return-go').addEventListener('click', () => {
     const go = goBack;
     hideReturn();
     go?.();

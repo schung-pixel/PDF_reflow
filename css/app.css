@@ -101,8 +101,17 @@ button:disabled { opacity: .45; cursor: default; }
 #above { position: fixed; left: 0; right: 0; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 40rem; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); pointer-events: none; }
 #above > * { pointer-events: auto; }
 #return .icon { width: 18px; height: 18px; }
-#return { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 18px; border-radius: 18px; background: var(--card); font-size: 13px; font-weight: 700; }
-#return::after { inset: -7px 0; }
+#return { display: inline-flex; align-items: center; height: 36px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+#return[hidden] { display: none; }
+#return button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
+#return button::after { content: ''; position: absolute; inset: -8px 0; }
+#return #return-go { padding: 0 6px 0 7px; border-radius: 17px 0 0 17px; }
+#return #return-close { width: 36px; border-radius: 0 17px 17px 0; }
+#return #return-close::after { right: -4px; }
+#return-close .icon { width: 24px; height: 24px; padding: 6px; border-radius: 50%; background: var(--off); stroke-width: 2.5; }
+/* 막대가 숨어 있으면 글 가운데를 가리지 않게 맨 아래로 내린다. 같은 자리의 단 표시는 잠깐 가린다. */
+.bars-off #return { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; white-space: nowrap; }
+.bars-off #above:has(> #return:not([hidden])) + #column-mark { visibility: hidden; }
 #seek { align-self: stretch; flex: none; height: 48px; gap: 12px; padding: 0 8px 0 8px; font-size: 13px; color: var(--sub); }
 #seek-from { flex: none; min-width: 48px; height: 48px; margin-block: -1px; padding: 0 8px; border: 0; background: transparent; color: inherit; font-size: inherit; white-space: nowrap; }
 #seek-to { padding-right: 10px; }

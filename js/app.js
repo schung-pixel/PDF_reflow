@@ -93,6 +93,7 @@ async function closeFile() {
   open = null;
   notes.useFile(null, () => {});
   search.reset();
+  chrome.hideReturn(); // 남아 있던 '이전 위치로'가 다음 문서를 따라가지 않게 한다.
   if (!old) return;
   $('export').close(); // 만들던 것은 이 파일과 함께 그만둔다.
   $('ocr-ask').close();
@@ -651,7 +652,7 @@ function uncover(rect) {
   if (hidden) dropUnder();
 }
 // 옮기기 전 자리를 기억해 '이전 위치로'를 보인다. keep이면 닫을 때까지 남긴다.
-function remember(keep, wait) {
+function remember(keep) {
   const current = open;
   visit = null;
   if (!current?.reader) return;
@@ -663,7 +664,7 @@ function remember(keep, wait) {
     await current.reader?.goTo(pos);
     clearStart();
     showPageNumber();
-  }, keep, wait);
+  }, keep);
 }
 // 각주를 보러 간 동안에는 읽던 자리를 저장한다. 거기서 화면 반 넘게 움직이면 그곳을 읽는 것으로 본다.
 // 위쪽 장이 늦게 그려지면 스크롤 값이 크게 바뀌므로, 도착한 글이 화면에서 움직인 거리로 잰다.
@@ -716,7 +717,7 @@ async function travel(link) {
   // 각주 안에서 또 눌러도 처음 읽던 자리를 남긴다.
   const current = open, from = atNote() ? visit.pos : current.file.pos && { ...current.file.pos };
   // 검색 결과를 넘기는 중이면 검색 전 자리를 '이전 위치로'에 그대로 둔다.
-  if (!search.active()) remember(false, 30000);
+  if (!search.active()) remember(true); // 각주 같은 글 속 링크는 누르거나 닫을 때까지 남긴다.
   visit = null;
   const node = await goChapter(Number(chapter), anchor.join('#'));
   if (open === current && from && node && 'note' in link.dataset) visit = { file: current.file, pos: from, node, top: node.getBoundingClientRect().top };
