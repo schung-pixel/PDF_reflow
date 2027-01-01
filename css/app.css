@@ -135,6 +135,7 @@ button:disabled { opacity: .45; cursor: default; }
 #return-close .icon { width: 24px; height: 24px; padding: 6px; border-radius: 50%; background: var(--off); stroke-width: 2.5; }
 /* 막대가 숨어 있으면 글 가운데를 가리지 않게 맨 아래로 내린다. 같은 자리의 단 표시는 잠깐 가린다. */
 .bars-off #return { position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; white-space: nowrap; }
+.bars-off:not(.pdf-view) #return { bottom: calc(24px + env(safe-area-inset-bottom)); } /* 읽는 본문에서는 진행 막대를 가리지 않는다. */
 .bars-off #above:has(> #return:not([hidden])) + #column-mark { visibility: hidden; }
 #seek { align-self: stretch; flex: none; height: 48px; gap: 12px; padding: 0 8px 0 8px; font-size: 13px; color: var(--sub); }
 #seek-from { flex: none; min-width: 48px; height: 48px; margin-block: -1px; padding: 0 8px; border: 0; background: transparent; color: inherit; font-size: inherit; white-space: nowrap; }
@@ -495,7 +496,7 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 /* EPUB 쪽 넘김: 손가락으로 밀어 스크롤하지 않는다. */
 #content.paged:not(.zoomed), :root:has(#content.paged:not(.zoomed):not([hidden])), :root:has(#content.paged:not(.zoomed):not([hidden])) body { touch-action: pinch-zoom; }
 /* EPUB 쪽 넘김: 지금 장만 화면 크기의 단으로 흘려 옆으로 늘어놓는다(js/pager.js). 다음 단은 본문 밖이라 보이지 않는다. */
-#content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 16px + var(--vpad, 0px)); padding-bottom: calc(env(safe-area-inset-bottom) + 16px + var(--vpad, 0px)); overflow: clip; orphans: 1; widows: 1; }
+#content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 16px + var(--vpad, 0px)); padding-bottom: calc(env(safe-area-inset-bottom) + max(26px, 16px + var(--vpad, 0px))); overflow: clip; orphans: 1; widows: 1; }
 #content.columns > section:not(.now) { display: none; }
 #content.columns:not(.flat) > section.now { display: block; height: 100%; column-count: 1; column-gap: calc(2 * var(--side, 24px)); column-fill: auto; }
 /* 그림만 있는 쪽은 위아래, 좌우 가운데에 보인다. */
@@ -708,10 +709,10 @@ section[data-page] { position: relative; }
 #offer[hidden] { display: none; }
 #offer .link { width: 32px; justify-content: center; }
 .bars-off #offer:not(.fresh) { visibility: hidden; }
-/* 읽는 본문(EPUB, 리플로우) 아래에 늘 보이는 진행 막대. 본문 너비의 둥근 막대이고, 그 밑의 띠는 지나가는 글을 가린다.
+/* 읽는 본문(EPUB, 리플로우) 아래에 늘 보이는 진행 막대. 가운데에 본문 너비의 80%로 둔 둥근 막대이고, 그 밑의 띠는 지나가는 글을 가린다.
    막대를 띄우면 쪽 이동 막대가 대신한다. */
-#progress { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; height: calc(14px + env(safe-area-inset-bottom)); background: inherit; pointer-events: none; }
-#progress i { position: absolute; left: var(--side, 24px); right: var(--side, 24px); bottom: calc(5px + env(safe-area-inset-bottom)); max-width: calc(40rem - 2 * var(--side, 24px)); height: 4px; margin: 0 auto; border-radius: 2px; background: linear-gradient(var(--sub) 0 0) 0 / var(--done, 0%) 100% no-repeat var(--line); }
+#progress { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; height: calc(24px + env(safe-area-inset-bottom)); background: inherit; pointer-events: none; }
+#progress i { position: absolute; left: 0; right: 0; width: calc((100% - 2 * var(--side, 24px)) * .8); bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc((40rem - 2 * var(--side, 24px)) * .8); height: 4px; margin: 0 auto; border-radius: 2px; background: linear-gradient(var(--sub) 0 0) 0 / var(--done, 0%) 100% no-repeat var(--line); }
 :root:not(.bars-off) #progress, :root.pdf-view #progress, #content[hidden] ~ #progress { display: none; }
 #column-mark { position: fixed; left: 50%; bottom: calc(6px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 2; margin: 0; padding: 2px 10px; border-radius: 10px; background: var(--on); color: var(--on-ink); font-size: 11px; line-height: 16px; white-space: nowrap; opacity: .75; pointer-events: none; }
 #column-mark:empty, :root:not(.bars-off) #column-mark, :root:not(.pdf-view) #column-mark { display: none; }
