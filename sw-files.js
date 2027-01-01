@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'ad4861ec3204';
+export const VERSION = '36bd7dc0b601';
 export const FILES = [
 "./",
 "index.html",
@@ -469,7 +469,7 @@ export const HASHES = {
 "./": "885eed0910c29609",
 "index.html": "885eed0910c29609",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
-"css/app.css": "9fbee4339a35dd6c",
+"css/app.css": "5cd198c42159d281",
 "js/app.js": "338ed8db9e418017",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "e886b5fc9aa305f6",
@@ -535,8 +535,8 @@ export const HASHES = {
 "icons/icon-192.png": "359f86debe73376b",
 "icons/icon-512.png": "1d6e938f96475960",
 "icons/icon-maskable-512.png": "8a03bcd1f04c8096",
-"icons/paper_hanji.jpg": "c86415daca64cb79",
-"icons/paper_recycled.jpg": "e32ee336cbfd543f",
+"icons/paper_hanji.jpg": "75d4ead715216508",
+"icons/paper_recycled.jpg": "a4b530aad0cd4808",
 "icons/paper_texture.png": "4625cceab64c4278",
 "vendor/chosun-centennial/ChosunCentennial.ttf": "d620604fbf9eab13",
 "vendor/gowun-batang/files/gowun-batang-extra-400-normal.woff2": "1afad1a0ebac06a0",
