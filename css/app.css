@@ -79,15 +79,30 @@
   color-scheme: dark;
 }
 :root[data-theme=paper] {
-  --bg: #F3E7CF; --card: #FBF3E2; --list-card: #FBF3E2; --line: #D9C7A3; --fg: #3A2E1C; --sub: #6A5A40; --sel: #EBDCBC;
-  --on: #3A2E1C; --on-ink: #FBF3E2; --off: #CDB88F; --knob: #FBF3E2; --knob-ink: #3A2E1C; --sheet-btn: #F3E7CF; --mark: #F0C95C; --mark-green: #BFD99A; --mark-blue: #AECBE0; --mark-pink: #EDB9B0; --select: #C9D8EE; --table-head: #FBF3E2; --heading: #8A3F1D;
+  --bg: #F3E7CF; --card: #FBF3E2; --list-card: #FBF3E2; --line: #D9C7A3; --fg: #241E17; --sub: #6A5A40; --sel: #EBDCBC;
+  --on: #241E17; --on-ink: #FBF3E2; --off: #CDB88F; --knob: #FBF3E2; --knob-ink: #241E17; --sheet-btn: #F3E7CF; --mark: #F0C95C; --mark-green: #BFD99A; --mark-blue: #AECBE0; --mark-pink: #EDB9B0; --select: #C9D8EE; --table-head: #FBF3E2; --read-ink: rgb(36 30 23 / .9); --heading: var(--read-ink);
   --cover: #7A5C3A; --cover-ink: #FBF3E2;
   color-scheme: light;
+}
+/* 사진 종이 두 가지. 바탕색은 사진의 평균색이고, 나머지 면도 그 색에 맞춘다. */
+:root[data-theme=paper][data-paper=recycled] {
+  --bg: #D3CDBD; --card: #E6E2D6; --list-card: #E6E2D6; --line: #BDB6A3; --fg: #1F1E1B; --sub: #514C3C; --sel: #D5CFBF;
+  --on: #1F1E1B; --on-ink: #E6E2D6; --off: #B7B09C; --knob: #E6E2D6; --knob-ink: #1F1E1B; --sheet-btn: #D9D4C6; --table-head: #E6E2D6; --read-ink: rgb(31 30 27 / .9);
+}
+:root[data-theme=paper][data-paper=hanji] {
+  --bg: #D9D9D4; --card: #ECECE8; --list-card: #ECECE8; --line: #C0C0B9; --fg: #1C1C1B; --sub: #504E48; --sel: #DADAD4;
+  --on: #1C1C1B; --on-ink: #ECECE8; --off: #BBBBB3; --knob: #ECECE8; --knob-ink: #1C1C1B; --sheet-btn: #E0E0DB; --table-head: #ECECE8; --read-ink: rgb(28 28 27 / .9);
 }
 /* 테마와 상관없는 색: 원본 종이, 원본 위의 표시, 뒤를 어둡게 하는 막 */
 :root { --paper: #FFFFFF; --ink-red: #D32F2F; --stage: #000; --ink-note: #B28704; --hl-original: #FFDE21; --hl-green: #7BE36B; --hl-blue: #6EC1FF; --hl-pink: #FF8FC0; --hit-original: #FF9800; --memo: #FFC400; --memo-line: #7A5C00; --dim: rgb(0 0 0 / .55); --shade: #000000; }
 /* 종이 질감은 읽는 본문의 바탕에만 쓴다. 가로 화면의 여백까지 깔고 본문과 함께 스크롤된다. 막대와 시트는 단색이다. */
 :root[data-theme=paper] body:has(> #content:not(.pages):not([hidden])) { background: var(--bg) url(../icons/paper_texture.png) repeat; background-size: 256px 256px; }
+/* 종이 위의 본문 글씨는 90% 진하기의 먹색이다. 종이 결이 글자에 살짝 비쳐 인쇄한 것처럼 보인다. 막대와 시트의 글씨는 --fg 그대로다. */
+:root[data-theme=paper] #content:not(.pages) { color: var(--read-ink); }
+/* 사진: Unsplash의 kiwihug(재생지), joao-vitor-duarte(한지). 원본을 줄이지 않고 이어 붙일 수 있게 자른 것.
+   화면 배율(--dpr)로 나눠 사진의 한 점이 화면의 한 점이 되게 한다. */
+:root[data-theme=paper][data-paper=recycled] body:has(> #content:not(.pages):not([hidden])) { background-image: url(../icons/paper_recycled.jpg); background-size: calc(1536px / var(--dpr, 1)) calc(2048px / var(--dpr, 1)); }
+:root[data-theme=paper][data-paper=hanji] body:has(> #content:not(.pages):not([hidden])) { background-image: url(../icons/paper_hanji.jpg); background-size: calc(1536px / var(--dpr, 1)) calc(2048px / var(--dpr, 1)); }
 ::selection { background: var(--select); }
 * { box-sizing: border-box; }
 html { -webkit-tap-highlight-color: transparent; } /* 누를 때 안드로이드가 칠하는 파란 상자를 끈다. */
@@ -375,7 +390,7 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 #settings section:not(:has(> .row:not([hidden]))) { display: none; }
 /* 여백을 조절하는 동안: 시트는 가운데의 작은 판이 되고 막대는 치워 위아래가 다 보인다. 여백 자리는 파랗게 칠한다. */
 dialog#settings.margins { width: min(20rem, calc(100% - 48px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 8px 20px 12px; border: 1px solid var(--line); border-radius: 24px; }
-#settings.margins::before, #settings.margins :is(h3, hr), #settings.margins .row:not(:has([data-step=side], [data-step=edge])), #settings:not(.margins) > #margin-done { display: none; }
+#settings.margins::before, #settings.margins :is(h3, hr, .papers), #settings.margins .row:not(:has([data-step=side], [data-step=edge])), #settings:not(.margins) > #margin-done { display: none; }
 #settings.margins > [data-panel] { flex: none; }
 #settings.margins section + section { margin-top: 0; border: 0; }
 #margin-done { justify-content: center; margin-top: 4px; }
@@ -397,6 +412,15 @@ dialog#settings.margins { width: min(20rem, calc(100% - 48px)); height: fit-cont
 .swatches button::after { content: ''; position: absolute; inset: -9px 0; }
 .swatches button[aria-pressed=true] { border: 2px solid var(--on); }
 .swatches button[aria-pressed=true]::after { inset: -10px 0; }
+/* 종이 테마를 고르면 테마 줄 아래에 나오는 견본 */
+.papers { display: flex; gap: 8px; padding: 2px 0 8px; }
+.papers[hidden] { display: none; }
+.papers button { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 700; }
+.papers i { display: block; height: 48px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 14px; }
+.papers [aria-pressed=true] i { border: 3px solid var(--on); }
+.papers [data-value=plain] i { background: #F3E7CF url(../icons/paper_texture.png); background-size: 256px 256px; }
+.papers [data-value=recycled] i { background: #D3CDBD url(../icons/paper_recycled.jpg) center; background-size: calc(1536px / var(--dpr, 1)) calc(2048px / var(--dpr, 1)); }
+.papers [data-value=hanji] i { background: #D9D9D4 url(../icons/paper_hanji.jpg) center; background-size: calc(1536px / var(--dpr, 1)) calc(2048px / var(--dpr, 1)); }
 .fonts h3 { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
 .fonts small { display: block; margin-top: 8px; font-size: 12px; color: var(--sub); }
 .fonts > div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }

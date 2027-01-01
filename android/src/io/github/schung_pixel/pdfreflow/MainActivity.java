@@ -440,6 +440,7 @@ public class MainActivity extends Activity {
                 case "json": case "webmanifest": return "application/json";
                 case "wasm": return "application/wasm";
                 case "png": return "image/png";
+                case "jpg": return "image/jpeg";
                 case "svg": return "image/svg+xml";
                 case "woff": return "font/woff";
                 case "woff2": return "font/woff2";

@@ -6,7 +6,7 @@ import { android } from './native.js';
 const LIMITS = { size: [14, 24, 1], line: [1.4, 2.2, 0.05], para: [0, 32, 2], side: [8, 48, 4], edge: [0, 64, 4] };
 const FIGURES = { small: 0.7, normal: 1, large: 1.4 };
 const REBUILD = new Set(['tables', 'hideMargins', 'flip']); // 본문을 새로 만들어야 하는 것
-const PAINT = new Set(['theme', 'brightness']); // 색만 바뀌어 위치가 그대로인 것
+const PAINT = new Set(['theme', 'paper', 'brightness']); // 색만 바뀌어 위치가 그대로인 것
 
 let ctx; // { open(), reading(), relayout(), rebuild(), turnKey(direction) }
 const root = document.documentElement;
@@ -99,6 +99,7 @@ function paint(v) {
     less.disabled = v[key] <= min;
     more.disabled = v[key] >= max;
   }
+  $('settings').querySelector('.papers').hidden = v.theme !== 'paper';
   setSwitch($('justify'), v.align === 'justify');
   setSwitch($('hide-margins'), v.hideMargins);
   paintControls();
@@ -176,6 +177,10 @@ export function show() {
 
 export function init(actions) {
   ctx = actions;
+  // 종이 사진은 사진의 한 점을 화면의 한 점에 그린다. 화면 배율은 창 크기가 바뀔 때 다시 읽는다.
+  const ratio = () => root.style.setProperty('--dpr', window.devicePixelRatio);
+  ratio();
+  window.addEventListener('resize', ratio);
   sheet($('settings'));
   for (const b of $('settings').querySelectorAll('[data-open]')) b.addEventListener('click', () => panel(b.dataset.open));
   for (const group of $('settings').querySelectorAll('[data-key]')) {
@@ -186,6 +191,8 @@ export function init(actions) {
       const y = () => b.getBoundingClientRect().top, from = y();
       change(group.dataset.key, b.dataset.value);
       for (const box of [$('settings').querySelector('[data-panel=main]'), $('settings')]) box.scrollTop += y() - from;
+      // 종이를 고르면 아래에 생긴 견본 줄까지 보이게 한다.
+      if (b.dataset.value === 'paper') $('settings').querySelector('.papers').scrollIntoView({ block: 'nearest' });
     });
   }
   for (const stepper of $('settings').querySelectorAll('[data-step]')) {

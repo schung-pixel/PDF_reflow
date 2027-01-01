@@ -17,7 +17,7 @@ const APP = {
   backupFiles: true, backedUp: 0, reminded: 0,
 };
 const VIEW = {
-  flip: 'scroll', brightness: 100, theme: 'auto', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24, edge: 0,
+  flip: 'scroll', brightness: 100, theme: 'auto', paper: 'plain', size: 17, font: 'sans', fontEn: '', weight: 'normal', line: 1.75, para: 14, side: 24, edge: 0,
   align: 'left', tables: 'flow', figures: 'normal', hideMargins: true,
 };
 
@@ -68,5 +68,6 @@ export function paintTheme(view) {
     : { white: 'white', paper: 'paper', black: 'dark' }[choice];
   const root = document.documentElement;
   if (root.dataset.theme !== theme) root.dataset.theme = theme;
+  root.dataset.paper = view?.paper ?? ''; // 종이 테마의 종류
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
 }
