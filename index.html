@@ -95,8 +95,6 @@
   <div id="seek" class="field"><button id="seek-from" type="button" aria-label="쪽 이동"></button><input id="seek-range" type="range" aria-label="읽는 위치"><span id="seek-to"></span></div>
 </div>
 <p id="column-mark" aria-hidden="true"></p>
-<div id="page-top" class="page-mask" aria-hidden="true" hidden></div>
-<div id="page-bottom" class="page-mask" aria-hidden="true" hidden></div>
 <div id="margin-guide" aria-hidden="true" hidden></div>
 <div id="dim" aria-hidden="true"></div>
 <div id="light-bar" aria-hidden="true" hidden><output></output><span class="track"><i></i></span><svg class="icon"><use href="#i-sun"/></svg></div>
@@ -242,12 +240,9 @@
 <dialog id="fit" class="sheet-bottom" aria-labelledby="fit-title">
   <h2 id="fit-title">화면 맞춤</h2>
   <div class="row"><span id="trim-name">여백 자르기<small>쪽 둘레의 빈 곳을 잘라 글자를 키움</small></span><button id="trim" type="button" role="switch" class="switch" aria-labelledby="trim-name"></button></div>
-  <div class="row"><span id="flip-original-name">넘김 방식</span><span class="seg" id="flip-original" role="group" aria-labelledby="flip-original-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
-  <div class="row tap-row"><span id="fit-tap-name">누르는 자리</span><span class="seg tap-seg" role="group" aria-labelledby="fit-tap-name"><button type="button" data-value="split">이전과 다음</button><button type="button" data-value="next">둘 다 다음</button></span></div>
   <div class="row"><span id="fit-name">맞춤</span><span class="seg" id="fit-mode" role="group" aria-labelledby="fit-name"><button type="button" data-value="width">폭 맞춤</button><button type="button" data-value="page">쪽 맞춤</button></span></div>
   <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
   <hr class="hand-rule">
-  <div class="row swipe-row"><span id="fit-swipe-name">밀어서 밝기 조절<small>화면 가운데를 위아래로</small></span><button type="button" role="switch" class="switch swipe-light" aria-labelledby="fit-swipe-name"></button></div>
   <div class="row volume-row" hidden><span id="fit-volume-name">볼륨키</span><span class="seg volume-seg" role="group" aria-labelledby="fit-volume-name"><button type="button" data-value="light">밝기</button><button type="button" data-value="page">쪽 넘김</button><button type="button" data-value="off">끔</button></span></div>
 </dialog>
 <dialog id="goto" class="sheet-bottom" aria-label="쪽 이동">

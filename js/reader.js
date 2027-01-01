@@ -11,7 +11,7 @@ const KEEP_COLUMNS = 5; // 단 맞춤은 두 배쯤 크게 그린다
 const AROUND = '1500px 0px';
 
 // book이 있으면 EPUB이고, 한 '쪽'은 한 장이다.
-export async function createReader({ root, doc, book, original, view = {}, top, landing = top, stale, drawn }) {
+export async function createReader({ root, doc, book, original, view = {}, top, stale, drawn }) {
   const count = book ? book.count : doc.pdf.numPages;
   const first = book ? null : (await doc.pdf.getPage(1)).getViewport({ scale: 1 });
   if (stale()) return null; // 그사이 다른 화면을 열었으면 건드리지 않는다.
@@ -189,7 +189,6 @@ export async function createReader({ root, doc, book, original, view = {}, top, 
       if (!dead) open(n, pos?.i ?? 0, pos?.f ?? 0);
       return;
     }
-    if (!keep) landing(); // 옮겨 갈 화면이 어디에서 시작할지 먼저 정한다.
     if (!pos) return window.scrollTo(0, 0);
     current = Math.min(count, pos.page);
     await run(() => load(current));

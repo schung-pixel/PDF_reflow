@@ -52,16 +52,8 @@ const viewLying = () => root.clientWidth > root.clientHeight;
 let fixed = false;
 const safeTop = () => parseFloat(getComputedStyle($('bar')).paddingTop) || 0;
 // 읽는 자리의 위쪽 끝. 위 막대는 본문에 겹치므로 숨어 있으면 상태 표시줄 바로 아래다.
-// 쪽 넘김은 화면 전체를 쓴다. 다만 막대가 떠 있을 때 옮겨 간 화면은 막대 아래에서 시작하고, 한 장 넘기면 다시 전체를 쓴다.
-let under = false;
-const barAbove = () => !sideNow() && (paging.paged() ? under : chrome.barsShown());
-const offset = (above) => (above ? $('bar').offsetHeight : safeTop());
-// 쪽 넘김의 문서 처음은 밀어낼 윗글이 없어 막대 자리를 비우지 않는다. 비우면 첫 줄이 가려진다.
-const top = () => offset(barAbove() && !(paging.paged() && !window.scrollY));
-const landing = () => {
-  under = chrome.barsShown();
-  return offset(barAbove());
-};
+// 쪽 넘김은 화면 전체를 쓴다.
+const top = () => (!sideNow() && !paging.paged() && chrome.barsShown() ? $('bar').offsetHeight : safeTop());
 const reading = () => !$('content').hidden;
 const status = (text) => toast(text, 0);
 
@@ -293,8 +285,8 @@ async function showReader(pos, original) {
     $('content').classList.toggle('book', !!book);
     lockScreen(isPdf && wantsLandscape(current.file) ? 'landscape' : current.upright ? 'portrait' : null);
     paintTools(current);
-    // PDF 리플로우는 스크롤만 한다.
-    paging.set(original ? app.flip === 'page' : !!book && view.flip === 'page');
+    // 쪽 넘김은 EPUB에만 있다. PDF는 스크롤만 한다.
+    paging.set(!!book && view.flip === 'page');
     if (!original) current.doc?.setShowMargins(!view.hideMargins);
     // 화면은 바로 비워진다. 글자 인식처럼 오래 걸리는 일이 끝나길 기다리지 않는다.
     old?.destroy();
@@ -304,7 +296,7 @@ async function showReader(pos, original) {
       if (current.doc) figures.mark(current.doc, $('content'));
       notes.repaint();
     };
-    const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, landing, stale, drawn: original ? null : drawn });
+    const reader = await createReader({ root: $('content'), doc: current.doc, book, original, view, top, stale, drawn: original ? null : drawn });
     if (!reader) return;
     current.reader = reader;
     // 본문의 '그림 3' 따위를 누를 수 있게 문서의 설명을 찾아 둔다.
@@ -621,7 +613,6 @@ async function relayout(pos) {
   await open?.reader?.goTo(pos, true);
   chrome.jumped();
   if (open?.reader?.pages) showPageNumber(); // EPUB 쪽 넘김은 스크롤 신호가 없다.
-  paging.refresh(0);
 }
 // 본문을 새로 만들어야 하는 설정(표 표시, 머리말 숨김, 여백 자르기 따위)
 const rebuild = (pos) => showReader(pos, open.reader?.original ?? false).catch(fail);
@@ -637,19 +628,11 @@ const jump = async (page) => {
 function clearStart() {
   if (window.scrollY || chrome.face() !== 'base') return;
   chrome.setBars(false);
-  dropUnder();
-}
-// 쪽 넘김에서 막대 자리를 비워 둔 화면이면 다시 전체를 쓴다.
-function dropUnder() {
-  if (!under) return;
-  under = false;
-  paging.refresh(0);
 }
 // 문서 맨 처음의 검색 결과는 더 내릴 수 없어 위 막대에 가린다. 그때만 위 막대를 비킨다.
 function uncover(rect) {
   const hidden = !!rect && !sideNow() && chrome.barsShown() && rect.top < $('bar').offsetHeight;
   chrome.yieldBar(hidden);
-  if (hidden) dropUnder();
 }
 // 옮기기 전 자리를 기억해 '이전 위치로'를 보인다. keep이면 닫을 때까지 남긴다.
 function remember(keep) {
@@ -704,7 +687,7 @@ async function goChapter(chapter, anchor) {
   const node = anchor ? [...section.querySelectorAll('[data-anchor]')].find((e) => e.dataset.anchor === anchor) : null;
   if (node) {
     if (current.reader.pages) current.reader.pages.reveal(node);
-    else window.scrollBy(0, node.getBoundingClientRect().top - landing() - 8);
+    else window.scrollBy(0, node.getBoundingClientRect().top - top() - 8);
   }
   clearStart();
   showPageNumber();
@@ -804,7 +787,7 @@ async function pageLead(current, num) {
 
 // 주석 자리를 화면 위에서 조금 내려온 곳에 보인다.
 const showRange = (range) => (open.reader.pages ? open.reader.pages.reveal(range)
-  : window.scrollBy(0, range.getBoundingClientRect().top - landing() - window.innerHeight * 0.25));
+  : window.scrollBy(0, range.getBoundingClientRect().top - top() - window.innerHeight * 0.25));
 async function goNote(n) {
   const current = open;
   if (!current?.reader) return;
@@ -839,8 +822,8 @@ function scrollToNote(n) {
   for (const paper of open?.reader?.section(n.page)?.querySelectorAll('.paper') ?? []) {
     const at = paper.querySelector('.mark') && notes.showing(paper, n);
     if (!at) continue;
-    window.scrollBy(0, paper.getBoundingClientRect().top + at.top * paper.clientHeight - landing() - window.innerHeight * 0.25);
-    return paging.reveal(paper.getBoundingClientRect().top + at.top * paper.clientHeight);
+    window.scrollBy(0, paper.getBoundingClientRect().top + at.top * paper.clientHeight - top() - window.innerHeight * 0.25);
+    return;
   }
 }
 
@@ -1028,7 +1011,6 @@ function paintFit() {
   const column = !!open?.file.view?.column && root.classList.contains('pdf-view');
   $('trim').closest('.row').hidden = column || sideNow();
   $('fit-mode').closest('.row').hidden = column;
-  for (const b of $('flip-original').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.flip));
   for (const b of $('fit-mode').children) b.setAttribute('aria-pressed', String(b.dataset.value === app.fit));
 }
 $('trim').addEventListener('click', () => {
@@ -1036,14 +1018,6 @@ $('trim').addEventListener('click', () => {
   setApp({ trim: !isOn($('trim')) });
   paintFit();
   if (pos) rebuild(pos);
-});
-$('flip-original').addEventListener('click', (e) => {
-  const value = e.target.dataset.value;
-  if (!value || value === app.flip) return;
-  setApp({ flip: value });
-  viewsheet.paintControls();
-  paintFit();
-  paging.set(value === 'page');
 });
 $('fit-mode').addEventListener('click', (e) => {
   const value = e.target.dataset.value;
@@ -1145,8 +1119,6 @@ $('content').addEventListener('click', (e) => {
   const paper = e.target.closest?.('.paper'), before = tapped;
   tapped = null;
   if (!paper || e.defaultPrevented || !open?.doc || e.pointerType === 'mouse' || !window.getSelection().isCollapsed) return;
-  // 쪽 넘김의 좌우는 넘기는 자리다.
-  if (paging.paged() && (e.clientX < window.innerWidth * 0.3 || e.clientX > window.innerWidth * 0.7)) return;
   if (!before || before.paper !== paper || e.timeStamp - before.time > 350 || Math.hypot(e.clientX - before.x, e.clientY - before.y) > 32) {
     tapped = { paper, time: e.timeStamp, x: e.clientX, y: e.clientY, bars: chrome.barsShown() };
     return;
@@ -1157,15 +1129,11 @@ $('content').addEventListener('click', (e) => {
 });
 
 paging.init({
-  top,
   pages: () => open?.reader?.pages,
-  jumped: chrome.jumped,
   // EPUB은 넘겨도 스크롤이 생기지 않아 여기서 화면을 켜 둔다.
   turned: () => { chrome.setBars(false); showPageNumber(); poke(); },
-  turning: () => { under = false; },
   light: {
-    // 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
-    enabled: () => app.swipeLight && (!!android || !$('content').matches('.pages')),
+    enabled: () => app.swipeLight,
     range: viewsheet.lightRange,
     set: viewsheet.lightTo,
   },
@@ -1223,7 +1191,7 @@ chrome.init({
     if (open.reader?.pages) open.reader.pages.seek(fraction); // 막대는 두어 이어서 옮길 수 있게 한다.
     else {
       const r = open.reader?.section(chapter).getBoundingClientRect();
-      if (r) window.scrollBy(0, r.top + fraction * Math.max(0, r.height - window.innerHeight + top()) - landing());
+      if (r) window.scrollBy(0, r.top + fraction * Math.max(0, r.height - window.innerHeight + top()) - top());
       clearStart();
     }
     showPageNumber();
@@ -1279,7 +1247,7 @@ function turnKey(direction) {
   window.scrollBy(0, direction * window.innerHeight * 0.85);
 }
 viewsheet.init({ open: () => open, reading, relayout, rebuild, turnKey });
-search.init({ open: () => open, pdfjs, top: landing, jump, reveal: paging.reveal, uncover, position: showPageNumber, remember });
+search.init({ open: () => open, pdfjs, top, jump, reveal: paging.reveal, uncover, position: showPageNumber, remember });
 toc.init({
   pdfjs,
   open: () => open,

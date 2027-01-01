@@ -6,7 +6,7 @@ const stored = (key) => {
 const keep = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 const APP = {
-  theme: 'system', leftHand: false, awake: true, flip: 'scroll', fit: 'width', trim: false, landscape: false, invert: false,
+  theme: 'system', leftHand: false, awake: true, fit: 'width', trim: false, landscape: false, invert: false,
   // 서재: 보고 있는 칸(pdf, epub), 칸마다의 정렬(libSort는 PDF), PDF 보기, EPUB 보기
   libFilter: 'pdf', hlColor: 'yellow',
   // 쪽 넘김에서 왼쪽을 눌렀을 때(split: 이전, next: 다음)와 가운데를 위아래로 밀어 밝기를 바꿀지.

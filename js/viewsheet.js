@@ -76,17 +76,14 @@ export function paintControls() {
   press('.tap-seg', app.tap);
   press('.volume-seg', app.volumeKeys);
   for (const b of document.querySelectorAll('.swipe-light')) setSwitch(b, app.swipeLight);
-  // 누르는 자리와 밀어서 밝기는 쪽 넘김에서만 쓴다. 브라우저의 원본 화면은 밝기를 바꾸지 않는다.
-  // PDF 리플로우는 넘김 방식과 상관없이 스크롤이다.
-  for (const [id, flip, dims] of [['settings', ctx.open()?.book ? view.flip : 'scroll', true], ['fit', app.flip, !!android]]) {
-    const sheet = $(id), paged = flip === 'page';
-    sheet.querySelector('.tap-row').hidden = !paged;
-    sheet.querySelector('.edge-row')?.toggleAttribute('hidden', !paged); // 상하 여백은 쪽 넘김에만 있다.
-    sheet.querySelector('.swipe-row').hidden = !paged || !dims;
-    sheet.querySelector('.hand-rule').hidden = sheet.querySelector('.swipe-row').hidden && !android;
-  }
+  // 누르는 자리, 상하 여백, 밀어서 밝기는 EPUB 쪽 넘김에서만 쓴다. PDF는 스크롤만 한다.
+  const book = !!ctx.open()?.book, paged = book && view.flip === 'page', sheet = $('settings');
+  sheet.querySelector('.tap-row').hidden = !paged;
+  sheet.querySelector('.edge-row').hidden = !paged;
+  sheet.querySelector('.swipe-row').hidden = !paged;
   // 리플로우의 조작에는 이 선 위에 올 줄이 없다.
-  if (!ctx.open()?.book) $('settings').querySelector('.hand-rule').hidden = true;
+  sheet.querySelector('.hand-rule').hidden = !book || (!paged && !android);
+  $('fit').querySelector('.hand-rule').hidden = !android;
 }
 
 // 시트의 조절 단추를 지금 값에 맞춘다.

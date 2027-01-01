@@ -167,8 +167,6 @@ export function init(actions) {
   // 문서에 걸어, 본문의 누르기 처리(표시 열기, 표 크게 보기)가 먼저 일어나게 한다.
   document.addEventListener('click', (e) => {
     if (!state.on || !onPage(e.target)) return;
-    // 띠는 글을 고를 수 없는 곳이라 눌러도 선택이 안 풀린다. 옆 여백처럼 풀리게 한다.
-    if (e.target.classList?.contains('page-mask')) window.getSelection().removeAllRanges();
     if (had || !window.getSelection().isCollapsed || state.face !== 'base' || e.defaultPrevented) return;
     // 누르면 하는 일이 있는 것만 뺀다. 그림까지 빼면 그림만 있는 책에서 막대를 띄울 수 없다.
     if ((!e.turns && e.target.closest('button, a, input, [data-go]')) || document.querySelector('dialog[open]')) return;

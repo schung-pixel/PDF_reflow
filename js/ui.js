@@ -21,8 +21,7 @@ export function icon(name) {
 }
 
 // 읽는 본문이나 그 좌우 여백(가로 화면)을 누른 것인지
-// 쪽 넘김의 빈 띠(.page-mask)도 화면의 빈 곳이다. 띠가 누름을 받아, 가려진 글의 주석·그림이 눌리지 않게 한다.
-export const onPage = (target) => target === document.body || target === document.documentElement || $('content').contains(target) || !!target.classList?.contains('page-mask');
+export const onPage = (target) => target === document.body || target === document.documentElement || $('content').contains(target);
 
 // 길게 누르면 fn. 그때는 뒤따라오는 누르기를 버린다. end는 손을 떼거나 벗어나면 불린다.
 export function longPress(node, fn, end) {
