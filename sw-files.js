@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = '6e8aa2b90c64';
+export const VERSION = '94c1881e9f24';
 export const FILES = [
 "./",
 "index.html",
@@ -466,8 +466,8 @@ export const FILES = [
 "vendor/source-serif-4/SourceSerif4.ttf"
 ];
 export const HASHES = {
-"./": "3a3ce7a533c403d5",
-"index.html": "3a3ce7a533c403d5",
+"./": "fcee06a91d51531a",
+"index.html": "fcee06a91d51531a",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
 "css/app.css": "3171780be7a55250",
 "js/app.js": "338ed8db9e418017",
