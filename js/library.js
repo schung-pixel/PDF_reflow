@@ -129,11 +129,17 @@ const text = (...parts) => {
   box.append(...parts);
   return box;
 };
+// 표지 안 아래에 읽은 만큼을 막대로 보인다. 안 읽은 책에는 두지 않는다.
+function shelved(f) {
+  const box = picture(f, 1.5);
+  if (state(f) !== 'new') box.append(bar(percent(f)));
+  return box;
+}
 const BUILD = {
   thumbs: (f) => [picture(f, 31 / 88), text(el('span', 'name', nameOf(f)), el('span', 'meta', detail(f)))],
   compact: (f) => [el('span', 'name', nameOf(f)), el('span', 'meta', short(f))],
   grid: (f) => [picture(f, 1 / 1.414), el('span', 'name', nameOf(f)), el('span', 'meta', detail(f))],
-  covers: (f) => [picture(f, 1.5), el('span', 'meta', short(f))], // EPUB 격자. 제목은 표지에 있다.
+  covers: (f) => [shelved(f)], // EPUB 격자. 제목은 표지에 있다.
 };
 function entry(f, layout) {
   const b = opener(f, 'entry');

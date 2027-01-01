@@ -78,6 +78,7 @@ export function createPager(root) {
     const height = root.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     document.documentElement.style.setProperty('--page', `${height}px`);
     section.style.transform = '';
+    section.classList.remove('plate');
     // 표를 맞추고 정렬을 손볼 때는 이어진 한 단으로 둔다. 폭이 같아 줄바꿈은 같다.
     root.classList.add('flat');
     fitTables(section, height);
@@ -87,6 +88,9 @@ export function createPager(root) {
     let last = 0;
     for (const node of nodesOf(section)) for (const r of rects(node)) if (r.height) last = Math.max(last, columnOf(r));
     count = last + 1;
+    // 그림 하나만 있는 한 쪽짜리 장(표지, 삽화)은 가운데에 둔다.
+    const plate = count === 1 && !section.textContent.trim() && section.querySelectorAll('img').length === 1 && !section.querySelector('table');
+    section.classList.toggle('plate', plate);
     const node = nodesOf(section)[spot.i];
     index = node ? Math.min(count - 1, columnAt(node, spot.f)) : 0;
     paint();
@@ -126,7 +130,7 @@ export function createPager(root) {
       const r = body(node).getClientRects()[0];
       if (!r) return false;
       const c = columnOf(r);
-      return c < index || (c === index && r.top < window.innerHeight * 0.4);
+      return c < index || (c === index && (section.classList.contains('plate') || r.top < window.innerHeight * 0.4));
     },
     progress: () => index / count,
     atLast: () => index === count - 1,

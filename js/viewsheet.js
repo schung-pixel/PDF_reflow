@@ -85,6 +85,8 @@ export function paintControls() {
     sheet.querySelector('.swipe-row').hidden = !paged || !dims;
     sheet.querySelector('.hand-rule').hidden = sheet.querySelector('.swipe-row').hidden && !android;
   }
+  // 리플로우의 조작에는 이 선 위에 올 줄이 없다.
+  if (!ctx.open()?.book) $('settings').querySelector('.hand-rule').hidden = true;
 }
 
 // 시트의 조절 단추를 지금 값에 맞춘다.
@@ -122,10 +124,16 @@ function paintGuide() {
   Object.assign(guide.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
 }
 // 작은 판에서는 바깥 누르기와 끌어 내리기로 닫지 않는다(sheet()의 busy). 같은 자리를 한 번 더 눌러도 닫히면 안 된다.
+let kept = [0, 0]; // 작은 판에 다녀와도 보던 자리를 지킨다.
 function margins(on) {
-  $('settings').classList.toggle('margins', on);
-  if (!on) return endGuide();
-  $('settings').dataset.busy = '';
+  const dialog = $('settings'), list = dialog.querySelector('[data-panel=main]');
+  if (on && !dialog.classList.contains('margins')) kept = [list.scrollTop, dialog.scrollTop];
+  dialog.classList.toggle('margins', on);
+  if (!on) {
+    [list.scrollTop, dialog.scrollTop] = kept;
+    return endGuide();
+  }
+  dialog.dataset.busy = '';
   root.classList.add('margin-edit');
   $('margin-guide').hidden = false;
   paintGuide();
@@ -157,8 +165,6 @@ const panel = (name) => {
     p.scrollTop = 0;
   }
   $('settings').scrollTop = 0; // 가로 화면에서는 창 전체가 스크롤된다.
-  $('view-top').hidden = name === 'font'; // 글꼴 고르기는 제 머리와 '이전'을 쓴다.
-  for (const b of $('view-tabs').children) b.setAttribute('aria-pressed', String(b.dataset.open === name));
 };
 
 export function show() {
@@ -166,7 +172,7 @@ export function show() {
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
   for (const row of $('settings').querySelectorAll('.book-only')) row.hidden = !ctx.open()?.book;
   margins(false); // 줄 가운데 넘김 방식에 따라 보이는 것은 paintControls가 정한다.
-  panel('text');
+  panel('main');
   paint(current());
   $('settings').showModal();
 }
@@ -178,7 +184,11 @@ export function init(actions) {
   for (const group of $('settings').querySelectorAll('[data-key]')) {
     group.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-value]');
-      if (b) change(group.dataset.key, b.dataset.value);
+      if (!b) return;
+      // 넘김 방식을 바꾸면 위의 줄이 늘거나 줄어든다. 누른 단추는 제자리에 둔다.
+      const y = () => b.getBoundingClientRect().top, from = y();
+      change(group.dataset.key, b.dataset.value);
+      for (const box of [$('settings').querySelector('[data-panel=main]'), $('settings')]) box.scrollTop += y() - from;
     });
   }
   for (const stepper of $('settings').querySelectorAll('[data-step]')) {

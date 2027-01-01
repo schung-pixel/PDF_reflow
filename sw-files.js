@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'fc78285f2d00';
+export const VERSION = 'b1251ca5176e';
 export const FILES = [
 "./",
 "index.html",
@@ -407,10 +407,10 @@ export const FILES = [
 "vendor/source-serif-4/SourceSerif4.ttf"
 ];
 export const HASHES = {
-"./": "58727c7d8c90078c",
-"index.html": "58727c7d8c90078c",
+"./": "66dc440f3518da9d",
+"index.html": "66dc440f3518da9d",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
-"css/app.css": "7e2ad0f7376e3b15",
+"css/app.css": "7f52b3f800139640",
 "js/app.js": "1c827c0521b927f7",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "e886b5fc9aa305f6",
@@ -430,7 +430,7 @@ export const HASHES = {
 "js/find.js": "ddf73fe6536a22d7",
 "js/fulltext.js": "3d6a827d10c72d34",
 "js/justify.js": "2570f3756560d007",
-"js/library.js": "c931d78c6062b987",
+"js/library.js": "16408b2014ba4cb4",
 "js/locate.js": "302944e3bfb9b361",
 "js/marks.js": "8d4182b3aa8755ee",
 "js/native.js": "01e69c45151aec87",
@@ -441,7 +441,7 @@ export const HASHES = {
 "js/ocr/regions.js": "7e8c1c2f94af0b1c",
 "js/ocr/table.js": "8c704143b6cddadb",
 "js/page.js": "5a0f04689e5ce7d0",
-"js/pager.js": "78c1b186375cea0b",
+"js/pager.js": "b4c4c194319b32e4",
 "js/paging.js": "8c903bcdcf75dad6",
 "js/pick.js": "80f4a41de6bba201",
 "js/press.js": "b4ff753c49414e9c",
@@ -463,7 +463,7 @@ export const HASHES = {
 "js/toc.js": "a75721f1b5ceb60b",
 "js/tone.js": "55d999ffbec35813",
 "js/ui.js": "5422af7d8db7c673",
-"js/viewsheet.js": "098ed0e548f8ba11",
+"js/viewsheet.js": "984ff774b1e4b71b",
 "js/words.js": "495b596c0624b2ce",
 "icons/app/bookmark.svg": "fdca7c96aefeebae",
 "icons/app/brush_r.svg": "1e7eca4cced830ff",

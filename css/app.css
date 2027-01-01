@@ -214,8 +214,11 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 .as-grid .pic.of-book { aspect-ratio: 1; }
 .as-grid .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-size: 14px; line-height: 1.4; }
 .as-covers .pic { aspect-ratio: 2 / 3; border-radius: 6px; }
-.as-covers .meta { margin-top: 6px; }
-:is(.as-grid, .as-covers) .meta { font-size: 12px; }
+.as-grid .meta { font-size: 12px; }
+/* 표지 위의 막대는 어느 색 표지에서도 보이게 어두운 바탕에 밝은 색으로 둔다. */
+.as-covers .pic .progress { position: absolute; right: 7px; bottom: 7px; left: 7px; height: 8px; margin: 0; padding: 2px; border-radius: 4px; background: rgba(0, 0, 0, .6); box-shadow: 0 0 0 1px rgba(255, 255, 255, .3); }
+.as-covers .pic .progress span { min-width: 4px; border-radius: 2px; background: #f2f2ee; }
+.as-covers .pic:has(.progress) .nocover { padding-bottom: 24px; }
 #empty { margin: 0; padding: 22px; }
 #none { margin: 0 8px; }
 .hint { font-size: 13px; color: var(--sub); }
@@ -344,14 +347,16 @@ button.row .icon { flex: none; width: 18px; height: 18px; }
 .link .icon { width: 18px; height: 18px; }
 /* 화면을 보면서 바꾸는 시트는 뒤를 어둡게 하지 않고 낮게 둔다. */
 #settings::backdrop, #fit::backdrop { background: transparent; }
-/* 탭을 옮겨도 탭 줄이 제자리에 있게 높이를 고정하고 안에서만 스크롤한다. */
+/* 설정은 한 면에 이어 둔다. 뒤의 글이 보이게 높이를 고정하고 안에서만 스크롤한다. */
 #settings[open] { display: flex; flex-direction: column; height: 64dvh; max-height: 64dvh; }
 #settings > * { flex: none; }
 #settings > [data-panel] { flex: 1; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow-y: auto; overscroll-behavior: contain; }
-#view-tabs { margin-bottom: 8px; }
+#settings section:first-child > h3 { margin-top: 0; }
+/* 보일 줄이 없는 갈래는 제목도 두지 않는다. */
+#settings section:not(:has(> .row:not([hidden]))) { display: none; }
 /* 여백을 조절하는 동안: 시트는 가운데의 작은 판이 되고 막대는 치워 위아래가 다 보인다. 여백 자리는 파랗게 칠한다. */
 dialog#settings.margins { width: min(20rem, calc(100% - 48px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 8px 20px 12px; border: 1px solid var(--line); border-radius: 24px; }
-#settings.margins::before, #settings.margins > #view-top, #settings.margins .row:not(:has([data-step=side], [data-step=edge])), #settings:not(.margins) > #margin-done { display: none; }
+#settings.margins::before, #settings.margins :is(h3, hr), #settings.margins .row:not(:has([data-step=side], [data-step=edge])), #settings:not(.margins) > #margin-done { display: none; }
 #settings.margins > [data-panel] { flex: none; }
 #margin-done { justify-content: center; margin-top: 4px; }
 #margin-guide { position: fixed; z-index: 2; border: 1px dashed var(--hl-blue); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--hl-blue) 28%, transparent); pointer-events: none; }
@@ -446,6 +451,10 @@ button.add { width: 100%; min-height: 48px; border: 0; border-radius: 24px; back
 #content.columns { height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 16px + var(--vpad, 0px)); padding-bottom: calc(env(safe-area-inset-bottom) + 16px + var(--vpad, 0px)); overflow: clip; orphans: 1; widows: 1; }
 #content.columns > section:not(.now) { display: none; }
 #content.columns:not(.flat) > section.now { display: block; height: 100%; column-count: 1; column-gap: calc(2 * var(--side, 24px)); column-fill: auto; }
+/* 그림만 있는 쪽은 위아래, 좌우 가운데에 보인다. */
+#content.columns:not(.flat) > section.now.plate { display: flex; flex-direction: column; justify-content: center; }
+#content.columns > section.plate > * { margin-block: 0; }
+#content.columns > section.plate img { display: block; margin-inline: auto; }
 #content.columns :is(h2, h3, h4) { break-after: avoid; }
 #content.columns :is(img, .book-table, tr) { break-inside: avoid; }
 #content.columns img { max-height: calc(var(--page) - 16px); object-fit: contain; }
