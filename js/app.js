@@ -488,6 +488,18 @@ function paintPosition() {
   chrome.setPosition({ value, min: book ? 0 : 1, max, from: pageLabel(value), to: book ? '100%' : `${max}쪽` });
   chrome.set({ bookmarked: marksHere().length > 0 });
   paintWhere();
+  paintProgress();
+}
+// 읽는 본문 아래의 가는 진행 막대. 리플로우는 쪽 안에서 읽은 만큼도 더해 스크롤에 따라 이어서 찬다.
+function paintProgress() {
+  const pos = open.file.pos;
+  let done = open.book ? pos.percent / 100 : 1;
+  if (!open.book && !pos.end) {
+    const r = open.reader?.section(pos.page)?.getBoundingClientRect();
+    const read = r ? Math.min(1, Math.max(0, (top() - r.top) / Math.max(1, r.height))) : 0;
+    done = (pos.page - 1 + read) / open.file.pages;
+  }
+  $('progress').style.setProperty('--done', `${done * 100}%`);
 }
 // 지금 있는 장의 이름. 같은 쪽(장)의 제목은 화면에서 지나온 것까지를 본다.
 function sectionName(pos) {
