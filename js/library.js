@@ -1,4 +1,4 @@
-// 서재: 문서 종류(전체, PDF, EPUB), 정렬, 보기, 이어 읽기, 검색, 설정.
+// 서재: 문서 종류(PDF, EPUB), 정렬, 보기, 최근 읽은 문서, 검색, 설정.
 import { $, el, icon, dock, longPress, sheet, setSwitch, isOn, toast, fadeIn, day } from './ui.js';
 import { app, setApp } from './settings.js';
 import * as store from './store.js';
@@ -15,6 +15,7 @@ let tab = 'home'; // home | search
 const slot = () => (app.libFilter === 'epub' ? 'epub' : 'pdf');
 const offsets = { pdf: 0, epub: 0 };
 const sortKey = () => (slot() === 'epub' ? 'epubSort' : 'libSort');
+const reverseKey = () => (slot() === 'epub' ? 'epubReverse' : 'libReverse');
 const viewKey = () => (slot() === 'epub' ? 'epubView' : 'pdfView');
 let onScreen = slot(); // 지금 그려 둔 칸. 고른 칸(slot)은 문서를 열면 화면보다 먼저 바뀐다.
 // 서재를 떠나기 전에 부른다.
@@ -114,7 +115,6 @@ export function covered(cover) {
     p.node.replaceWith(next);
     p.node = next;
   }
-  if (resumed?.id === cover.id) resume(resumed);
 }
 
 function opener(f, cls) {
@@ -161,22 +161,19 @@ const item = (node) => {
   return li;
 };
 
-// 마지막에 연 문서는 크게 보인다.
-let resumed = null;
-function resume(f) {
-  resumed = f;
-  const box = $('continue');
-  box.hidden = !f;
-  if (!f) return;
-  const read = percent(f), pic = picture(f);
-  // 아주 긴 쪽이 카드를 화면만큼 키우지 않게 위에서부터 보인다. 표지는 자르지 않고 줄여 넣는다.
-  if (pictures.get(f.id)?.ratio > 1.6) {
-    pic.style.aspectRatio = String(1 / 1.6);
-    if (isEpub(f)) pic.classList.add('whole');
-  }
-  box.replaceChildren(pic, text(el('span', 'meta', '이어 읽기'), el('span', 'name', nameOf(f)), bar(read), el('span', 'meta', `${read}% 읽음`)));
-  box.onclick = () => act.open(f.id);
+// 맨 위의 한 줄: 일주일 안에 열어 본 문서를 최근 것부터. 넘치면 옆으로 민다.
+// 추가만 한 문서에도 opened가 적혀 있으므로, 읽던 자리(pos)가 있는 것만 열어 본 것으로 친다.
+const RECENT = 7 * 24 * 60 * 60 * 1000;
+function recent(f) {
+  const b = opener(f, 'entry');
+  const box = picture(f, 1.4);
+  // 칸보다 조금 납작한 쪽(레터 크기 등)은 아래에 빈 띠가 남지 않게 칸을 채운다.
+  const ratio = pictures.get(f.id)?.ratio;
+  if (ratio >= 1 && ratio < 1.4) box.classList.add('fill');
+  b.append(box, bar(percent(f)), el('span', 'name', nameOf(f)), el('span', 'meta', short(f)));
+  return b;
 }
+const rewind = () => { $('recent-row').scrollLeft = 0; };
 
 async function change(file, patch) {
   await act.edit(file.id, patch);
@@ -257,18 +254,29 @@ function fileMenu(file) {
   $('menu').showModal();
 }
 
+// 맨 위에는 기준 이름과 화살표를 보인다. down은 처음 방향의 화살표가 아래인지. ways는 두 방향 단추의 글.
+const DATES = ['최신순', '오래된순'];
 const SORTS = {
-  opened: ['최근 연 순', (a, b) => b.opened - a.opened],
-  added: ['추가한 순', (a, b) => b.id - a.id],
-  name: ['이름순', (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko', { numeric: true })],
+  opened: { name: '연 날짜', down: true, ways: DATES, by: (a, b) => b.opened - a.opened },
+  added: { name: '추가 날짜', down: true, ways: DATES, by: (a, b) => b.id - a.id },
+  name: { name: '이름', down: false, ways: ['가나다순', '역순'], by: (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko', { numeric: true }) },
 };
 
 // 보기 방식마다의 아이콘과 이름. PDF와 EPUB이 따로 골라 둔다.
-const VIEWS = { thumbs: ['thumbs', '그림 목록'], compact: ['lines', '촘촘히'], grid: ['grid', '격자'] };
+const VIEWS = { thumbs: ['thumbs', '목록'], compact: ['lines', '간단 목록'], grid: ['grid', '격자'] };
 
 const press = (group, value) => {
   for (const b of $(group).children) b.setAttribute('aria-pressed', String(b.dataset.value === value));
 };
+function paintSort() {
+  const { name, down, ways } = SORTS[app[sortKey()]];
+  const back = app[reverseKey()];
+  $('sort-name').textContent = `${name} ${down === back ? '↑' : '↓'}`;
+  $('sort').setAttribute('aria-label', `정렬: ${name}, ${ways[back ? 1 : 0]}`);
+  press('sort-by', app[sortKey()]);
+  [...$('sort-way').children].forEach((b, i) => { b.textContent = ways[i]; });
+  press('sort-way', back ? 'reverse' : 'forward');
+}
 
 export async function render() {
   const [list, saved] = await Promise.all([store.list(), store.covers()]);
@@ -278,13 +286,15 @@ export async function render() {
   const searching = tab === 'search';
   $('home-title').textContent = searching ? '서재 검색' : slot() === 'epub' ? 'EPUB' : 'PDF';
   $('empty').hidden = searching || files.length > 0;
-  $('home-tools').hidden = searching || !files.length;
   // 설정은 서재가 비어 있어도 열 수 있어야 한다(백업 복원). 보기는 문서가 있을 때만 고른다.
   $('home-top').hidden = searching;
   $('view-open').hidden = !files.length;
   // 지은이를 아직 적지 않은 예전 PDF 그림은 다시 만든다.
   covers.need(files.filter((f) => !pictures.has(f.id) || (!isEpub(f) && pictures.get(f.id).author === undefined)).map((f) => f.id));
-  if (searching) return showResults();
+  if (searching) {
+    $('home-tools').hidden = true;
+    return showResults();
+  }
 
   onScreen = slot();
   // 예전에 EPUB에서 고른 심플과 책장은 격자로 연다.
@@ -293,14 +303,18 @@ export async function render() {
   const [drawn, way] = VIEWS[chosen];
   $('view-icon').setAttribute('href', `#i-${drawn}`);
   $('view-open').setAttribute('aria-label', `보기: ${way}`);
-  const sort = app[sortKey()];
-  $('sort-name').textContent = SORTS[sort][0];
-  $('sort').setAttribute('aria-label', `정렬: ${SORTS[sort][0]}`);
+  paintSort();
   const shown = files.filter((f) => isEpub(f) === (slot() === 'epub'));
   const layout = slot() === 'epub' && chosen === 'grid' ? 'covers' : chosen; // EPUB 격자는 세 권씩 표지만
-  const last = shown.find((f) => f.pos);
-  resume(last);
-  const listed = shown.filter((f) => f !== last).sort(SORTS[sort][1]);
+  const kind = slot() === 'epub' ? '책' : '문서';
+  const lately = shown.filter((f) => f.pos && Date.now() - f.opened < RECENT); // files는 연 순서다.
+  $('recent-docs').hidden = !lately.length;
+  $('recent-title').textContent = `최근 읽은 ${kind}`;
+  $('recent-row').replaceChildren(...lately.map((f) => item(place(f, recent))));
+  $('home-tools').hidden = !shown.length;
+  $('all-count').textContent = `모든 ${kind} ${shown.length}`;
+  const sign = app[reverseKey()] ? -1 : 1;
+  const listed = [...shown].sort((a, b) => sign * SORTS[app[sortKey()]].by(a, b));
   $('files').className = `as-${layout}`; // 목차의 .thumbs 같은 이름과 겹치지 않게 한다.
   $('files').replaceChildren(...listed.map((f) => item(place(f, (f) => entry(f, layout)))));
   $('none').hidden = !files.length || shown.length > 0;
@@ -387,8 +401,7 @@ function showResults() {
   // 보이는 이름, 파일 이름, 책 제목, 지은이 어느 쪽으로도 찾는다.
   const matched = (f) => [nameOf(f), baseName(f), bookTitle(f), authorOf(f)].find((n) => n?.toLowerCase().includes(q));
   const found = q ? files.filter(matched) : [];
-  resumed = null;
-  $('continue').hidden = true;
+  $('recent-docs').hidden = true;
   $('none').hidden = !q || found.length > 0;
   $('none').textContent = '맞는 문서가 없습니다. 본문 검색은 두 글자부터 합니다.';
   placed = [];
@@ -423,7 +436,11 @@ export function show(next = tab) {
   $('dock').hidden = searching;
   drawDock();
   // 검색에서 나오거나 문서에서 돌아오면 보던 자리로 간다.
-  return render().then(() => { if (tab === 'home') window.scrollTo(0, offsets[slot()]); });
+  return render().then(() => {
+    if (tab !== 'home') return;
+    window.scrollTo(0, offsets[slot()]);
+    rewind();
+  });
 }
 
 function drawDock() {
@@ -446,7 +463,8 @@ async function pick(value) {
   await render();
   if (tab !== 'home' || slot() !== value) return; // 그사이에 검색을 열었거나 다른 탭을 골랐다.
   window.scrollTo(0, offsets[value]);
-  for (const id of ['continue', 'files', 'none']) fadeIn($(id));
+  rewind();
+  for (const id of ['recent-docs', 'home-tools', 'files', 'none']) fadeIn($(id));
 }
 
 function go(next) {
@@ -607,7 +625,6 @@ export function init(actions) {
   // 쓰는 중에는 뒤로 가기로 닫지 않는다.
   $('restore').addEventListener('cancel', (e) => { if (restoring) e.preventDefault(); });
   $('restore-go').addEventListener('click', restoreBackup);
-  longPress($('continue'), () => resumed && fileMenu(resumed));
   $('settings-open').addEventListener('click', openSettings);
   // 보기 목록은 단추 아래로 펼친다. 고르거나 바깥을 누르면 닫는다.
   const menu = $('view-menu');
@@ -629,15 +646,21 @@ export function init(actions) {
     setApp({ [viewKey()]: value });
     render();
   });
+  // 기준과 방향을 이어서 고를 수 있게 창은 열어 둔다. 기준을 바꾸면 방향은 처음대로다.
   $('sort').addEventListener('click', () => {
-    press('sort-by', app[sortKey()]);
+    paintSort();
     $('sort-sheet').showModal();
   });
   $('sort-by').addEventListener('click', (e) => {
     const value = e.target.dataset.value;
+    if (!value || value === app[sortKey()]) return;
+    setApp({ [sortKey()]: value, [reverseKey()]: false });
+    render();
+  });
+  $('sort-way').addEventListener('click', (e) => {
+    const value = e.target.dataset.value;
     if (!value) return;
-    setApp({ [sortKey()]: value });
-    $('sort-sheet').close();
+    setApp({ [reverseKey()]: value === 'reverse' });
     render();
   });
   $('left-hand').addEventListener('click', () => {

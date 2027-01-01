@@ -192,26 +192,32 @@ body:has(dialog.sheet-bottom[open]) :is(#dock, #above, #toast, #pick) { visibili
 #view-menu button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px 0 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; white-space: nowrap; }
 #view-menu button[aria-pressed=true] { background: var(--dock-sel); font-weight: 700; }
 #view-menu .icon { width: 20px; height: 20px; }
-#home-tools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 4px 16px; }
-#sort { gap: 4px; font-size: 13px; color: var(--sub); }
+#home-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px 16px; }
+#home-tools[hidden] { display: none; }
+#sort { font-size: 13px; color: var(--sub); }
 .card { display: block; width: 100%; border: 1px solid var(--line); border-radius: 24px; background: var(--list-card); text-align: left; }
-#continue { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; padding: 16px; border-radius: 22px; background: var(--card); }
-#continue .pic { flex: none; width: 62px; border-radius: 6px; }
-#continue .pic:empty { aspect-ratio: 1 / 1.414; }
-#continue .pic:has(.nocover) { aspect-ratio: 2 / 3; }
-#continue .nocover { padding: 6px; line-height: 1.25; }
-#continue .nocover b { -webkit-line-clamp: 3; font-size: 10px; }
-#continue .nocover small { -webkit-line-clamp: 1; font-size: 9px; }
-#continue .text { flex: 1; min-width: 0; }
 #files { list-style: none; margin: 0; padding: 0; }
 #home :is(.card, .entry) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .name, .meta { display: block; line-height: 1.45; }
 .name { font-size: 16px; overflow-wrap: anywhere; }
 .name mark { background: var(--mark); color: inherit; border-radius: 3px; }
-#continue .name { margin-top: 2px; font-size: 17px; font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .meta { font-size: 13px; color: var(--sub); }
 .progress { display: block; height: 4px; margin: 10px 0 6px; border-radius: 2px; background: var(--off); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--on); }
+/* 최근 읽은 문서 한 줄. 화면 끝까지 밀 수 있게 서재의 좌우 여백을 넘어간다. */
+#recent-docs h2 { margin: 4px 4px 8px; }
+#recent-row { display: flex; align-items: flex-start; gap: 12px; margin: 0 -16px 20px; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; list-style: none; }
+#recent-row::-webkit-scrollbar { display: none; }
+#recent-row li { flex: none; width: 84px; }
+#recent-row .entry { display: block; touch-action: pan-x pan-y; }
+#recent-row .pic { aspect-ratio: 1 / 1.4; border-radius: 8px; }
+#recent-row .pic.fill:not(.whole) img { height: 100%; object-fit: cover; object-position: top; }
+#recent-row .progress { height: 3px; margin: 6px 0 4px; }
+#recent-row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; line-height: 1.35; }
+#recent-row .meta { font-size: 11px; }
+#recent-row .nocover { padding: 8px; }
+#recent-row .nocover b { font-size: 11px; }
+#recent-row .nocover small { font-size: 10px; }
 /* 검색 결과 */
 #files.cards li + li { margin-top: 12px; }
 #files.cards .card { display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 20px; touch-action: pan-y; }
@@ -649,7 +655,7 @@ section[data-page] { position: relative; }
 #zoom:not(.sheet) { background: var(--stage); }
 #zoom-close { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); z-index: 4; }
 /* 어두운 본문(리플로우, EPUB): 흰 바탕 이미지는 뒤집되 색상은 되돌리고, 사진은 어둡게만 한다(js/tone.js).
-   PDF 원본의 종이는 항상 흰색이고, 더보기의 야간 반전을 켠 때만 뒤집는다. */
+   PDF 원본의 종이는 항상 흰색이고, 더보기의 색 반전을 켠 때만 뒤집는다. */
 :root[data-theme=dark] #content:not(.pages) [data-tone=light], :root[data-theme=dark] :is(#zoom, #figure) [data-tone=light], #content.pages.invert canvas[data-tone=light] { filter: invert(.955) hue-rotate(180deg); }
 :root[data-theme=dark] #content:not(.pages) [data-tone=photo], :root[data-theme=dark] :is(#zoom, #figure) [data-tone=photo], #content.pages.invert canvas[data-tone=photo] { filter: brightness(.7); }
 :root[data-theme=dark] figure button { background: var(--bg); }
@@ -743,3 +749,5 @@ section[data-page] { position: relative; }
 :root.side #seek-from { height: 48px; margin-block: -7px; }
 :root.side #seek-range { height: 48px; margin: -7px 0; }
 :root.side #seek :focus-visible { outline-offset: -6px; } /* 초점 테두리는 누르는 곳이 아니라 막대 크기로 */
+/* 긴 계정 이름 옆에서도 '연결 해제'가 두 줄로 꺾이지 않게 한다. */
+#drive-cut { flex: none; white-space: nowrap; }

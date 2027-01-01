@@ -50,8 +50,8 @@ async function collect(doc, onPage, cancelled) {
     if (cancelled()) return null;
     onPage(num);
     const found = await doc.blocks(num);
-    // 읽지 않기로 했으면 나머지 쪽을 만들지 않고 바로 그친다.
-    if (found[0]?.reason === '글자를 읽지 않은 쪽') throw new Error('글자를 읽지 않은 쪽이 있습니다. 다시 저장하면 읽을지 묻습니다.');
+    // 건너뛰기로 했으면 나머지 쪽을 만들지 않고 바로 그친다.
+    if (found[0]?.reason === '글자를 인식하지 않은 쪽') throw new Error('글자를 인식하지 않은 쪽이 있습니다. 다시 저장하면 인식할지 묻습니다.');
     if (found[0]?.retry) unread++;
     let rendered = null;
     for (const b of found) {
@@ -71,7 +71,7 @@ async function collect(doc, onPage, cancelled) {
     if (rendered) rendered.canvas.width = rendered.canvas.height = 0;
   }
   // 그림으로만 찬 파일을 성공이라고 내놓지 않는다.
-  if (unread) throw new Error(`${unread}쪽의 글자를 읽지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.`);
+  if (unread) throw new Error(`${unread}쪽의 글자를 인식하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.`);
   return { blocks: stitch(blocks, doc.spacing), images };
 }
 

@@ -121,7 +121,7 @@ export function zoomable(img, fill = false) {
 export async function enlargePaper(pdf, paper, x, y) {
   const r = paper.getBoundingClientRect();
   const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
-  // 화면의 쪽이 뒤집혀(야간 반전, 어두운 본문) 있으면 크게 본 것도 같게 한다.
+  // 화면의 쪽이 뒤집혀(색 반전, 어두운 본문) 있으면 크게 본 것도 같게 한다.
   const inverted = getComputedStyle(paper.querySelector('canvas')).filter !== 'none';
   const { canvas } = await renderPage(pdf, Number(paper.dataset.page), 2600);
   const urls = [];
@@ -240,9 +240,9 @@ export function foldTables(root) {
   for (const scroll of root.querySelectorAll('.book-table')) pinColumn(scroll);
 }
 
-// 읽지 않기로 한 쪽에서 마음을 바꿀 때.
+// 건너뛰기로 한 쪽에서 마음을 바꿀 때.
 function readButton(pdf, num) {
-  const button = el('button', 'chip', '글자 읽기');
+  const button = el('button', 'chip', '글자 인식');
   button.type = 'button';
   button.addEventListener('click', () => {
     ocr.permit(pdf);
@@ -386,7 +386,7 @@ export async function renderBlocks(doc, num, urls, view = {}) {
       const before = b.reason === '슬라이드 형식' && num > 1 ? await doc.raw(num - 1, false) : null;
       const said = before && !before.failed && fallbackReason(before) === b.reason;
       node = await renderOriginal(doc.pdf, num, urls, said ? null : b.reason);
-      if (b.reason === '글자를 읽지 않은 쪽') node.querySelector('.note').append(readButton(doc.pdf, num));
+      if (b.reason === '글자를 인식하지 않은 쪽') node.querySelector('.note').append(readButton(doc.pdf, num));
     }
     node.dataset.at = (b.y ?? 0) / page.height;
     node.dataset.x = ((b.x0 ?? 0) + page.width * 0.1) / page.width; // 단 맞춤 원본으로 갈 때 어느 단인지

@@ -39,7 +39,7 @@ function allowed(pdf) {
   return answers.get(pdf);
 }
 
-// 읽지 않기로 한 문서라도 글이 꼭 필요한 일(EPUB 저장)을 시키면 다시 묻는다.
+// 건너뛰기로 한 문서라도 글이 꼭 필요한 일(EPUB 저장)을 시키면 다시 묻는다.
 export function reask(pdf) {
   if (!agreed().includes(pdf.fingerprints[0])) answers.delete(pdf);
 }

@@ -68,7 +68,7 @@ async function run() {
       : await find.search(current.doc.pdf, ctx.pdfjs, query, onFound, enough);
     if (mine === turn) {
       $('find-status').textContent = results.over ? '300건 넘게 찾았습니다. 앞의 300건만 보여줍니다.'
-        : failed ? `${failed}쪽은 글자를 읽지 못했습니다` : results.length ? '' : '찾는 말이 없습니다.';
+        : failed ? `${failed}쪽은 글자를 인식하지 못했습니다` : results.length ? '' : '찾는 말이 없습니다.';
       $('find-count').textContent = `${results.length}건`;
     }
   } catch (e) {
@@ -118,7 +118,7 @@ export function reset() {
   $('find-count').textContent = '';
 }
 
-const HINT = '찾을 말을 적고 키보드의 검색(Enter)을 누르면 찾습니다.';
+const HINT = '검색어를 입력하고 키보드의 검색(Enter)을 누르면 찾습니다.';
 
 export function show(text) {
   end();

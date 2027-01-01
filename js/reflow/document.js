@@ -188,7 +188,7 @@ export class ReflowDocument {
 
   async blocks(num) {
     const page = await this.raw(num);
-    if (page.failed) return [{ type: 'original', reason: page.failed === 'declined' ? '글자를 읽지 않은 쪽' : '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
+    if (page.failed) return [{ type: 'original', reason: page.failed === 'declined' ? '글자를 인식하지 않은 쪽' : '글자를 인식하지 못한 쪽', page: num, y: 0, retry: true }];
     const hidden = this.showMargins ? new Set() : this.#hidden(page, await this.#nearby(num));
     return layoutPage(page, {
       bodySize: this.bodySize,

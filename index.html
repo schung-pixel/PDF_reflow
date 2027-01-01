@@ -71,10 +71,14 @@
       <button id="settings-open" type="button" aria-label="설정" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
     </div>
   </div>
-  <div id="home-tools">
-    <button id="sort" type="button" class="link" aria-haspopup="dialog"><span id="sort-name"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+  <div id="recent-docs" hidden>
+    <h2 id="recent-title"></h2>
+    <ul id="recent-row" aria-labelledby="recent-title"></ul>
   </div>
-  <button id="continue" type="button" class="card" hidden></button>
+  <div id="home-tools">
+    <span id="all-count" class="meta"></span>
+    <button id="sort" type="button" class="link" aria-haspopup="dialog"><span id="sort-name"></span></button>
+  </div>
   <ul id="files"></ul>
   <p id="none" class="hint" hidden></p>
   <p id="empty" class="card hint" hidden>아래 + 버튼으로 PDF나 EPUB 전자책을 추가하세요. PDF는 ‘리플로우’로 폰 화면에 맞춰 볼 수 있습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
@@ -117,15 +121,15 @@
     <h3>화면</h3>
     <div class="row"><span id="theme-name">테마</span><span class="seg" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto">자동</button><button type="button" data-value="white">흰색</button><button type="button" data-value="paper">종이</button><button type="button" data-value="black">검은색</button></span></div>
     <div class="papers" data-key="paper" role="group" aria-label="종이 종류" hidden><button type="button" data-value="plain"><i></i>누런 종이</button><button type="button" data-value="recycled"><i></i>재생지</button><button type="button" data-value="hanji"><i></i>한지</button></div>
-    <div class="row"><span id="bright-name">화면 밝기</span><span class="slide"><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰</button><button type="button" data-value="own">직접</button></span></div>
+    <div class="row"><span id="bright-name">화면 밝기</span><span class="slide"><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰 설정</button><button type="button" data-value="own">수동</button></span></div>
     <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
-    <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
+    <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">화면에 맞게</button><button type="button" data-value="image">원본 그대로</button></span></div>
     <div class="row reflow-only"><span id="figures-name">그림 크기</span><span class="seg" data-key="figures" role="group" aria-labelledby="figures-name"><button type="button" data-value="small">작게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="large">크게</button></span></div>
     </section>
     <section>
     <h3>조작</h3>
     <div class="row book-only"><span id="flip-name">넘김 방식</span><span class="seg" data-key="flip" role="group" aria-labelledby="flip-name"><button type="button" data-value="scroll">스크롤</button><button type="button" data-value="page">쪽 넘김</button></span></div>
-    <div class="row tap-row"><span id="tap-name">누르는 자리</span><span class="seg tap-seg" role="group" aria-labelledby="tap-name"><button type="button" data-value="split">이전과 다음</button><button type="button" data-value="next">둘 다 다음</button></span></div>
+    <div class="row tap-row"><span id="tap-name">화면 터치</span><span class="seg tap-seg" role="group" aria-labelledby="tap-name"><button type="button" data-value="split">이전·다음</button><button type="button" data-value="next">모두 다음</button></span></div>
     <hr class="hand-rule">
     <div class="row swipe-row"><span id="swipe-name">밀어서 밝기 조절<small>화면 가운데를 위아래로</small></span><button type="button" role="switch" class="switch swipe-light" aria-labelledby="swipe-name"></button></div>
     <div class="row volume-row" hidden><span id="volume-name">볼륨키</span><span class="seg volume-seg" role="group" aria-labelledby="volume-name"><button type="button" data-value="light">밝기</button><button type="button" data-value="page">쪽 넘김</button><button type="button" data-value="off">끔</button></span></div>
@@ -177,11 +181,12 @@
   <p class="hint" id="password-note" role="status"></p>
 </dialog>
 <dialog id="view-menu" aria-label="보기 방식">
-  <div id="view-by" role="group" aria-label="보기"><button type="button" data-value="thumbs" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg><span>그림 목록</span></button><button type="button" data-value="compact" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg><span>촘촘히</span></button><button type="button" data-value="grid" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>격자</span></button></div>
+  <div id="view-by" role="group" aria-label="보기"><button type="button" data-value="thumbs" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-thumbs"/></svg><span>목록</span></button><button type="button" data-value="compact" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg><span>간단 목록</span></button><button type="button" data-value="grid" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>격자</span></button></div>
 </dialog>
 <dialog id="sort-sheet" class="sheet-bottom" aria-labelledby="sort-title">
   <h2 id="sort-title">정렬</h2>
-  <div class="row stack"><span class="seg wide" id="sort-by" role="group" aria-labelledby="sort-title"><button type="button" data-value="opened">최근 연 순</button><button type="button" data-value="added">추가한 순</button><button type="button" data-value="name">이름순</button></span></div>
+  <div class="row stack"><span class="seg wide" id="sort-by" role="group" aria-labelledby="sort-title"><button type="button" data-value="opened">연 날짜</button><button type="button" data-value="added">추가 날짜</button><button type="button" data-value="name">이름</button></span></div>
+  <div class="row stack"><span class="seg wide" id="sort-way" role="group" aria-label="순서"><button type="button" data-value="forward"></button><button type="button" data-value="reverse"></button></span></div>
 </dialog>
 <dialog id="lib-settings" class="sheet-bottom" aria-labelledby="lib-settings-title">
   <h2 id="lib-settings-title">설정</h2>
@@ -205,7 +210,7 @@
       <button id="drive-now" type="button" class="row"><span>지금 백업<small id="drive-now-note"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
       <div class="row"><span id="drive-wifi-name">문서는 Wi-Fi에서만<small>주석은 언제나 저장</small></span><button id="drive-wifi" type="button" role="switch" class="switch" aria-labelledby="drive-wifi-name"></button></div>
       <button id="drive-restore" type="button" class="row" aria-haspopup="dialog"><span>드라이브에서 복원<small id="drive-restore-note"></small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-      <div class="row"><span>연결한 계정<small id="drive-account"></small></span><button id="drive-cut" type="button" class="chip">끊기</button></div>
+      <div class="row"><span>연결한 계정<small id="drive-account"></small></span><button id="drive-cut" type="button" class="chip">연결 해제</button></div>
     </div>
     <hr>
     <h3>파일로 보관</h3>
@@ -222,7 +227,7 @@
 <dialog id="restore" class="sheet-bottom" aria-labelledby="restore-title">
   <h2 id="restore-title">백업에서 복원</h2>
   <p id="restore-summary" role="status"></p>
-  <div class="row stack"><span id="restore-mode-name">같은 문서가 있으면</span><span class="seg wide" id="restore-mode" role="group" aria-labelledby="restore-mode-name"><button type="button" data-value="merge">합치기</button><button type="button" data-value="replace">바꾸기</button></span></div>
+  <div class="row stack"><span id="restore-mode-name">같은 문서가 있으면</span><span class="seg wide" id="restore-mode" role="group" aria-labelledby="restore-mode-name"><button type="button" data-value="merge">합치기</button><button type="button" data-value="replace">덮어쓰기</button></span></div>
   <p id="restore-note" class="hint"></p>
   <div class="actions"><button id="restore-cancel" type="button">취소</button><button id="restore-go" type="button">복원</button></div>
 </dialog>
@@ -232,19 +237,19 @@
   <button id="m-mark" type="button" class="item"><svg class="icon" aria-hidden="true"><use id="mark-icon" href="#i-bookmark"/></svg><span id="mark-name"></span></button>
   <button id="m-memo" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-memo"/></svg><span>메모 남기기</span></button>
   <button id="m-notes" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-highlighter"/></svg><span>주석 목록</span></button>
-  <div id="m-invert" class="item"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span id="invert-name">야간 반전</span><button id="invert" type="button" role="switch" class="switch" aria-labelledby="invert-name"></button></div>
-  <div id="m-awake" class="item"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span id="awake-name">화면 꺼짐 방지</span><button id="awake" type="button" role="switch" class="switch" aria-labelledby="awake-name"></button></div>
+  <div id="m-invert" class="item"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span id="invert-name">색 반전</span><button id="invert" type="button" role="switch" class="switch" aria-labelledby="invert-name"></button></div>
+  <div id="m-awake" class="item"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span id="awake-name">화면 켜짐 유지</span><button id="awake" type="button" role="switch" class="switch" aria-labelledby="awake-name"></button></div>
   <button id="m-ocr" type="button" class="item" hidden><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span>이 쪽 글자 인식</span></button>
   <button id="m-share" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>공유</span></button>
   <button id="m-epub" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-books"/></svg><span>EPUB으로 저장</span></button>
   <button id="m-export" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석 넣은 PDF 내보내기</span></button>
-  <button id="m-text" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석을 글로 내보내기</span></button>
+  <button id="m-text" type="button" class="item"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>주석을 텍스트로 내보내기</span></button>
 </dialog>
 <dialog id="fit" class="sheet-bottom" aria-labelledby="fit-title">
   <h2 id="fit-title">화면 맞춤</h2>
   <div class="row"><span id="trim-name">여백 자르기<small>쪽 둘레의 빈 곳을 잘라 글자를 키움</small></span><button id="trim" type="button" role="switch" class="switch" aria-labelledby="trim-name"></button></div>
   <div class="row"><span id="fit-name">맞춤</span><span class="seg" id="fit-mode" role="group" aria-labelledby="fit-name"><button type="button" data-value="width">폭 맞춤</button><button type="button" data-value="page">쪽 맞춤</button></span></div>
-  <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><span class="slide"><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰</button><button type="button" data-value="own">직접</button></span></div>
+  <div class="row screen-row" hidden><span id="fit-bright-name">화면 밝기</span><span class="slide"><input class="bar-range screen-bar" type="range" min="1" max="100" step="1" aria-labelledby="fit-bright-name"></span><span class="seg screen-seg" role="group" aria-label="밝기 기준" hidden><button type="button" data-value="phone">폰 설정</button><button type="button" data-value="own">수동</button></span></div>
   <hr class="hand-rule">
   <div class="row volume-row" hidden><span id="fit-volume-name">볼륨키</span><span class="seg volume-seg" role="group" aria-labelledby="fit-volume-name"><button type="button" data-value="light">밝기</button><button type="button" data-value="page">쪽 넘김</button><button type="button" data-value="off">끔</button></span></div>
 </dialog>
@@ -264,9 +269,9 @@
   <div class="actions"><button id="note-delete" type="button">삭제</button><button id="note-save" type="button">저장</button></div>
 </dialog>
 <dialog id="ocr-ask" class="sheet-bottom" aria-labelledby="ocr-ask-title">
-  <h2 id="ocr-ask-title">스캔한 쪽의 글자를 읽을까요?</h2>
+  <h2 id="ocr-ask-title">스캔한 쪽의 글자를 인식할까요?</h2>
   <p class="hint" id="ocr-ask-note"></p>
-  <form method="dialog" class="actions"><button value="no">읽지 않기</button><button value="yes">글자 읽기</button></form>
+  <form method="dialog" class="actions"><button value="no">건너뛰기</button><button value="yes">글자 인식</button></form>
 </dialog>
 <dialog id="export" class="sheet-bottom" aria-label="내보내기">
   <p id="export-name"></p>
@@ -288,7 +293,7 @@
   <p id="find-status" class="hint" role="status"></p>
   <ul id="find-items"></ul>
   <div class="find-bar">
-    <form id="find-form" role="search"><label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="find-text" type="search" enterkeyhint="search" placeholder="찾을 말" aria-label="찾을 말" autocomplete="off"><span id="find-count" role="status"></span></label></form>
+    <form id="find-form" role="search"><label class="field"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="find-text" type="search" enterkeyhint="search" placeholder="검색어" aria-label="검색어" autocomplete="off"><span id="find-count" role="status"></span></label></form>
     <button id="find-close" type="button" class="round" aria-label="검색 닫기"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
 </dialog>

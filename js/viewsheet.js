@@ -90,8 +90,8 @@ function slideOnly(bar) {
   area.addEventListener('pointerup', end);
   area.addEventListener('pointercancel', end);
 }
-// 막대와 [폰|직접] 표시를 지금 밝기에 맞춘다. 폰 설정을 따를 때는 막대가 흐리고 움직이지 않는다.
-// '직접'을 누르거나, 화면을 밀거나 볼륨키로 밝기를 바꾸면 직접 설정이 된다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
+// 막대와 [폰 설정|수동] 표시를 지금 밝기에 맞춘다. 폰 설정을 따를 때는 막대가 흐리고 움직이지 않는다.
+// '수동'을 누르거나, 화면을 밀거나 볼륨키로 밝기를 바꾸면 수동이 된다. 원본 화면의 '화면 맞춤' 시트에도 같은 것이 있다.
 const bars = () => [$('brightness'), document.querySelector('#fit .screen-bar')];
 function paintLight() {
   const value = android ? level() : view.brightness;
@@ -115,7 +115,7 @@ export function paintControls() {
   press('.tap-seg', app.tap);
   press('.volume-seg', app.volumeKeys);
   for (const b of document.querySelectorAll('.swipe-light')) setSwitch(b, app.swipeLight);
-  // 누르는 자리, 상하 여백, 밀어서 밝기는 EPUB 쪽 넘김에서만 쓴다. PDF는 스크롤만 한다.
+  // 화면 터치, 상하 여백, 밀어서 밝기는 EPUB 쪽 넘김에서만 쓴다. PDF는 스크롤만 한다.
   const book = !!ctx.open()?.book, paged = book && view.flip === 'page', sheet = $('settings');
   sheet.querySelector('.tap-row').hidden = !paged;
   sheet.querySelector('.edge-row').hidden = !paged;

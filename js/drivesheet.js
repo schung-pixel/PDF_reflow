@@ -20,7 +20,7 @@ const WHY = {
 export const reason = (e) => (e.code === 'offline' ? '인터넷에 연결되어 있지 않습니다.'
   : WHY[e.code] ? `${WHY[e.code]}.` : /[가-힣]/.test(e.message ?? '') ? e.message : '');
 
-let cut = false; // 끊기를 한 번 눌렀는지
+let cut = false; // 연결 해제를 한 번 눌렀는지
 let working = false; // 창에서 시킨 일을 하는 중
 
 // 창이 열려 있으면 아래 알림이 가려져 창 안에 적는다.
@@ -63,7 +63,7 @@ export function paint() {
   $('drive-restore').disabled = relink || working;
   $('drive-restore-note').textContent = relink ? '다시 연결하면 쓸 수 있음' : s.days ? `저장된 날짜 ${s.days}개` : '저장된 백업 없음';
   $('drive-account').textContent = cut ? '드라이브의 백업은 지우지 않음' : s.account;
-  $('drive-cut').textContent = cut ? '끊기 확인' : '끊기';
+  $('drive-cut').textContent = cut ? '해제 확인' : '연결 해제';
   $('drive-cut').disabled = busy;
 }
 

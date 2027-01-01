@@ -1193,7 +1193,7 @@ chrome.init({
   fit: () => { paintFit(); viewsheet.paintControls(); $('fit').showModal(); },
   more: () => openMore().catch(console.error),
   toggle: toggleMode,
-  // '둘 다 다음'이면 왼쪽을 눌러도 다음 쪽이다.
+  // '모두 다음'이면 왼쪽을 눌러도 다음 쪽이다.
   turn: (d) => paging.turn(app.tap === 'next' ? 1 : d),
   turnable: () => paging.turnable(),
   bookmark: toggleBookmark,
@@ -1221,7 +1221,7 @@ chrome.init({
 });
 ocr.onProgress((state) => {
   ocrPage = state?.page ?? null;
-  if (state) ocrText.textContent = `${state.page}쪽 글자를 읽는 중…`;
+  if (state) ocrText.textContent = `${state.page}쪽 글자를 인식하는 중…`;
   placeProgress();
 });
 const ocrLine = el('span', 'ocr-line'), ocrText = el('span'), ocrStop = el('button', null, '그만두기');

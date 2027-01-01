@@ -19,7 +19,7 @@ const pack = (body, parts) => {
 // say(n, total)은 진행을 알린다. 그만뒀으면(stopped) null.
 // sum(id)을 주면 문서를 담지 않고 지문과 크기(file)만 적는다. 문서를 따로 올리는 드라이브 백업에 쓴다.
 export async function make(withFiles, say, stopped, sum) {
-  // 추가한 순서대로 담아야 되돌린 뒤에도 '추가한 순' 정렬이 같다.
+  // 추가한 순서대로 담아야 되돌린 뒤에도 '추가 날짜' 정렬이 같다.
   const records = (await store.list()).sort((a, b) => a.id - b.id);
   const docs = [], parts = [];
   for (const [i, { id, ...record }] of records.entries()) {
@@ -132,7 +132,7 @@ const atStart = (p) => !p || (p.page <= 1 && !p.i && !(p.f > 0.05) && !p.end);
 // 같은 문서가 이 폰에 있을 때. replace면 주석과 책갈피를 백업 것으로 바꾸고, 아니면 모두 남긴다.
 // 읽던 곳은 더 나중에 연 쪽을 따르되 첫머리인 쪽은 지고, 바꾼 이름과 읽음 표시는 이 폰에 없을 때만 가져온다.
 function merged(old, record, replace) {
-  // 지운 기록: 바꾸기는 백업의 것을 따르고, 합치기는 양쪽을 모은다.
+  // 지운 기록: 덮어쓰기는 백업의 것을 따르고, 합치기는 양쪽을 모은다.
   const gone = { ...record.gone };
   if (!replace) for (const [id, time] of Object.entries(old.gone ?? {})) gone[id] = Math.max(time, gone[id] ?? 0);
   const theirs = !atStart(record.pos) && (atStart(old.pos) || (record.opened ?? 0) > (old.opened ?? 0));
