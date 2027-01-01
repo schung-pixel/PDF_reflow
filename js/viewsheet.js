@@ -81,6 +81,7 @@ export function paintControls() {
   for (const [id, flip, dims] of [['settings', ctx.open()?.book ? view.flip : 'scroll', true], ['fit', app.flip, !!android]]) {
     const sheet = $(id), paged = flip === 'page';
     sheet.querySelector('.tap-row').hidden = !paged;
+    sheet.querySelector('.edge-row')?.toggleAttribute('hidden', !paged); // 상하 여백은 쪽 넘김에만 있다.
     sheet.querySelector('.swipe-row').hidden = !paged || !dims;
     sheet.querySelector('.hand-rule').hidden = sheet.querySelector('.swipe-row').hidden && !android;
   }
@@ -164,7 +165,7 @@ export function show() {
   // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이고, 넘김 방식은 EPUB에만 있다.
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
   for (const row of $('settings').querySelectorAll('.book-only')) row.hidden = !ctx.open()?.book;
-  margins(false);
+  margins(false); // 줄 가운데 넘김 방식에 따라 보이는 것은 paintControls가 정한다.
   panel('text');
   paint(current());
   $('settings').showModal();

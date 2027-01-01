@@ -286,7 +286,6 @@ body:has(> #dock.home:not([hidden])) > #home::after { content: ''; position: fix
 .sheet-bottom h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .sheet-bottom .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .row small { display: block; font-size: 12px; line-height: 1.4; color: var(--sub); }
-.row small.after { display: inline; margin-left: 6px; }
 .sheet-bottom h3:not(.fonts h3) { margin: 12px 0 0; font-size: 13px; font-weight: 400; color: var(--sub); }
 #drive-say:empty { display: none; }
 .sheet-bottom .bad, .sheet-bottom .bad small { color: var(--error); }
