@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'd724f2e38408';
+export const VERSION = '67482e96ec63';
 export const FILES = [
 "./",
 "index.html",
@@ -470,7 +470,7 @@ export const HASHES = {
 "index.html": "b8e7f5ddbc4afdb8",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
 "css/app.css": "c0fb60e2db2ed71a",
-"js/app.js": "07f14f54638c4d25",
+"js/app.js": "1d8a509171b465cf",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "af73c36629931495",
 "js/booknotes.js": "1ca343e6818dcaa5",
@@ -492,7 +492,7 @@ export const HASHES = {
 "js/library.js": "a5e9fa1b751066d0",
 "js/locate.js": "302944e3bfb9b361",
 "js/marks.js": "8d4182b3aa8755ee",
-"js/native.js": "01e69c45151aec87",
+"js/native.js": "1ffcfbe4bb9ecdff",
 "js/notes.js": "0f636f1005923bcb",
 "js/ocr/index.js": "b545a031cdbdd6fb",
 "js/ocr/merge.js": "dc5b50d389b0c318",
@@ -517,7 +517,7 @@ export const HASHES = {
 "js/sentence.js": "b7bdea218ef7e8e4",
 "js/settings.js": "1d079af54a0cc7b7",
 "js/split.js": "a504019bd9ddef14",
-"js/store.js": "eebf0ce607508b72",
+"js/store.js": "0d58a6767890f620",
 "js/symbols.js": "3c27ba80594f614a",
 "js/toc.js": "a75721f1b5ceb60b",
 "js/tone.js": "55d999ffbec35813",
