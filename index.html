@@ -109,6 +109,7 @@
     <div class="row"><span>글자 크기</span><span class="step" data-step="size"><button type="button" aria-label="글자 작게">−</button><output></output><button type="button" aria-label="글자 크게">+</button></span></div>
     <div class="row"><span>줄 간격</span><span class="step" data-step="line"><button type="button" aria-label="줄 간격 줄이기">−</button><output></output><button type="button" aria-label="줄 간격 늘리기">+</button></span></div>
     <div class="row"><span>문단 간격</span><span class="step" data-step="para"><button type="button" aria-label="문단 간격 줄이기">−</button><output></output><button type="button" aria-label="문단 간격 늘리기">+</button></span></div>
+    <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
     <div class="row"><span>좌우 여백</span><span class="step" data-step="side"><button type="button" aria-label="좌우 여백 줄이기">−</button><output></output><button type="button" aria-label="좌우 여백 늘리기">+</button></span></div>
     <div class="row edge-row"><span>상하 여백</span><span class="step" data-step="edge"><button type="button" aria-label="상하 여백 줄이기">−</button><output></output><button type="button" aria-label="상하 여백 늘리기">+</button></span></div>
     </section>
@@ -116,7 +117,6 @@
     <h3>화면</h3>
     <div class="row"><span id="theme-name">테마</span><span class="seg" data-key="theme" role="group" aria-labelledby="theme-name"><button type="button" data-value="auto">자동</button><button type="button" data-value="white">흰색</button><button type="button" data-value="paper">종이</button><button type="button" data-value="black">검은색</button></span></div>
     <div class="row"><span id="bright-name">화면 밝기</span><input id="brightness" class="bar-range" type="range" min="30" max="100" step="5" aria-labelledby="bright-name"><button type="button" class="link screen-phone" hidden>폰 설정</button></div>
-    <div class="row"><span id="justify-name">양쪽 정렬</span><button id="justify" type="button" role="switch" class="switch" aria-labelledby="justify-name"></button></div>
     <div class="row reflow-only"><span id="margins-name">머리말과 쪽번호 숨김</span><button id="hide-margins" type="button" role="switch" class="switch" aria-labelledby="margins-name"></button></div>
     <div class="row reflow-only"><span id="tables-name">표 표시</span><span class="seg" data-key="tables" role="group" aria-labelledby="tables-name"><button type="button" data-value="flow">재배열</button><button type="button" data-value="image">원본 이미지</button></span></div>
     <div class="row reflow-only"><span id="figures-name">그림 크기</span><span class="seg" data-key="figures" role="group" aria-labelledby="figures-name"><button type="button" data-value="small">작게</button><button type="button" data-value="normal">보통</button><button type="button" data-value="large">크게</button></span></div>
