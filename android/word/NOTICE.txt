@@ -1,0 +1,8 @@
+Word 파일을 PDF로 바꾸는 데 쓰는 소프트웨어
+
+- @matbee/libreoffice-converter 2.7.2 (MPL-2.0)
+  https://www.npmjs.com/package/@matbee/libreoffice-converter
+- LibreOffice (MPL-2.0)
+  https://www.libreoffice.org/about-us/source-code/
+
+MPL-2.0 전문: https://www.mozilla.org/MPL/2.0/

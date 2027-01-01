@@ -114,8 +114,10 @@ async function sameBytes(a, b) {
 }
 
 // 이름, 크기, 내용이 모두 같으면 이미 있는 것을 돌려준다. 이름과 크기만 같은 것은 다른 문서다.
-export async function add(blob, name) {
+// Word 파일에서 바꾼 PDF는 바꿀 때마다 내용이 조금씩 달라, 원래 파일의 지문(source)이 같으면 같은 문서다.
+export async function add(blob, name, source) {
   for (const f of await list()) {
+    if (source && f.source === source) return { id: f.id, fresh: false };
     if (f.size !== blob.size || nameKey(f.name) !== nameKey(name)) continue;
     const old = await data(f.id);
     if (old && await sameBytes(old, blob)) return { id: f.id, fresh: false };
@@ -124,7 +126,7 @@ export async function add(blob, name) {
   const type = new Uint8Array(bytes, 0, 2).join() === '80,75' ? 'application/epub+zip' : 'application/pdf';
   return again(async () => {
     const t = (await db()).transaction(['files', 'data'], 'readwrite');
-    const req = t.objectStore('files').add({ name: nameKey(name), size: blob.size, opened: Date.now() });
+    const req = t.objectStore('files').add({ name: nameKey(name), size: blob.size, opened: Date.now(), ...(source && { source }) });
     req.onsuccess = () => t.objectStore('data').add(new Blob([bytes], { type }), req.result);
     return new Promise((resolve, reject) => {
       t.oncomplete = () => resolve({ id: req.result, fresh: true });

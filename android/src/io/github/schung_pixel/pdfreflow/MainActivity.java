@@ -79,11 +79,13 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PICK = 1, SAVE = 2;
     private static final String CHOSEN = "io.github.schung_pixel.pdfreflow.CHOSEN";
+    static final String ADDED = "io.github.schung_pixel.pdfreflow.ADDED"; // Word.java가 PDF를 만들어 넣었다.
 
     private FrameLayout root;
     private WebView web;
     private Drive drive;
     private ValueCallback<Uri[]> picking;
+    private boolean adding; // 파일을 고르는 것이 문서 추가인지(백업에서 복원이 아니라)
     private OutputStream writing;
     private File exportFile;
     private boolean reading;
@@ -100,8 +102,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(chosen, new IntentFilter(CHOSEN), Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(chosen, new IntentFilter(CHOSEN));
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(chosen, new IntentFilter(CHOSEN), Context.RECEIVER_NOT_EXPORTED);
+            registerReceiver(added, new IntentFilter(ADDED), Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(chosen, new IntentFilter(CHOSEN));
+            registerReceiver(added, new IntentFilter(ADDED));
+        }
         // 저장 위치를 고르는 사이에 화면이 내려갔다 다시 만들어지면 저장할 파일을 이어받는다.
         if (saved != null && saved.getString("export") != null) exportFile = new File(saved.getString("export"));
         restored = saved != null && saved.getBoolean("again");
@@ -222,8 +229,8 @@ public class MainActivity extends Activity {
     }
 
     // ── 다른 앱에서 받은 PDF: 캐시에 복사해 두면 웹앱이 가져가 저장한다 ──
-    private File incoming() {
-        File dir = new File(getCacheDir(), "incoming");
+    static File incoming(Context context) {
+        File dir = new File(context.getCacheDir(), "incoming");
         dir.mkdirs();
         return dir;
     }
@@ -238,6 +245,7 @@ public class MainActivity extends Activity {
                 if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
             }
         }
+        if (ADDED.equals(action)) web.evaluateJavascript("window.pdfIncoming?.()", null);
         if (uris.isEmpty()) return;
         new Thread(() -> {
             for (Uri uri : uris) copyIn(uri);
@@ -251,15 +259,15 @@ public class MainActivity extends Activity {
         String authority = uri.getAuthority();
         if (!"content".equals(uri.getScheme()) || authority == null || authority.startsWith(getPackageName())) return;
         String id = String.valueOf(System.nanoTime());
-        File part = new File(incoming(), id + ".part");
+        File part = new File(incoming(this), id + ".part");
         try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(part)) {
             copy(in, out);
             String name = "문서.pdf";
             try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
             }
-            Files.write(new File(incoming(), id + ".name").toPath(), name.getBytes(StandardCharsets.UTF_8));
-            part.renameTo(new File(incoming(), id));
+            Files.write(new File(incoming(this), id + ".name").toPath(), name.getBytes(StandardCharsets.UTF_8));
+            part.renameTo(new File(incoming(this), id));
         } catch (IOException | RuntimeException e) {
             Log.e(TAG, "받기 실패", e);
             part.delete();
@@ -271,6 +279,23 @@ public class MainActivity extends Activity {
         String lower = name.toLowerCase();
         return lower.endsWith(".txt") ? "text/plain" : lower.endsWith(".epub") ? "application/epub+zip"
                 : lower.endsWith(".rbak") ? "application/octet-stream" : "application/pdf";
+    }
+
+    static String type(String path) {
+        String ext = path.substring(path.lastIndexOf('.') + 1);
+        switch (ext) {
+            case "html": return "text/html";
+            case "js": case "mjs": return "text/javascript";
+            case "css": return "text/css";
+            case "json": case "webmanifest": return "application/json";
+            case "wasm": return "application/wasm";
+            case "png": return "image/png";
+            case "jpg": return "image/jpeg";
+            case "svg": return "image/svg+xml";
+            case "woff": return "font/woff";
+            case "woff2": return "font/woff2";
+            default: return "application/octet-stream";
+        }
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {
@@ -356,6 +381,13 @@ public class MainActivity extends Activity {
         else c.hide(WindowInsets.Type.statusBars());
     }
 
+    // 다른 화면에 있는 사이에 Word 파일 바꾸기가 끝났을 수 있다.
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.evaluateJavascript("window.pdfIncoming?.()", null);
+    }
+
     // 다른 앱의 창(파일 고르기 따위)에 다녀오면 다시 숨긴다.
     @Override
     public void onWindowFocusChanged(boolean focused) {
@@ -406,7 +438,10 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK && picking != null) {
-            picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            // Word 파일은 웹앱에 주지 않고 PDF로 바꾸는 화면에 넘긴다.
+            boolean word = adding && uri != null && Word.accepts(this, uri);
+            if (word) startActivity(new Intent(this, Word.class).setAction(Intent.ACTION_VIEW).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            picking.onReceiveValue(uri == null || word ? null : new Uri[]{uri});
             picking = null;
         } else if (request == Drive.AUTH) {
             drive.answered(result, data);
@@ -471,6 +506,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(chosen);
+        unregisterReceiver(added);
         drive.close();
         super.onDestroy();
     }
@@ -487,6 +523,14 @@ public class MainActivity extends Activity {
         }
     };
 
+    // 뒤에서 Word 파일 바꾸기가 끝났다(Word.java). 가져올 것이 없으면 아무 일도 없다.
+    private final BroadcastReceiver added = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            web.evaluateJavascript("window.pdfIncoming?.()", null);
+        }
+    };
+
     private class Chooser extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -494,8 +538,10 @@ public class MainActivity extends Activity {
             picking = callback;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             // 형식을 정하지 않은 입력(백업에서 복원)은 모든 파일을 보인다.
-            if (String.join("", params.getAcceptTypes()).contains("pdf")) {
-                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip"});
+            adding = String.join("", params.getAcceptTypes()).contains("pdf");
+            if (adding) {
+                String[] word = Word.types();
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip", word[0], word[1]});
             }
             startActivityForResult(i, PICK);
             return true;
@@ -516,7 +562,7 @@ public class MainActivity extends Activity {
             if (!HOST.equals(url.getHost()) || path == null || path.contains("..")) return missing();
             try {
                 InputStream in = path.startsWith("/incoming/")
-                        ? new FileInputStream(new File(incoming(), path.substring("/incoming/".length())))
+                        ? new FileInputStream(new File(incoming(MainActivity.this), path.substring("/incoming/".length())))
                         : path.startsWith("/drive/") ? new FileInputStream(new File(Drive.dir(MainActivity.this), path.substring("/drive/".length())))
                         : getAssets().open("web" + path);
                 return new WebResourceResponse(type(path), null, in);
@@ -527,23 +573,6 @@ public class MainActivity extends Activity {
 
         private WebResourceResponse missing() {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
-        }
-
-        private String type(String path) {
-            String ext = path.substring(path.lastIndexOf('.') + 1);
-            switch (ext) {
-                case "html": return "text/html";
-                case "js": case "mjs": return "text/javascript";
-                case "css": return "text/css";
-                case "json": case "webmanifest": return "application/json";
-                case "wasm": return "application/wasm";
-                case "png": return "image/png";
-                case "jpg": return "image/jpeg";
-                case "svg": return "image/svg+xml";
-                case "woff": return "font/woff";
-                case "woff2": return "font/woff2";
-                default: return "application/octet-stream";
-            }
         }
 
         @Override
@@ -593,13 +622,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String incoming() {
             JSONArray list = new JSONArray();
-            File[] files = MainActivity.this.incoming().listFiles((d, n) -> n.matches("\\d+"));
+            File[] files = MainActivity.incoming(MainActivity.this).listFiles((d, n) -> n.matches("\\d+"));
             if (files == null) return "[]";
             Arrays.sort(files);
             for (File f : files) {
                 try {
                     String name = new String(Files.readAllBytes(new File(f.getPath() + ".name").toPath()), StandardCharsets.UTF_8);
-                    list.put(new JSONObject().put("id", f.getName()).put("name", name));
+                    JSONObject one = new JSONObject().put("id", f.getName()).put("name", name);
+                    File source = new File(f.getPath() + ".source"); // Word 파일에서 바꾼 것
+                    if (source.exists()) one.put("source", new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
+                    list.put(one);
                 } catch (Exception e) {
                     Log.e(TAG, "목록 실패", e);
                 }
@@ -610,16 +642,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void done(String id) {
             if (!id.matches("\\d+")) return;
-            new File(MainActivity.this.incoming(), id).delete();
-            new File(MainActivity.this.incoming(), id + ".name").delete();
-            new File(MainActivity.this.incoming(), id + ".try").delete();
+            new File(MainActivity.incoming(MainActivity.this), id).delete();
+            new File(MainActivity.incoming(MainActivity.this), id + ".name").delete();
+            new File(MainActivity.incoming(MainActivity.this), id + ".source").delete();
+            new File(MainActivity.incoming(MainActivity.this), id + ".try").delete();
         }
 
         // 받은 파일을 넣기 시작한 횟수를 하나 올려 돌려준다. 넣다가 앱이 죽으면 남아 있다.
         @JavascriptInterface
         public int attempt(String id) {
             if (!id.matches("\\d+")) return 0;
-            File count = new File(MainActivity.this.incoming(), id + ".try");
+            File count = new File(MainActivity.incoming(MainActivity.this), id + ".try");
             int n = (int) count.length() + 1;
             try (OutputStream out = new FileOutputStream(count, true)) {
                 out.write('.');
@@ -632,7 +665,7 @@ public class MainActivity extends Activity {
         // 저장 공간이 없어 못 넣은 것은 앱이 죽은 것이 아니므로 횟수를 지운다.
         @JavascriptInterface
         public void untry(String id) {
-            if (id.matches("\\d+")) new File(MainActivity.this.incoming(), id + ".try").delete();
+            if (id.matches("\\d+")) new File(MainActivity.incoming(MainActivity.this), id + ".try").delete();
         }
 
         // 시스템이 앱을 내렸다가 다시 만든 것인지. 한 번만 참이다.

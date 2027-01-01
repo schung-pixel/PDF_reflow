@@ -1,7 +1,7 @@
 // APK 안에서만 쓰는 연결. 브라우저에서는 window.Android가 없어 아무것도 하지 않는다.
 export const android = window.Android ?? null;
 
-// 다른 앱에서 누르거나 공유한 PDF를 하나씩 가져온다. add(blob, name, onStored)
+// 다른 앱에서 누르거나 공유한 PDF를 하나씩 가져온다. add(blob, name, onStored, onFull, source)
 // 넣다가 두 번 앱이 죽은 것은 버리고 skip(name)으로 알린다.
 export function onIncoming(add, skip) {
   if (!android) return;
@@ -9,7 +9,7 @@ export function onIncoming(add, skip) {
   const taken = new Set();
   window.pdfIncoming = () => {
     chain = chain.then(async () => {
-      for (const { id, name } of JSON.parse(android.incoming())) {
+      for (const { id, name, source } of JSON.parse(android.incoming())) {
         if (taken.has(id)) continue;
         taken.add(id);
         if (android.attempt?.(id) > 2) {
@@ -20,7 +20,7 @@ export function onIncoming(add, skip) {
         // 하나를 읽지 못해도 나머지는 가져온다.
         try {
           const res = await fetch(`incoming/${id}`);
-          if (res.ok) await add(await res.blob(), name, () => android.done(id), () => android.untry?.(id));
+          if (res.ok) await add(await res.blob(), name, () => android.done(id), () => android.untry?.(id), source);
         } catch (e) {
           console.error(e);
         }

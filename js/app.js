@@ -424,10 +424,10 @@ function paintColumn(page) {
 }
 
 // failed는 저장 공간이 없어 넣지 못했을 때 부른다. 앱이 죽은 것이 아니라 시도로 세지 않는다.
-async function addFile(blob, name, stored, failed) {
+async function addFile(blob, name, stored, failed, source) {
   let added;
   try {
-    added = await store.add(blob, name);
+    added = await store.add(blob, name, source);
   } catch (e) {
     if (e.name === 'QuotaExceededError') await Promise.resolve(failed?.()).catch(console.error);
     return fail(e.name === 'QuotaExceededError' ? new Error('저장 공간이 부족합니다.') : e);
