@@ -34,6 +34,7 @@ export function reveal(y, range) {
 export function set(next) {
   on = next;
   $('content').classList.toggle('paged', on);
+  $('content').classList.toggle('zoomed', on && zoomed()); // 다른 화면에서 확대한 채 넘어왔으면 되돌릴 수 있게 둔다.
 }
 
 // 화면 가운데를 위아래로 밀면 밝기가 바뀐다. 쪽 넘김에서는 손가락 스크롤이 없어 비어 있는 몸짓이다.
@@ -61,7 +62,7 @@ function slideLight() {
     $('light-bar').hidden = true;
   };
   document.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) return end(); // 두 손가락은 확대다.
+    if (!e.isPrimary) return end(); // 두 손가락은 글자 크기다.
     end();
     if (!on || !light.enabled() || zoomed() || e.pointerType === 'mouse' || !onPage(e.target)) return;
     if (e.clientX < window.innerWidth * 0.3 || e.clientX > window.innerWidth * 0.7 || !window.getSelection().isCollapsed) return;
@@ -97,7 +98,7 @@ export function init(actions) {
 
   $('content').addEventListener('click', enlarge);
   document.addEventListener('pointerdown', (e) => {
-    turnFrom = on && onPage(e.target) && e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
+    turnFrom = e.isPrimary && on && onPage(e.target) && e.pointerType !== 'mouse' && e.clientX > EDGE && e.clientX < window.innerWidth - EDGE && window.getSelection().isCollapsed ? e : null;
   });
   document.addEventListener('pointerup', (e) => {
     const start = turnFrom;

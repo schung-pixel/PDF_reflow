@@ -1,5 +1,5 @@
 // 보기 설정 시트(리플로우, EPUB)와 그 설정을 화면에 반영하는 일.
-import { $, el, sheet, setSwitch, isOn, toast } from './ui.js';
+import { $, el, sheet, setSwitch, isOn, toast, onPage } from './ui.js';
 import { app, setApp, view, setView, paintTheme, ENGLISH_FONTS } from './settings.js';
 import { android } from './native.js';
 
@@ -204,6 +204,37 @@ const panel = (name) => {
   $('settings').scrollTop = 0; // 가로 화면에서는 창 전체가 스크롤된다.
 };
 
+// 리플로우와 EPUB 본문을 두 손가락으로 벌리거나 오므리면 화면 대신 글자 크기가 바뀐다. 보기 설정의 '글자 크기'와 같은 값이다.
+function pinchSize() {
+  let from = null; // { distance, size, pos, on }
+  let queue = Promise.resolve(); // 다시 흘리기는 한 번에 하나씩
+  const spread = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  // 이미 확대한 화면(원본에서 키운 채 넘어온 경우)에서는 두 손가락으로 되돌릴 수 있게 둔다(css).
+  const zoom = () => root.classList.toggle('zoomed', (window.visualViewport?.scale ?? 1) > 1.05);
+  window.visualViewport?.addEventListener('resize', zoom);
+  const reflowed = () => ctx.reading() && !$('content').classList.contains('pages') && !root.classList.contains('zoomed') && !document.querySelector('dialog[open]');
+  document.addEventListener('touchstart', (e) => {
+    const both = e.touches.length === 2 && [...e.touches].every((t) => onPage(t.target)) && reflowed();
+    from = both ? { distance: spread(e.touches) || 1, size: current().size } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!from || e.touches.length !== 2) return;
+    const now = spread(e.touches);
+    if (!from.on && Math.abs(now - from.distance) < 24) return; // 두 손가락을 댄 채 넘기는 것은 글자를 바꾸지 않는다.
+    from.on = true;
+    const [min, max] = LIMITS.size;
+    const size = Math.min(max, Math.max(min, Math.round((from.size * now) / from.distance)));
+    toast(`글자 크기 ${size}`, 1200);
+    if (size === current().size) return;
+    from.pos ??= ctx.open()?.reader?.anchor(); // 손짓을 시작할 때 보던 곳을 끝까지 지킨다.
+    const pos = from.pos;
+    setView({ size });
+    apply();
+    if (pos) queue = queue.then(() => ctx.relayout(pos)).catch(console.error);
+  }, { passive: true });
+  for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, () => { from = null; });
+}
+
 export function show() {
   // 표, 그림 크기, 머리말 숨김은 PDF를 다시 배열할 때만 있는 설정이고, 넘김 방식은 EPUB에만 있다.
   for (const row of $('settings').querySelectorAll('.reflow-only')) row.hidden = !!ctx.open()?.book;
@@ -221,6 +252,7 @@ export function init(actions) {
   ratio();
   window.addEventListener('resize', ratio);
   sheet($('settings'));
+  pinchSize();
   for (const b of $('settings').querySelectorAll('[data-open]')) b.addEventListener('click', () => panel(b.dataset.open));
   for (const group of $('settings').querySelectorAll('[data-key]')) {
     group.addEventListener('click', (e) => {
