@@ -1,7 +1,7 @@
 #!/bin/bash
 # APK를 만든다. Gradle 없이 SDK 도구만 쓴다. 처음에는 fetch-libs.sh가 라이브러리를 받는다.
 #   bash android/build.sh          시험용 서명(에뮬레이터)
-#   bash android/build.sh release  배포용 서명(폰에 설치). 키 암호를 묻는다.
+#   bash android/build.sh release  배포용 빌드(폰에 설치). 암호를 묻지 않는다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(dirname "$here")"
 sdk="$HOME/Library/Android/sdk"; tools="$sdk/build-tools/36.0.0"; jar="$sdk/platforms/android-36/android.jar"
@@ -56,9 +56,10 @@ if [ -d "$work/java-res/META-INF" ]; then (cd "$work/java-res" && zip -qr "$work
 "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
 
 if [ "$mode" = release ]; then
-  key="$HOME/.android/pdfreflow-release.keystore"; out="$here/out/pdf-reflow.apk"
-  [ -f "$key" ] || { echo "서명 키가 없습니다. 먼저 bash android/make-key.sh 를 실행하세요."; exit 1; }
-  "$tools/apksigner" sign --ks "$key" --out "$out" "$work/aligned.apk"
+  # 개발용 기본 키(암호가 고정값 android)로 서명해 암호를 묻지 않는다. 키가 바뀌면 덮어 설치할 수 없으니 이 파일을 보관한다.
+  key="$HOME/.android/debug.keystore"; out="$here/out/pdf-reflow.apk"
+  [ -f "$key" ] || { echo "서명 키가 없습니다: $key (보관해 둔 파일을 되살리세요)"; exit 1; }
+  "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$out" "$work/aligned.apk"
 else
   key="$HOME/.android/pdfreflow-test.keystore"; out="$here/out/pdf-reflow-test.apk"
   mkdir -p "$HOME/.android"
