@@ -193,7 +193,7 @@ async function openFile(id) {
         if (mine !== turn) return 'superseded';
       } else {
         const pdf = await loadPdf(blob);
-        const doc = new ReflowDocument(pdf, pdfjs);
+        const doc = new ReflowDocument(pdf, pdfjs, { memo: { load: () => store.prep(id), save: (value) => store.savePrep(id, value) } });
         if (mine !== turn) {
           await pdf.loadingTask.destroy();
           return 'superseded';
@@ -241,13 +241,16 @@ async function showReader(pos, original) {
   chrome.set({ mode: mode(current.reader ? current.reader.original : original), ready: false });
   // 리플로우는 문서 분석이 필요하다. 원본은 분석 없이 바로 보여준다.
   if (!original && !book) {
-    if (!current.prepared) toast('리플로우를 준비하는 중…', 0);
+    // 저장해 둔 분석 결과가 있으면 바로 끝난다. 알림이 번쩍이지 않게 조금 기다렸다 띄운다.
+    const waiting = current.prepared ? 0 : setTimeout(() => toast('리플로우를 준비하는 중…', 0), 150);
     current.reader?.hold(true); // 곧 버릴 원본을 더 그리지 않는다. 폰에서는 글자층만으로도 몇 초가 걸린다.
     try {
       await (current.ready ??= current.doc.prepare());
       current.prepared = true;
+      clearTimeout(waiting);
       toast('');
     } catch (e) {
+      clearTimeout(waiting);
       current.ready = null;
       if (stale()) return;
       current.reader?.hold(false);

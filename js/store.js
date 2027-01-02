@@ -96,9 +96,16 @@ export const saveSum = (id, value) => tx(['files', 'data'], 'readwrite', (s) => 
   const req = s('files').get(id);
   req.onsuccess = () => { if (req.result) s('data').put(value, sumKey(id)); };
 });
+// 리플로우 분석 결과(js/reflow/document.js)는 'prep-<id>'로 둔다. 지워도 다시 만들 수 있다.
+const prepKey = (id) => `prep-${id}`;
+export const prep = (id) => tx(['data'], 'readonly', (s) => s('data').get(prepKey(id)));
+export const savePrep = (id, value) => tx(['files', 'data'], 'readwrite', (s) => {
+  const req = s('files').get(id);
+  req.onsuccess = () => { if (req.result) s('data').put(value, prepKey(id)); };
+});
 export const remove = (id) => tx(['files', 'data'], 'readwrite', (s) => {
   s('files').delete(id);
-  for (const key of [id, coverKey(id), textKey(id), sumKey(id)]) s('data').delete(key);
+  for (const key of [id, coverKey(id), textKey(id), sumKey(id), prepKey(id)]) s('data').delete(key);
 });
 
 // 맥에서 만든 한글 파일 이름은 자모가 풀려 있어(NFD), 같은 이름도 다르게 보일 수 있다.

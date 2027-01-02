@@ -58,12 +58,26 @@ function textRows(page) {
   });
 }
 
+// 분석 결과는 문서별로 저장해 두고 다시 쓴다. 분석하는 코드나 pdf.js가 바뀌면 다시 분석한다.
+const SOURCES = ['./document.js', './extract.js', './layout.js', './spacing.js', './graphics.js', '../symbols.js'];
+let code;
+const codeStamp = () => (code ??= Promise.all(SOURCES.map(async (file) => {
+  const res = await fetch(new URL(file, import.meta.url));
+  if (!res.ok) throw new Error(`${file} ${res.status}`);
+  return res.text();
+})).then(async (texts) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texts.join('\0')))).join('.'))
+  .catch((e) => { code = null; throw e; }));
+
 export class ReflowDocument {
   // release: 글만 뽑고 그리지 않는 곳에서 쓴다. pdf.js가 쪽을 읽으며 풀어 둔 그림을 바로 비운다.
-  constructor(pdf, pdfjs, { release = false } = {}) {
+  // memo: 이 문서의 분석 결과를 두는 곳 { load(), save(value) }. 없으면 늘 새로 분석한다.
+  constructor(pdf, pdfjs, { release = false, memo = null } = {}) {
     this.pdf = pdf;
     this.pdfjs = pdfjs;
     this.release = release;
+    this.memo = memo;
+    this.learned = new Set(); // 띄어쓰기 습관을 센 쪽
+    this.counted = new Set(); // 저장해 둔 결과에 이미 세어진 쪽. 처음 읽을 때는 다시 세지 않는다.
     this.cache = new Map();
     this.done = new Map();
     this.spacing = new Spacing();
@@ -86,7 +100,7 @@ export class ReflowDocument {
       if (this.release) page.cleanup();
       data.scan = fallbackReason(data) === '스캔한 쪽';
       this.cache.set(num, data);
-      this.#learn(data);
+      if (!this.counted.delete(num)) this.#learn(data);
       // 오래된 것부터 버려 수백 쪽 문서에서도 메모리를 일정하게 둔다.
       if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value);
     }
@@ -113,6 +127,7 @@ export class ReflowDocument {
   }
 
   #learn(page) {
+    this.learned.add(page.num);
     // 인식한 글에는 줄 끝 빈칸이 없으므로 그 습관을 세지 않는다.
     for (const { text, right, last } of textRows(page)) {
       this.spacing.learnRow(text);
@@ -122,8 +137,30 @@ export class ReflowDocument {
     }
   }
 
-  // 문서 전체에 고르게 흩어진 쪽을 표본으로 삼는다. 앞쪽의 목차만 보고 판단하지 않게 한다.
+  // 저장해 둔 분석 결과가 있으면 그대로 쓰고, 없으면 분석해 저장한다.
   async prepare() {
+    // 분석 전에 읽은 쪽이 있으면 저장해 둔 것과 섞지 않는다.
+    const stamp = this.memo && !this.learned.size
+      ? await codeStamp().then((hash) => `${this.pdfjs.version} ${hash}`, (e) => console.error(e)) : null;
+    if (stamp) {
+      const saved = await this.memo.load().catch((e) => console.error(e));
+      if (saved?.stamp === stamp && saved.pages === this.pdf.numPages) {
+        this.bodySize = saved.bodySize;
+        this.repeated = saved.repeated;
+        Object.assign(this.spacing, saved.spacing);
+        this.counted = new Set(saved.learned);
+        return;
+      }
+    }
+    await this.#analyze();
+    if (!stamp) return;
+    // 이어서 읽는 쪽이 섞이지 않게 지금 상태를 베껴 둔다. 저장하지 못해도 여는 데는 지장이 없다.
+    const value = structuredClone({ stamp, pages: this.pdf.numPages, bodySize: this.bodySize, repeated: this.repeated, spacing: { ...this.spacing }, learned: [...this.learned] });
+    this.memo.save(value).catch((e) => console.error(e));
+  }
+
+  // 문서 전체에 고르게 흩어진 쪽을 표본으로 삼는다. 앞쪽의 목차만 보고 판단하지 않게 한다.
+  async #analyze() {
     const n = this.pdf.numPages;
     const sample = [];
     const picks = new Set();

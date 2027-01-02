@@ -57,9 +57,9 @@ async function outline(pdf) {
 
 // 목차가 없는 PDF는 본문의 제목으로 만든다. 읽던 화면에 영향이 없게 따로 분석한다.
 const made = new WeakMap(); // pdf → { items, page, done, paint }
-async function headings(pdf, pdfjs, job, stopped) {
+async function headings(pdf, pdfjs, memo, job, stopped) {
   // 전체 쪽을 훑으므로 쪽마다 그림을 비운다. 두지 않으면 그림이 많은 긴 문서에서 앱이 꺼질 수 있다.
-  const doc = new ReflowDocument(pdf, pdfjs, { release: true });
+  const doc = new ReflowDocument(pdf, pdfjs, { release: true, memo });
   await doc.prepare();
   const found = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -104,7 +104,7 @@ function generated(current, at) {
   job.paint();
   if (fresh) {
     const stopped = () => ctx.open() !== current;
-    headings(pdf, ctx.pdfjs, job, stopped).then((whole) => {
+    headings(pdf, ctx.pdfjs, current.doc.memo, job, stopped).then((whole) => {
       if (!whole) return made.delete(pdf);
       job.done = true;
       job.paint();
