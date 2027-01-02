@@ -1,5 +1,5 @@
 // tools/build_sw.py가 만든 파일
-export const VERSION = 'cc370e1732df';
+export const VERSION = '9409d401ac36';
 export const FILES = [
 "./",
 "index.html",
@@ -470,7 +470,7 @@ export const HASHES = {
 "index.html": "b8e7f5ddbc4afdb8",
 "manifest.webmanifest": "a62e0c3e4cd88ea5",
 "css/app.css": "d741f57d57505748",
-"js/app.js": "1d8a509171b465cf",
+"js/app.js": "f9b08f3ef11b1e39",
 "js/awake.js": "54993cd5f5ab8be5",
 "js/backup.js": "af73c36629931495",
 "js/booknotes.js": "1ca343e6818dcaa5",
@@ -505,7 +505,7 @@ export const HASHES = {
 "js/pick.js": "80f4a41de6bba201",
 "js/press.js": "b4ff753c49414e9c",
 "js/reader.js": "7cad611b39a02e04",
-"js/reflow/document.js": "8fe502ad55d5ddbd",
+"js/reflow/document.js": "11ce7d973d42d316",
 "js/reflow/extract.js": "5c390af8f5e67101",
 "js/reflow/graphics.js": "f9912b4393b50702",
 "js/reflow/layout.js": "1ffd4269460fb734",
@@ -517,9 +517,9 @@ export const HASHES = {
 "js/sentence.js": "b7bdea218ef7e8e4",
 "js/settings.js": "1d079af54a0cc7b7",
 "js/split.js": "a504019bd9ddef14",
-"js/store.js": "0d58a6767890f620",
+"js/store.js": "48daf780d1a9bcc5",
 "js/symbols.js": "3c27ba80594f614a",
-"js/toc.js": "a75721f1b5ceb60b",
+"js/toc.js": "2540d2b0e2e539f0",
 "js/tone.js": "55d999ffbec35813",
 "js/ui.js": "e5a2171cbff493c5",
 "js/viewsheet.js": "e2319054391a8034",
